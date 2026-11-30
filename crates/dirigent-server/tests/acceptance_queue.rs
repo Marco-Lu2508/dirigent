@@ -145,8 +145,19 @@ async fn queued_messages_run_in_fifo_order_after_the_turn() {
 
     events.wait_for("first turn ended", |v| is_kind(v, "turn_ended"), LIMIT).await;
     events.wait_for("second user message", |v| is_user_message(v, "second"), LIMIT).await;
-    events.wait_for("third user message", |v| is_user_message(v, "third"), LIMIT).await;
-    events.wait_for("queue emptied", is_queue_empty, LIMIT).await;
+    // The queue empties when `third` is taken off it, which can be published before or after its user message.
+    let (third_seen, empty_seen) = (std::cell::Cell::new(false), std::cell::Cell::new(false));
+    events
+        .wait_for(
+            "third user message and an emptied queue",
+            |v| {
+                third_seen.set(third_seen.get() || is_user_message(v, "third"));
+                empty_seen.set(empty_seen.get() || is_queue_empty(v));
+                third_seen.get() && empty_seen.get()
+            },
+            LIMIT,
+        )
+        .await;
     assert_eq!(texts(&prompts), ["long one", "second", "third"]);
     assert!(stored_queue(&server, &id).items.is_empty());
 

@@ -1,5 +1,26 @@
-//! Agent Client Protocol client for Dirigent. Implemented in task P0-T2.
+//! Agent Client Protocol client for Dirigent.
 //!
-//! Wraps the official `agent-client-protocol` crate: starts the agent process, runs the connection, translates
-//! ACP session updates into [`dirigent_types::SessionEventKind`] values and serves the client-side capabilities
-//! (permission requests, file reads and writes confined to the session's working directory).
+//! [`AcpSession::start`] runs one agent process over stdio and serves the ACP client side: it answers
+//! permission requests (kept until [`AcpSession::answer_permission`] or [`AcpSession::cancel`]) and confines the
+//! agent's file access to the session's working directory. Agent updates are translated to
+//! [`dirigent_types::SessionEventKind`] values; other updates (user chunks, command lists, mode changes) are
+//! ignored with a debug log.
+
+mod actor;
+mod config;
+mod connection;
+mod error;
+mod event;
+mod fs;
+mod mapping;
+mod permissions;
+mod session;
+mod shared;
+mod stderr;
+mod supervisor;
+mod tool_map;
+
+pub use config::{AcpSessionConfig, AgentCommand};
+pub use error::AcpError;
+pub use event::AcpEvent;
+pub use session::AcpSession;

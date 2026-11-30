@@ -1,0 +1,24 @@
+//! Errors of the ACP client.
+
+/// Errors from starting an agent session and from calling [`crate::AcpSession`].
+#[derive(Debug, thiserror::Error)]
+pub enum AcpError {
+    /// The agent process could not be started, or its working directory does not exist.
+    #[error("failed to start the agent process: {0}")]
+    Spawn(#[source] std::io::Error),
+    /// The `initialize` handshake failed or the connection ended before it finished.
+    #[error("agent initialization failed: {0}")]
+    Initialize(String),
+    /// The agent returned an error or an unexpected response.
+    #[error("agent protocol error: {0}")]
+    Protocol(String),
+    /// A prompt is already running in this session.
+    #[error("a prompt is already running in this session")]
+    Busy,
+    /// No pending permission request has this id, or the chosen option is not one it offered.
+    #[error("unknown permission request: {0}")]
+    UnknownPermission(String),
+    /// The agent exited or the connection broke; the session accepts no further calls.
+    #[error("the agent session is closed")]
+    Closed,
+}

@@ -1,0 +1,151 @@
+//! Root component: the pairing gate, the workspace layout and the wiring from the event stream into the state.
+
+use std::rc::Rc;
+
+use dirigent_protocol::api::PairRequest;
+use dirigent_protocol::routes;
+use leptos::ev::SubmitEvent;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+
+use crate::actions::{bootstrap, reload};
+use crate::api::post_empty;
+use crate::composer::Composer;
+use crate::sidebar::Sidebar;
+use crate::socket::{self, SocketEvent};
+use crate::state::{Action, AppState};
+use crate::transcript::Transcript;
+
+/// Where the app is in its start-up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gate {
+    /// Waiting for the first bootstrap.
+    Loading,
+    /// The server answered 401; the token field is shown.
+    Pairing,
+    /// Bootstrap succeeded; the workspace is shown.
+    Ready,
+}
+
+/// Reactive handles shared by all components. Copying it copies handles, not data.
+#[derive(Debug, Clone, Copy)]
+pub struct Ctx {
+    /// Sessions, transcripts and the open session.
+    pub state: RwSignal<AppState>,
+    /// CSRF token for state-changing requests.
+    pub csrf: RwSignal<String>,
+    /// Start-up progress.
+    pub gate: RwSignal<Gate>,
+    /// Last error to show in the banner.
+    pub error: RwSignal<Option<String>>,
+    /// Whether the event socket has been opened.
+    pub socket_started: RwSignal<bool>,
+}
+
+/// Root component.
+#[component]
+pub fn App() -> impl IntoView {
+    let ctx = Ctx {
+        state: RwSignal::new(AppState::default()),
+        csrf: RwSignal::new(String::new()),
+        gate: RwSignal::new(Gate::Loading),
+        error: RwSignal::new(None),
+        socket_started: RwSignal::new(false),
+    };
+    spawn_local(start(ctx));
+    view! {
+        <main class="app">
+            <Show when=move || ctx.gate.get() == Gate::Loading>
+                <p role="status" class="muted">"Connecting to Dirigent…"</p>
+            </Show>
+            <Show when=move || ctx.gate.get() == Gate::Pairing>
+                <PairForm ctx=ctx />
+            </Show>
+            <Show when=move || ctx.gate.get() == Gate::Ready>
+                <Workspace ctx=ctx />
+            </Show>
+            <Show when=move || ctx.error.get().is_some()>
+                <div role="alert" class="banner banner-error">
+                    {move || ctx.error.get().unwrap_or_default()}
+                    <button type="button" class="banner-close" on:click=move |_| ctx.error.set(None)>
+                        "Dismiss"
+                    </button>
+                </div>
+            </Show>
+        </main>
+    }
+}
+
+/// Bootstraps and, once authorised, opens the event stream. Runs once per page.
+async fn start(ctx: Ctx) {
+    if bootstrap(ctx).await.is_ok() && !ctx.socket_started.get_untracked() {
+        ctx.socket_started.set(true);
+        socket::connect(Rc::new(move |event| on_socket(ctx, event)));
+    }
+}
+
+/// Exchanges the access token for a session cookie, then bootstraps again.
+fn pair(ctx: Ctx, token: String) {
+    spawn_local(async move {
+        let body = PairRequest { token };
+        match post_empty(routes::PAIR, None, &body).await {
+            Ok(()) => start(ctx).await,
+            Err(err) => ctx.error.set(Some(err.message)),
+        }
+    });
+}
+
+/// Handles one message or notification from the event socket.
+fn on_socket(ctx: Ctx, event: SocketEvent) {
+    let SocketEvent::Message(message) = event else {
+        return;
+    };
+    let mut action = Action::None;
+    ctx.state.update(|s| action = s.on_server_message(*message));
+    match action {
+        Action::None => {}
+        Action::Send(message) => {
+            socket::send(&message);
+        }
+        Action::Resync => spawn_local(reload(ctx)),
+    }
+}
+
+#[component]
+fn PairForm(ctx: Ctx) -> impl IntoView {
+    let token = RwSignal::new(String::new());
+    let on_submit = move |ev: SubmitEvent| {
+        ev.prevent_default();
+        let value = token.get_untracked();
+        token.set(String::new());
+        pair(ctx, value);
+    };
+    view! {
+        <form class="pair" on:submit=on_submit>
+            <h1>"Pair with Dirigent"</h1>
+            <p class="muted">"Enter the access token printed by the server."</p>
+            <label for="pair-token">"Access token"</label>
+            <input
+                id="pair-token"
+                type="password"
+                autocomplete="off"
+                prop:value=move || token.get()
+                on:input=move |ev| token.set(event_target_value(&ev))
+            />
+            <button type="submit">"Pair"</button>
+        </form>
+    }
+}
+
+#[component]
+fn Workspace(ctx: Ctx) -> impl IntoView {
+    view! {
+        <div class="layout">
+            <Sidebar ctx=ctx />
+            <section class="main" aria-label="Session">
+                <Transcript ctx=ctx />
+                <Composer ctx=ctx />
+            </section>
+        </div>
+    }
+}

@@ -3,7 +3,7 @@
 use crate::config::HermesInstanceConfig;
 use crate::error::HermesError;
 use crate::ticket::Ticket;
-use crate::transport::{hermes_command, spawn_error, to_tokio};
+use crate::transport::{hermes_command, spawn_error, spawn_retrying, to_tokio};
 
 /// A ready verdict: the gateway accepts clients at `url` with one of `protocols`, and `ticket` is the first
 /// single-use ticket of the attach call.
@@ -39,7 +39,13 @@ pub async fn attach(
         args.push("--start".to_owned());
     }
     let command = hermes_command(cfg, &args);
-    let output = to_tokio(&command).stdin(std::process::Stdio::null()).output().await.map_err(spawn_error)?;
+    let mut process = to_tokio(&command);
+    process
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let child = spawn_retrying(&mut process).await.map_err(spawn_error)?;
+    let output = child.wait_with_output().await.map_err(HermesError::Io)?;
     let code = output.status.code().unwrap_or(-1);
     let stdout = String::from_utf8_lossy(&output.stdout);
     let body: serde_json::Value = serde_json::from_str(stdout.trim())

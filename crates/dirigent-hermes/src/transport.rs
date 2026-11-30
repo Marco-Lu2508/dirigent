@@ -107,6 +107,26 @@ pub(crate) fn to_tokio(command: &AgentCommand) -> tokio::process::Command {
     process
 }
 
+/// Spawns `process`, retrying briefly on `ETXTBSY`. An executable that is still open for writing somewhere cannot be
+/// executed: an upgrade that is replacing the `hermes` script, or (in tests) another thread that forks while a script
+/// is being written, because the forked child holds the write descriptor until its own `exec`.
+pub(crate) async fn spawn_retrying(
+    process: &mut tokio::process::Command,
+) -> std::io::Result<tokio::process::Child> {
+    const ETXTBSY: i32 = 26;
+    const ATTEMPTS: u32 = 6;
+    let mut attempt = 0;
+    loop {
+        match process.spawn() {
+            Err(error) if cfg!(unix) && error.raw_os_error() == Some(ETXTBSY) && attempt + 1 < ATTEMPTS => {
+                attempt += 1;
+                tokio::time::sleep(std::time::Duration::from_millis(10 << attempt)).await;
+            }
+            other => return other,
+        }
+    }
+}
+
 /// Maps a spawn failure: a missing executable is `NotInstalled`, anything else is an I/O error.
 pub(crate) fn spawn_error(error: std::io::Error) -> HermesError {
     if error.kind() == std::io::ErrorKind::NotFound {

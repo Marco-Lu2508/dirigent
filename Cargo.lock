@@ -1402,6 +1402,7 @@ name = "dirigent-prime"
 version = "0.0.1"
 dependencies = [
  "dirigent-fake-prime",
+ "dirigent-types",
  "pa-types",
  "rustix",
  "serde",

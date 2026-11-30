@@ -6,6 +6,7 @@ members = [
     "crates/dirigent-acp",
     "crates/dirigent-drivers",
     "crates/dirigent-store",
+    "crates/dirigent-history",
     "crates/dirigent-server",
     "crates/dirigent-ui",
     "crates/dirigent-fake-agent",
@@ -51,7 +52,8 @@ clap = { version = "4", features = ["derive", "env"] }
 uuid = { version = "1.29.3", features = ["v4", "v7"] }
 rand = "0.10.4"
 argon2 = "0.6"
-time = { version = "0.3.55", features = ["formatting", "macros"] }
+# P1-A1 (history) adds `parsing`: agents write RFC 3339 timestamps that dirigent-history turns into epoch ms.
+time = { version = "0.3.55", features = ["formatting", "macros", "parsing"] }
 tempfile = "3"
 # P0-T5 (server): SHA-256 of the browser session cookie before it is stored; the store keeps only the digest.
 sha2 = "0.10.9"

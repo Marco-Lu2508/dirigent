@@ -65,6 +65,8 @@ subtle = "2.6.1"
 reqwest = { version = "0.13.5", default-features = false, features = ["cookies", "json"] }
 # P0-T5 dev-dependency: WebSocket client for acceptance tests; tests only.
 tokio-tungstenite = "0.29.0"
+# P1-H14 (DeepSeek history): decoder for the zstd-compressed session logs; decode only, capped in dirigent-history.
+zstd = "0.14.5"
 # P0-T8 (bench): gzip level 9 of the WebAssembly bundle, to measure its compressed size like the browser receives it.
 flate2 = "1.1.11"
 # P0-T8 (bench): the server library, started in-process for the event latency and transcript measurements.

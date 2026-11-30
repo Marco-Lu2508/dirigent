@@ -1,0 +1,3 @@
+{"type": "session", "seq": 0, "time": 1793613600000, "id": "0b9a1c2e-5555-4a5b-8c9d-000000000005", "createdAt": 1793613600000, "cwd": "/home/dev/demo", "delegationDepth": 0}
+{"type": "user/message", "seq": 1, "time": 1793613601000, "data": {"id": "old-1", "source": {"kind": "user"}, "content": [{"type": "text", "text": "STALE prompt"}]}}
+{"type": "session/title", "seq": 2, "time": 1793613602000, "data": {"title": "Old title"}}

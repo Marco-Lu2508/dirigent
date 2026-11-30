@@ -1,0 +1,23 @@
+[package]
+name = "dirigent-hermes"
+description = "Hermes Agent instances for Dirigent: viewer commands, profiles, bootstrap, gateway tickets and the SSH tunnel."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-acp.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

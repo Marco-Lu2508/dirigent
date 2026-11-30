@@ -1,0 +1,23 @@
+//! Hermes instances for Dirigent: how the Hermes CLI is run locally, over SSH or in a container, how profiles are
+//! found, how the gateway is attached, and how tickets and the SSH tunnel are obtained. Conversations run through
+//! `dirigent-acp` over the viewer command; this crate covers everything around them.
+
+mod attach;
+mod config;
+mod error;
+mod profiles;
+mod ticket;
+mod tickets;
+mod transport;
+mod tunnel;
+mod viewer;
+
+pub use attach::{AttachVerdict, attach};
+pub use config::{HermesInstanceConfig, ProfileFilter, SshTarget, Transport};
+pub use error::HermesError;
+pub use profiles::{ProfileInfo, scan_profiles};
+pub use ticket::Ticket;
+pub use tickets::{TicketPurpose, TicketSource};
+pub use transport::{hermes_command, ssh_options};
+pub use tunnel::{Tunnel, forward_args};
+pub use viewer::viewer_command;

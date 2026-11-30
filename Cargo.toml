@@ -5,6 +5,7 @@ members = [
     "crates/dirigent-protocol",
     "crates/dirigent-acp",
     "crates/dirigent-drivers",
+    "crates/dirigent-hermes",
     "crates/dirigent-store",
     "crates/dirigent-server",
     "crates/dirigent-ui",
@@ -27,6 +28,7 @@ dirigent-types = { path = "crates/dirigent-types" }
 dirigent-protocol = { path = "crates/dirigent-protocol" }
 dirigent-acp = { path = "crates/dirigent-acp" }
 dirigent-drivers = { path = "crates/dirigent-drivers" }
+dirigent-hermes = { path = "crates/dirigent-hermes" }
 dirigent-store = { path = "crates/dirigent-store" }
 
 # Shared

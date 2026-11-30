@@ -33,7 +33,12 @@ fn driver_for(program: &str, args: Vec<String>) -> AcpDriver {
             available: true,
             description: None,
         },
-        command: AgentCommand { program: program.to_owned(), args, env: Vec::new() },
+        command: AgentCommand {
+            program: program.to_owned(),
+            args,
+            env: Vec::new(),
+            env_remove_prefixes: Vec::new(),
+        },
     })
 }
 

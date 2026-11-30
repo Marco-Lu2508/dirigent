@@ -31,6 +31,7 @@ pub fn fake_agent_config(cwd: &Path, script: Option<&Path>) -> AcpSessionConfig 
             program: env!("CARGO_BIN_EXE_dirigent-fake-agent").to_owned(),
             args,
             env: Vec::new(),
+            env_remove_prefixes: Vec::new(),
         },
         cwd: cwd.to_path_buf(),
     }

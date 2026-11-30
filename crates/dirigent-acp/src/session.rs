@@ -178,6 +178,12 @@ impl AcpSession {
 /// Builds the child process: working directory, environment, piped stdio, killed on drop.
 fn spawn_agent(command: &AgentCommand, cwd: &Path) -> Result<Child, AcpError> {
     let mut process = ProcessCommand::new(&command.program);
+    for (key, _) in std::env::vars_os() {
+        let Some(name) = key.to_str() else { continue };
+        if command.env_remove_prefixes.iter().any(|prefix| name.starts_with(prefix.as_str())) {
+            process.env_remove(&key);
+        }
+    }
     process
         .args(&command.args)
         .envs(command.env.iter().map(|(key, value)| (key, value)))

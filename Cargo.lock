@@ -946,6 +946,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirigent-hermes"
+version = "0.0.1"
+dependencies = [
+ "dirigent-acp",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "dirigent-protocol"
 version = "0.0.1"
 dependencies = [

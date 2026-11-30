@@ -11,6 +11,8 @@ pub struct AgentCommand {
     pub args: Vec<String>,
     /// Environment variables added to the inherited environment.
     pub env: Vec<(String, String)>,
+    /// Inherited variables whose names start with one of these prefixes are removed before `env` is applied.
+    pub env_remove_prefixes: Vec<String>,
 }
 
 /// What a session needs to start: the agent command and the directory it works in.

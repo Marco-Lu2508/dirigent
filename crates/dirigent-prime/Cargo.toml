@@ -1,0 +1,20 @@
+[package]
+name = "dirigent-prime"
+description = "Native driver support for Prime Agent's daemon protocol (wire types, endpoint and client land in later tasks)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

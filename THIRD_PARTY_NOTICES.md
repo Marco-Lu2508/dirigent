@@ -49,8 +49,9 @@ SOFTWARE.
 ## Prime Agent (MIT)
 
 - Source: <https://github.com/PrimeIntellect-ai/prime-agent>
-- Use in Dirigent: the `pa-types` and `pa-daemon` crates are linked as a pinned git dependency for the native
-  Prime Agent driver (AGT-04).
+- Use in Dirigent: the native Prime Agent driver (AGT-04) mirrors Prime's daemon wire types in `dirigent-prime`
+  and reads recorded frames from prime-agent 0.10.5 as fixtures. Prime's `pa-types` is a pinned git dev-dependency
+  used only by conformance tests (added in P1-T2). `pa-daemon` is not used.
 
 ```text
 The MIT License (MIT)

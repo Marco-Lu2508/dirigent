@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use dirigent_types::SessionEvent;
+use dirigent_types::{GlobalEvent, SessionEvent};
 use tokio::sync::broadcast;
 
 /// Number of events kept for replay after a reconnect.
@@ -17,8 +17,17 @@ pub const RING_CAPACITY: usize = 10_000;
 /// Number of events a slow live receiver may fall behind before it is told to resync.
 pub const BROADCAST_CAPACITY: usize = 1_024;
 
-/// An event with its sequence number.
-pub type Stamped = (u64, SessionEvent);
+/// One sequenced item: a session event or an event outside any session. Both share one counter and one ring.
+#[derive(Debug, Clone)]
+pub enum Envelope {
+    /// An event of one session.
+    Session(SessionEvent),
+    /// An event outside any session (projects, scripts, settings, history, catalog, agent services).
+    Global(GlobalEvent),
+}
+
+/// An envelope with its sequence number.
+pub type Stamped = (u64, Envelope);
 
 /// What a new subscriber receives: the replay (if still available) and the live stream from that point on.
 #[derive(Debug)]
@@ -64,6 +73,16 @@ impl EventHub {
 
     /// Assigns the next sequence number to `event`, buffers it, broadcasts it and returns the number.
     pub fn publish(&self, event: SessionEvent) -> u64 {
+        self.publish_envelope(Envelope::Session(event))
+    }
+
+    /// Assigns the next sequence number to a global event, buffers it, broadcasts it and returns the number.
+    /// It takes its number from the same counter as session events, so the client sees no gap.
+    pub fn publish_global(&self, event: GlobalEvent) -> u64 {
+        self.publish_envelope(Envelope::Global(event))
+    }
+
+    fn publish_envelope(&self, event: Envelope) -> u64 {
         let mut inner = self.lock();
         inner.last_seq += 1;
         let seq = inner.last_seq;

@@ -10,11 +10,11 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use dirigent_protocol::PROTOCOL_VERSION;
 use dirigent_protocol::ws::{ClientMessage, ServerMessage};
-use dirigent_types::SessionEvent;
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::app::AppState;
+use crate::hub::Envelope;
 
 /// How long the server waits for an optional `resume` after `hello`.
 pub const RESUME_WAIT: Duration = Duration::from_secs(2);
@@ -70,7 +70,7 @@ async fn run(state: AppState, mut socket: WebSocket) {
     if let Some(since) = since {
         if let Some(events) = state.hub.replay_since(since) {
             for (seq, event) in events {
-                if !send_event(&mut socket, seq, event).await {
+                if !send_envelope(&mut socket, seq, event).await {
                     return;
                 }
                 last_sent = last_sent.max(seq);
@@ -112,7 +112,7 @@ async fn answer_late_resume(
         if seq <= *last_sent {
             continue;
         }
-        if !send_event(socket, seq, event).await {
+        if !send_envelope(socket, seq, event).await {
             return false;
         }
         *last_sent = seq;
@@ -120,9 +120,13 @@ async fn answer_late_resume(
     true
 }
 
-/// Sends one event frame.
-async fn send_event(socket: &mut WebSocket, seq: u64, event: SessionEvent) -> bool {
-    send_msg(socket, &ServerMessage::Event { seq, event }).await
+/// Sends one sequenced frame: a session event as `Event`, a global event as `Global`.
+async fn send_envelope(socket: &mut WebSocket, seq: u64, event: Envelope) -> bool {
+    let msg = match event {
+        Envelope::Session(event) => ServerMessage::Event { seq, event },
+        Envelope::Global(event) => ServerMessage::Global { seq, event },
+    };
+    send_msg(socket, &msg).await
 }
 
 /// Streams live events in order, answers pings, and sends `resync` if this receiver lagged behind the broadcast.
@@ -158,7 +162,7 @@ async fn stream_live(
                     if seq <= last_sent {
                         continue;
                     }
-                    if !send_event(socket, seq, event).await {
+                    if !send_envelope(socket, seq, event).await {
                         return;
                     }
                     last_sent = seq;

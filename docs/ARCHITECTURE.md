@@ -138,7 +138,8 @@ baseline on the same machine, merge only improvements that keep every parity and
 
 - **Fake agents:** a scripted ACP agent and scripted Prime, Hermes and Pi endpoints make end-to-end tests
   deterministic and free of model costs.
-- **Parser fixtures:** real, anonymised session files per agent and version; a parser must never panic on unknown data.
+- **Parser fixtures:** synthetic session files per agent and format version, written by hand from the real formats (never
+  copied user data); a parser must never panic on unknown data.
 - **Browser end-to-end:** flows driven by a Rust WebDriver/CDP client against a release build.
 - **Differential parity:** where Codeg or GooeyPi define behaviour, fixtures record their observable output and Dirigent
   must match it or document the deliberate difference.

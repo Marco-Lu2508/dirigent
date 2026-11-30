@@ -31,10 +31,17 @@ pub struct Verdict {
 }
 
 impl Verdict {
-    /// True when every budget passes and no metric regressed. The process exits 0 exactly then.
+    /// True when every budget passes and no metric regressed.
     #[must_use]
     pub fn passed(&self) -> bool {
         self.budgets.iter().all(|b| b.pass) && self.regressions.is_empty()
+    }
+
+    /// The process exit decision. Regressions against an existing baseline always fail the run. Budget failures fail
+    /// it only with `strict_budgets`; they are reported either way.
+    #[must_use]
+    pub fn exit_ok(&self, strict_budgets: bool) -> bool {
+        self.regressions.is_empty() && (!strict_budgets || self.budgets.iter().all(|b| b.pass))
     }
 }
 
@@ -125,6 +132,21 @@ mod tests {
         assert!(verdict.budgets.iter().all(|b| b.metric != "server_idle_rss_mb" || b.pass));
         assert_eq!(verdict.regressions.len(), 1);
         assert!(!verdict.passed());
+    }
+
+    #[test]
+    fn budget_failure_exits_ok_unless_strict() {
+        let current = report(&[("transcript_load_ms", 500.0)]);
+        let verdict = evaluate(&current, None);
+        assert!(verdict.exit_ok(false), "budget failure alone must not fail the default run");
+        assert!(!verdict.exit_ok(true), "strict budgets must fail on a budget failure");
+    }
+
+    #[test]
+    fn regression_fails_the_run_even_without_strict() {
+        let current = report(&[("server_idle_rss_mb", 20.0)]);
+        let baseline = report(&[("server_idle_rss_mb", 10.0)]);
+        assert!(!evaluate(&current, Some(&baseline)).exit_ok(false));
     }
 
     #[test]

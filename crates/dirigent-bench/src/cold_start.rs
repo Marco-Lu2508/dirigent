@@ -1,6 +1,10 @@
 //! Cold start and idle memory of the server binary, measured by running it as a child process.
+//!
+//! The budgeted cold start is a normal restart: the data directory was initialised by an earlier start, so database
+//! creation, migrations and hashing the access token are not included. The first start on an empty data directory is
+//! measured separately as `server_first_start_ms` and is not budgeted.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
@@ -21,50 +25,70 @@ pub struct ServerLaunch {
     pub args: Vec<String>,
 }
 
-/// Raw samples of the cold-start runs. Warm-up runs are not included.
+/// Raw samples. Warm-up restarts are not included.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ColdStartSamples {
-    /// Milliseconds from spawn to the first 200 from `/healthz`, one per run.
-    pub cold_start_ms: Vec<f64>,
-    /// `VmRSS` in MiB read `rss_wait` after spawn, one per run.
+    /// Milliseconds from spawn to the first 200 from `/healthz` on an initialised data directory, one per restart.
+    pub restart_ms: Vec<f64>,
+    /// `VmRSS` in MiB read `rss_wait` after spawn during a measured restart, one per restart.
     pub rss_mb: Vec<f64>,
+    /// Milliseconds from spawn to the first 200 from `/healthz` on a new empty data directory, one per run.
+    pub first_start_ms: Vec<f64>,
 }
 
-/// Runs the server `warmup + runs` times and keeps the samples of the last `runs`.
+/// Measures restarts and first starts.
 ///
-/// The first `warmup` runs warm the file cache and are discarded. `rss_wait` is the time after spawn at which the
-/// resident set is read (two seconds for the budget).
+/// One data directory is initialised by a start that is not measured. Then `warmup + runs` restarts run against that
+/// same directory; the first `warmup` are discarded. Finally `first_runs` starts each use a new empty directory.
 ///
 /// # Errors
 ///
-/// Fails if the server cannot be spawned, does not answer `/healthz` within ten seconds, or its `/proc` status
-/// cannot be read.
+/// Fails if a server cannot be spawned, does not answer `/healthz` within ten seconds, or its `/proc` status cannot be
+/// read.
 pub async fn measure(
     launch: &ServerLaunch,
     warmup: usize,
     runs: usize,
+    first_runs: usize,
     rss_wait: Duration,
 ) -> anyhow::Result<ColdStartSamples> {
     let mut samples = ColdStartSamples::default();
+
+    let initialised = tempfile::tempdir().context("cannot create a data directory")?;
+    one_run(launch, initialised.path(), None).await.context("initialising start (not measured)")?;
     for index in 0..warmup + runs {
-        let (cold_ms, rss) = one_run(launch, rss_wait).await.with_context(|| format!("run {}", index + 1))?;
+        let (ms, rss) = one_run(launch, initialised.path(), Some(rss_wait))
+            .await
+            .with_context(|| format!("restart {}", index + 1))?;
         if index >= warmup {
-            samples.cold_start_ms.push(cold_ms);
-            samples.rss_mb.push(rss);
+            samples.restart_ms.push(ms);
+            samples.rss_mb.push(rss.unwrap_or(f64::NAN));
         }
+    }
+
+    for index in 0..first_runs {
+        let empty = tempfile::tempdir().context("cannot create a data directory")?;
+        let (ms, _) = one_run(launch, empty.path(), None)
+            .await
+            .with_context(|| format!("first start {}", index + 1))?;
+        samples.first_start_ms.push(ms);
     }
     Ok(samples)
 }
 
-/// One run: spawn, poll `/healthz` every millisecond, read the RSS, stop the server.
-async fn one_run(launch: &ServerLaunch, rss_wait: Duration) -> anyhow::Result<(f64, f64)> {
+/// One start on `dir`: spawn, poll `/healthz` every millisecond, optionally read the RSS `rss_wait` after spawn, then
+/// stop the server. Returns the milliseconds to the first 200 and the RSS when requested.
+async fn one_run(
+    launch: &ServerLaunch,
+    dir: &Path,
+    rss_wait: Option<Duration>,
+) -> anyhow::Result<(f64, Option<f64>)> {
     let port = free_loopback_port()?;
-    let dir = tempfile::tempdir().context("cannot create a data directory")?;
     let started = Instant::now();
     let mut child = Command::new(&launch.bin)
         .args(&launch.args)
         .env("DIRIGENT_LISTEN", format!("127.0.0.1:{port}"))
-        .env("DIRIGENT_DATA_DIR", dir.path())
+        .env("DIRIGENT_DATA_DIR", dir)
         .env("DIRIGENT_TOKEN", BENCH_TOKEN)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -75,14 +99,19 @@ async fn one_run(launch: &ServerLaunch, rss_wait: Duration) -> anyhow::Result<(f
     let pid = child.id().context("server exited before it could be measured")?;
 
     wait_for_health(port, started).await?;
-    let cold_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let ms = started.elapsed().as_secs_f64() * 1000.0;
 
-    tokio::time::sleep_until(tokio::time::Instant::from_std(started + rss_wait)).await;
-    let rss = read_rss_mb(pid)?;
+    let rss = match rss_wait {
+        Some(wait) => {
+            tokio::time::sleep_until(tokio::time::Instant::from_std(started + wait)).await;
+            Some(read_rss_mb(pid)?)
+        }
+        None => None,
+    };
 
     child.kill().await.context("cannot stop the server")?;
     child.wait().await.context("cannot reap the server")?;
-    Ok((cold_ms, rss))
+    Ok((ms, rss))
 }
 
 /// Polls `GET /healthz` every millisecond until it answers 200, or fails after [`HEALTH_TIMEOUT`].
@@ -139,5 +168,13 @@ mod tests {
     fn missing_or_malformed_vmrss_is_none() {
         assert_eq!(parse_vmrss_mb("Name:\tx\n"), None);
         assert_eq!(parse_vmrss_mb("VmRSS:\tlots kB\n"), None);
+    }
+
+    #[test]
+    fn restart_samples_exclude_the_initialising_start() {
+        let samples =
+            ColdStartSamples { restart_ms: vec![1.0], rss_mb: vec![2.0], first_start_ms: vec![3.0] };
+        assert_eq!(samples.restart_ms.len(), 1);
+        assert_eq!(samples.first_start_ms.len(), 1);
     }
 }

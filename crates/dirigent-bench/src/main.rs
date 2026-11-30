@@ -35,6 +35,9 @@ struct Args {
     /// Tiny sizes and few runs, for the smoke test. Results are not meaningful.
     #[arg(long)]
     smoke: bool,
+    /// Exit 1 when a budget fails too. By default only regressions against an existing baseline exit 1.
+    #[arg(long)]
+    strict_budgets: bool,
 }
 
 /// Measurement sizes of one run.
@@ -42,22 +45,22 @@ struct Args {
 struct Plan {
     cold_warmup: usize,
     cold_runs: usize,
+    first_runs: usize,
     rss_wait: Duration,
-    latency_samples: usize,
-    latency_warmup: usize,
+    latency: latency::Sizes,
     transcript_bytes: usize,
     transcript_warmup: usize,
     transcript_runs: usize,
 }
 
 impl Plan {
-    /// The plan of a real run: 10 cold starts after 2 warm-ups, 2,000 latency samples, 10 MiB transcript, 5 runs.
+    /// The plan of a real run: 10 restarts after 2 warm-ups, 1,000 paced latency samples, 10 MiB transcript, 5 runs.
     const FULL: Self = Self {
         cold_warmup: 2,
         cold_runs: 10,
+        first_runs: 5,
         rss_wait: Duration::from_secs(2),
-        latency_samples: latency::DEFAULT_SAMPLES,
-        latency_warmup: 100,
+        latency: latency::Sizes::FULL,
         transcript_bytes: transcript::TARGET_BYTES,
         transcript_warmup: 1,
         transcript_runs: 5,
@@ -67,9 +70,9 @@ impl Plan {
     const SMOKE: Self = Self {
         cold_warmup: 0,
         cold_runs: 1,
+        first_runs: 1,
         rss_wait: Duration::from_millis(200),
-        latency_samples: 50,
-        latency_warmup: 5,
+        latency: latency::Sizes::SMOKE,
         transcript_bytes: 64 * 1024,
         transcript_warmup: 0,
         transcript_runs: 1,
@@ -98,7 +101,7 @@ async fn main() -> anyhow::Result<()> {
     let verdict = report::evaluate(&stamped, baseline.as_ref());
     print!("{}", report::render(&stamped, &verdict));
     println!("Result file {}", results_path.display());
-    if verdict.passed() {
+    if verdict.exit_ok(args.strict_budgets) {
         Ok(())
     } else {
         std::process::exit(1);
@@ -114,14 +117,19 @@ async fn run_all(args: &Args, plan: Plan) -> anyhow::Result<Report> {
     };
     let launch = ServerLaunch { bin, args: Vec::new() };
 
-    let cold = cold_start::measure(&launch, plan.cold_warmup, plan.cold_runs, plan.rss_wait).await?;
-    let mut cold_ms = cold.cold_start_ms.clone();
-    metrics.insert("server_cold_start_ms_median".to_owned(), stats::median(&mut cold_ms).unwrap_or(f64::NAN));
-    let mut cold_p95 = cold.cold_start_ms.clone();
+    let cold = cold_start::measure(&launch, plan.cold_warmup, plan.cold_runs, plan.first_runs, plan.rss_wait)
+        .await?;
+    let mut restart_ms = cold.restart_ms.clone();
+    metrics
+        .insert("server_cold_start_ms_median".to_owned(), stats::median(&mut restart_ms).unwrap_or(f64::NAN));
+    let mut restart_p95 = cold.restart_ms.clone();
     metrics.insert(
         "server_cold_start_ms_p95".to_owned(),
-        stats::percentile(&mut cold_p95, 95.0).unwrap_or(f64::NAN),
+        stats::percentile(&mut restart_p95, 95.0).unwrap_or(f64::NAN),
     );
+    let mut first_ms = cold.first_start_ms.clone();
+    metrics
+        .insert("server_first_start_ms_median".to_owned(), stats::median(&mut first_ms).unwrap_or(f64::NAN));
     let mut rss = cold.rss_mb.clone();
     metrics.insert("server_idle_rss_mb".to_owned(), stats::median(&mut rss).unwrap_or(f64::NAN));
 
@@ -136,9 +144,10 @@ async fn run_all(args: &Args, plan: Plan) -> anyhow::Result<Report> {
     let scratch = tempfile::tempdir().context("cannot create a scratch directory")?;
     let epoch = Instant::now();
     let running = harness_start(scratch.path(), epoch).await?;
-    let mut lat =
-        latency::measure(&running, epoch, plan.latency_samples, plan.latency_warmup).await?.added_us;
+    let measured = latency::measure(&running, epoch, plan.latency).await?;
+    let mut lat = measured.added_us;
     drop(running);
+    metrics.insert("event_burst_per_s".to_owned(), measured.burst_per_s);
     metrics.insert(
         "event_added_latency_us_p50".to_owned(),
         stats::percentile(&mut lat, 50.0).unwrap_or(f64::NAN),

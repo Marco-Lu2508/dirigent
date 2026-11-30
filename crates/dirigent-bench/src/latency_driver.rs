@@ -4,7 +4,7 @@
 //! receipt. The transcript measurement stores a session of about 10 MiB of events and times the full response.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use dirigent_drivers::{AgentDriver, DriverError, SessionCommand, SessionHandle, StartSession};
 use dirigent_types::{
@@ -13,7 +13,7 @@ use dirigent_types::{
 use futures::future::BoxFuture;
 use tokio::sync::mpsc;
 
-/// Emits as many `AgentMessageChunk` events per turn as the prompt text asks for (a number, 1 when unparsable).
+/// Emits `AgentMessageChunk` events per turn as the prompt text asks for; see [`parse_prompt`].
 /// Each chunk's text is the emit time in microseconds since `epoch`, so the receiver can compute the latency from
 /// the payload alone.
 pub struct LatencyDriver {
@@ -74,16 +74,21 @@ async fn run_latency_session(
         match cmd {
             SessionCommand::Prompt { text, accepted } => {
                 let _ = accepted.send(Ok(()));
-                let count: usize = text.trim().parse().unwrap_or(1);
+                let (count, pace) = parse_prompt(&text);
                 let id = MessageId::new(uuid::Uuid::now_v7().to_string());
+                let mut ticker = pace.map(|period| {
+                    let mut t = tokio::time::interval(period);
+                    t.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                    t
+                });
                 for _ in 0..count {
+                    if let Some(t) = ticker.as_mut() {
+                        t.tick().await;
+                    }
                     let stamp = epoch.elapsed().as_micros();
-                    let text = format!("{stamp}");
-                    if events
-                        .send(SessionEventKind::AgentMessageChunk { id: id.clone(), text })
-                        .await
-                        .is_err()
-                    {
+                    let chunk =
+                        SessionEventKind::AgentMessageChunk { id: id.clone(), text: format!("{stamp}") };
+                    if events.send(chunk).await.is_err() {
                         return;
                     }
                 }
@@ -97,5 +102,42 @@ async fn run_latency_session(
                 break;
             }
         }
+    }
+}
+
+/// Parses a prompt of the form `"<count>"` (burst: every chunk at once) or `"<count>@<period_ms>"` (paced: one chunk
+/// every `period_ms` milliseconds, first chunk after one period). An unparsable prompt means one burst chunk.
+#[must_use]
+pub fn parse_prompt(text: &str) -> (usize, Option<Duration>) {
+    let text = text.trim();
+    match text.split_once('@') {
+        Some((count, period)) => {
+            let count = count.trim().parse().unwrap_or(1);
+            let period_ms: u64 = period.trim().parse().unwrap_or(0);
+            (count, (period_ms > 0).then(|| Duration::from_millis(period_ms)))
+        }
+        None => (text.parse().unwrap_or(1), None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn burst_prompt_is_a_plain_count() {
+        assert_eq!(parse_prompt("2000"), (2000, None));
+        assert_eq!(parse_prompt(" 7 "), (7, None));
+    }
+
+    #[test]
+    fn paced_prompt_carries_a_period() {
+        assert_eq!(parse_prompt("1000@5"), (1000, Some(Duration::from_millis(5))));
+    }
+
+    #[test]
+    fn unparsable_prompt_is_one_burst_chunk() {
+        assert_eq!(parse_prompt("hello"), (1, None));
+        assert_eq!(parse_prompt("10@x"), (10, None));
     }
 }

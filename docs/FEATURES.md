@@ -48,7 +48,7 @@ catalogs. Desktop notifications become Web Push.
 | ID | Feature | Origin | Phase | Done when |
 |---|---|---|---|---|
 | SES-01 | **Persistent sessions**: resume, rename, archive, restore, delete, grouped by project | C, G | P1 | All operations work across a server restart |
-| SES-02 | **Cross-agent history aggregation**: read every supported agent's own session store into one transcript model (Claude Code, Codex, Gemini CLI, OpenCode, Pi, oh-my-pi, Prime Agent, Hermes Agent, Kiro, Cursor, Grok, DeepSeek and the rest of AGT-02) | C, N | P1 | Each parser passes fixture tests built from real, anonymised session files; unknown fields never crash a parser |
+| SES-02 | **Cross-agent history aggregation**: read every supported agent's own session store into one transcript model (Claude Code, Codex, Gemini CLI, OpenCode, Pi, oh-my-pi, Prime Agent, Hermes Agent, Kiro, Cursor, Grok, DeepSeek and the rest of AGT-02) | C, N | P1 | Each parser passes fixture tests built from synthetic session files modelled on the real formats (never copied user data); unknown fields never crash a parser |
 | SES-03 | **Full-text search** over all sessions with filters (agent, project, model, date) | C | P1 | 100,000 indexed sessions answer within the search budget |
 | SES-04 | **Tags, `@session` mentions and sharing** | C, G | P2 | A mention links the session; tags filter the sidebar and search |
 | SES-05 | **Export** as Markdown, JSONL and HTML | N | P2 | Exports re-import losslessly where the format allows |

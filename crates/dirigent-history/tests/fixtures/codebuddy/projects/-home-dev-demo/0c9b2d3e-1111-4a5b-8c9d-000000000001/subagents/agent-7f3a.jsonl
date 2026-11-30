@@ -1,0 +1,2 @@
+{"type": "message", "role": "user", "id": "s-1", "timestamp": 1772359210000, "content": [{"type": "input_text", "text": "Look up the license."}]}
+{"type": "message", "role": "assistant", "id": "s-2", "timestamp": 1772359211000, "content": [{"type": "output_text", "text": "MIT."}], "providerData": {"rawUsage": {"prompt_tokens": 70, "completion_tokens": 3}}}

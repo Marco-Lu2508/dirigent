@@ -93,6 +93,8 @@ tar = "0.4.46"
 pa-types = { git = "https://github.com/PrimeIntellect-ai/prime-agent", tag = "v0.10.5" }
 # P1-CAT3 (catalog): bzip2 decoder for tar.bz2 agent archives.
 bzip2 = "0.6.1"
+# P1-CAT4 (catalog): POSIX shell-word splitting of command lines typed for custom agents (never run through a shell).
+shell-words = "1.1.1"
 # P1-CAT3 (catalog): reads zip archives of registry agents; deflate only.
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 # P1-CAT20 (secrets): XChaCha20-Poly1305 AEAD for the encrypted secrets values file.

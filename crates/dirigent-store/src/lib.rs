@@ -13,11 +13,15 @@ pub mod projects;
 pub mod queue;
 pub mod scripts;
 mod secrets;
+mod session_ops;
 mod sessions;
 mod settings;
 mod store;
 
+pub use attachments::AttachmentRecord;
 pub use auth::AuthSession;
 pub use error::StoreError;
+pub use queue::QUEUE_CAP;
 pub use secrets::{SecretError, SecretStore};
+pub use sessions::DetailPatch;
 pub use store::Store;

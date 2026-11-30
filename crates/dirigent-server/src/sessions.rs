@@ -156,6 +156,18 @@ impl SessionManager {
         self.agents.values().map(|d| d.info().clone()).collect()
     }
 
+    /// The driver of one configured agent.
+    #[must_use]
+    pub(crate) fn driver(&self, id: &AgentId) -> Option<Arc<dyn AgentDriver>> {
+        self.agents.get(id).cloned()
+    }
+
+    /// Every configured driver, in no particular order.
+    #[must_use]
+    pub(crate) fn drivers(&self) -> Vec<Arc<dyn AgentDriver>> {
+        self.agents.values().cloned().collect()
+    }
+
     /// The event hub this manager publishes to.
     #[must_use]
     pub fn hub(&self) -> &Arc<EventHub> {

@@ -2,6 +2,8 @@
 //! The binary lives in `main.rs`. Build the router with [`app::build_app`].
 
 pub mod activity;
+pub mod admin;
+pub mod agent_events;
 pub mod agents_config;
 pub mod api;
 pub mod app;
@@ -18,6 +20,7 @@ pub mod highlight;
 pub mod hooks;
 pub mod hub;
 pub mod lifecycle;
+pub mod passthrough;
 pub mod projects;
 pub mod prompt;
 pub mod queue;

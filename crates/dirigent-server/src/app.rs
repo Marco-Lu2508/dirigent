@@ -109,6 +109,7 @@ impl AppState {
 /// Builds the HTTP router. Every `/api/v1` route except pairing goes through [`require_session`].
 pub fn build_app(state: AppState) -> Router {
     crate::attachments::spawn_background(&state);
+    crate::agent_events::spawn(&state);
     let guarded = Router::new()
         .route(routes::LOGOUT, post(crate::api::logout))
         .route(routes::BOOTSTRAP, post(crate::api::bootstrap))
@@ -124,9 +125,11 @@ pub fn build_app(state: AppState) -> Router {
         .route(routes::HIGHLIGHT, post(crate::highlight::handle))
         .route(routes::EVENTS, get(crate::ws::upgrade))
         .merge(crate::activity::router())
+        .merge(crate::admin::router())
         .merge(crate::attachments::router())
         .merge(crate::fork::router())
         .merge(crate::lifecycle::router())
+        .merge(crate::passthrough::router())
         .merge(crate::projects::router())
         .merge(crate::queue::router())
         .merge(crate::resume::router())

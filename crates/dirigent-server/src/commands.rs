@@ -10,13 +10,28 @@ use dirigent_protocol::api::{ErrorCode, TranscriptResponse};
 use dirigent_types::{
     PermissionRequestId, SessionDetail, SessionEventKind, SessionId, SessionInfo, SessionState,
 };
-use tokio::sync::{Mutex, oneshot};
 
+use crate::app::AppState;
 use crate::error::HttpError;
+use crate::prompt::{PromptCall, PromptOrigin, send_prompt};
 use crate::sessions::{SessionManager, blocking, now_ms};
 
+/// Sends a prompt typed by the user. Thin caller of [`send_prompt`].
+///
+/// # Errors
+///
+/// As [`send_prompt`].
+pub async fn prompt(
+    state: &AppState,
+    id: &SessionId,
+    text: String,
+    attachments: Vec<dirigent_types::AttachmentId>,
+) -> Result<(), HttpError> {
+    send_prompt(state, id, PromptCall { text, attachments, origin: PromptOrigin::User }).await
+}
+
 /// Maps a driver error from a command to the HTTP error a client should see.
-fn driver_error(err: &DriverError) -> HttpError {
+pub(crate) fn driver_error(err: &DriverError) -> HttpError {
     match err {
         DriverError::Busy => HttpError::new(ErrorCode::Conflict, "a turn is already running"),
         DriverError::Closed => HttpError::new(ErrorCode::Conflict, "session is closed"),
@@ -38,25 +53,6 @@ fn driver_error(err: &DriverError) -> HttpError {
 }
 
 impl SessionManager {
-    /// Sends a prompt. Resolves once the driver accepted it; the turn's events arrive on the stream.
-    ///
-    /// # Errors
-    ///
-    /// `NotFound` for an unknown session, `Conflict` while a turn runs or the session is starting or closed.
-    pub async fn prompt(&self, id: &SessionId, text: String) -> Result<(), HttpError> {
-        let (commands, _lock) = self.handle_of(id)?;
-        let (accepted, outcome) = oneshot::channel();
-        commands
-            .send(SessionCommand::Prompt { text, accepted })
-            .await
-            .map_err(|_| HttpError::new(ErrorCode::Conflict, "session is closed"))?;
-        match outcome.await {
-            Ok(Ok(())) => Ok(()),
-            Ok(Err(err)) => Err(driver_error(&err)),
-            Err(_) => Err(HttpError::new(ErrorCode::Conflict, "session is closed")),
-        }
-    }
-
     /// Cancels the running turn, if any.
     ///
     /// # Errors
@@ -175,11 +171,6 @@ impl SessionManager {
         }
         let kinds = vec![SessionEventKind::StateChanged(SessionState::Closed), SessionEventKind::Closed];
         self.persist_and_publish(id, kinds).await
-    }
-
-    /// The session's lock, if this process runs it.
-    fn lock_of(&self, id: &SessionId) -> Option<Arc<Mutex<()>>> {
-        self.live_map().get(id).map(|live| Arc::clone(&live.lock))
     }
 
     /// The session's command channel; `Conflict` while it is still starting, `NotFound` if not running here.

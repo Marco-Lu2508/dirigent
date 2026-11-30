@@ -11,8 +11,11 @@ use dirigent_store::Store;
 use crate::auth::PairLimiter;
 use crate::config::ServerConfig;
 use crate::guard::require_session;
+use crate::hooks::{SessionHook, all_hooks};
 use crate::hub::EventHub;
+use crate::scripts::ScriptRunner;
 use crate::sessions::SessionManager;
+use crate::settings::SettingsService;
 
 /// Shared state of the server, cloned into every handler and middleware.
 #[derive(Clone)]
@@ -27,12 +30,27 @@ pub struct AppState {
     pub sessions: Arc<SessionManager>,
     /// Pairing rate limiter.
     pub pair_limiter: Arc<PairLimiter>,
+    /// The settings document.
+    pub settings: Arc<SettingsService>,
+    /// Runner of project scripts.
+    pub scripts: Arc<ScriptRunner>,
 }
 
 impl AppState {
     /// Assembles the state from its parts. Session-facing drivers are given once, here.
     #[must_use]
     pub fn new(config: ServerConfig, store: Store, agents: Vec<Arc<dyn AgentDriver>>) -> Self {
+        Self::new_with_hooks(config, store, agents, Vec::new())
+    }
+
+    /// Like [`AppState::new`], with extra session hooks that run after the built-in ones. A test seam.
+    #[must_use]
+    pub fn new_with_hooks(
+        config: ServerConfig,
+        store: Store,
+        agents: Vec<Arc<dyn AgentDriver>>,
+        extra_hooks: Vec<Arc<dyn SessionHook>>,
+    ) -> Self {
         // Sessions left busy by a previous process cannot continue; mark them failed before serving anything.
         // A failure here is logged, not fatal: the server still starts and the affected sessions stay visible.
         if let Err(err) = crate::startup::recover_sessions(&store) {
@@ -40,24 +58,31 @@ impl AppState {
         }
         let store = Arc::new(store);
         let hub = Arc::new(EventHub::new());
-        let sessions = Arc::new(SessionManager::new(
-            agents,
-            Arc::clone(&store),
-            Arc::clone(&hub),
-            config.default_cwd.clone(),
-        ));
-        Self {
+        let settings = Arc::new(SettingsService::new(Arc::clone(&store), Arc::clone(&hub)));
+        let scripts = Arc::new(ScriptRunner::new(Arc::clone(&store), Arc::clone(&hub)));
+        let mut hooks = all_hooks();
+        hooks.extend(extra_hooks);
+        let default_cwd = config.default_cwd.clone();
+        let sessions =
+            Arc::new(SessionManager::new(agents, Arc::clone(&store), Arc::clone(&hub), default_cwd, hooks));
+        let state = Self {
             config: Arc::new(config),
             store,
             hub,
-            sessions,
+            sessions: Arc::clone(&sessions),
             pair_limiter: Arc::new(PairLimiter::default()),
-        }
+            settings,
+            scripts,
+        };
+        // The hooks receive this state. The cycle it forms lives as long as the process.
+        sessions.attach_state(state.clone());
+        state
     }
 }
 
 /// Builds the HTTP router. Every `/api/v1` route except pairing goes through [`require_session`].
 pub fn build_app(state: AppState) -> Router {
+    crate::attachments::spawn_background(&state);
     let guarded = Router::new()
         .route(routes::LOGOUT, post(crate::api::logout))
         .route(routes::BOOTSTRAP, post(crate::api::bootstrap))
@@ -72,6 +97,16 @@ pub fn build_app(state: AppState) -> Router {
         .route(routes::CLOSE_SESSION, post(crate::api::close_session))
         .route(routes::HIGHLIGHT, post(crate::highlight::handle))
         .route(routes::EVENTS, get(crate::ws::upgrade))
+        .merge(crate::activity::router())
+        .merge(crate::attachments::router())
+        .merge(crate::fork::router())
+        .merge(crate::lifecycle::router())
+        .merge(crate::projects::router())
+        .merge(crate::queue::router())
+        .merge(crate::resume::router())
+        .merge(crate::scripts::router())
+        .merge(crate::titles::router())
+        .merge(crate::usage::router())
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), require_session));
 
     // Anything that is not an API route is the embedded browser UI (with SPA fallback for client-side routes).

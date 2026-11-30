@@ -12,7 +12,39 @@ pub const METHODS: &[(&str, &[&str])] = &[
     ("profiles.list", &[]),
     ("session.list", &["scope", "cursor"]),
     ("model.options", &["profile"]),
+    ("subagent.list", &["session_id"]),
+    ("subagent.steer", &["session_id", "subagent_id", "text"]),
+    ("subagent.interrupt", &["session_id", "subagent_id"]),
 ];
+
+/// File in the home that scripts the `subagent.list` answer: a JSON object `{"subagents": [..]}`.
+pub const SUBAGENTS_FILE: &str = "subagents.json";
+/// File in the home that records every `subagent.steer` and `subagent.interrupt` call, one JSON line each.
+pub const SUBAGENT_LOG: &str = "subagent-actions.log";
+
+/// The `subagent.list` result: the scripted file of the home, or an empty list.
+#[must_use]
+pub fn subagent_list(home: &Path) -> Value {
+    std::fs::read_to_string(home.join(SUBAGENTS_FILE))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| json!({"subagents": []}))
+}
+
+/// Records a `subagent.steer` or `subagent.interrupt` call and returns the result Hermes gives for it.
+#[must_use]
+pub fn subagent_action(home: &Path, method: &str, params: &Value) -> Value {
+    let line = json!({"method": method, "params": params}).to_string();
+    let logged = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(home.join(SUBAGENT_LOG))
+        .and_then(|mut file| std::io::Write::write_all(&mut file, format!("{line}\n").as_bytes()));
+    if logged.is_err() {
+        return json!({"error": "cannot record the call"});
+    }
+    if method == "subagent.steer" { json!({"status": "queued"}) } else { json!({"found": true}) }
+}
 
 /// Lists `default` plus every directory under `<home>/profiles/`, sorted by name.
 #[must_use]

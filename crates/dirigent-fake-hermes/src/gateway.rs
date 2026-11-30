@@ -143,6 +143,8 @@ pub fn rpc_reply(text: &str, gateway: &Gateway) -> String {
     let result = match method {
         "runtime.describe" => model::runtime_description(),
         "profiles.list" => model::profiles_result(&gateway.home),
+        "subagent.list" => model::subagent_list(&gateway.home),
+        "subagent.steer" | "subagent.interrupt" => model::subagent_action(&gateway.home, method, &params),
         _ => json!({}),
     };
     json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string()

@@ -1192,9 +1192,11 @@ name = "dirigent-drivers"
 version = "0.0.1"
 dependencies = [
  "dirigent-acp",
+ "dirigent-hermes",
  "dirigent-types",
  "futures",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -1227,6 +1229,9 @@ dependencies = [
 name = "dirigent-fake-hermes"
 version = "0.0.1"
 dependencies = [
+ "dirigent-drivers",
+ "dirigent-hermes",
+ "dirigent-types",
  "futures",
  "serde_json",
  "tempfile",

@@ -35,6 +35,7 @@
 pub mod acp;
 mod command;
 mod error;
+pub mod hermes;
 mod request;
 
 use std::path::PathBuf;

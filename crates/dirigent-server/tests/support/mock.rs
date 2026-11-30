@@ -4,6 +4,7 @@
 //! - `long` waits 300 ms before it answers.
 //! - `usage` emits `UsageUpdated{used: 4200, size: 10000}`; `usage0` emits `UsageUpdated{used: 0, size: 10000}`.
 //! - `commands` emits `CommandsChanged([compact, review])`.
+//! - `bound` emits `AgentBound` with the agent session id `bound-1`.
 //! - `/compact` emits `Compaction InProgress`, `UsageUpdated{800/10000}`, `Compaction Completed` (summary `mock summary`).
 //! - `title:<text>` emits `TitleChanged(<text>)`.
 //! - `error` emits `ItemAdded(Notice Error)` then `StateChanged(Idle)`, without `TurnEnded`.

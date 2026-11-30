@@ -238,3 +238,35 @@ async fn t05_compact_while_busy_is_conflict() {
     .await
     .expect("test timed out");
 }
+
+/// The agent binding reported by a turn (`bound`) is stored in the session row and survives a restart.
+#[tokio::test]
+async fn t06_agent_binding_is_stored_and_survives_restart() {
+    tokio::time::timeout(LIMIT, async {
+        let server = TestServer::start().await;
+        let client = Client::pair(&server).await;
+        let mut ws = open_events(&server, &client).await;
+        let id = create(&client, "mock").await;
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+
+        let (status, _) =
+            client.post_json(routes::PROMPT, &json!({ "session_id": id, "text": "bound" })).await;
+        assert_eq!(status, 200);
+        let _ = wait_for_kind(&mut ws, "agent_bound").await;
+        let _ = wait_for_idle(&mut ws).await;
+
+        let store = dirigent_store::Store::open(&server.data_dir.join("dirigent.sqlite3")).expect("open");
+        let sid = dirigent_types::SessionId::new(id.clone());
+        let binding = store.agent_binding(&sid).expect("read").expect("binding stored");
+        assert_eq!(binding.agent_session_id, "bound-1");
+        drop(store);
+
+        let dir = server.shutdown();
+        let restarted = TestServer::start_on(Some(dir)).await;
+        let store = dirigent_store::Store::open(&restarted.data_dir.join("dirigent.sqlite3")).expect("open");
+        let binding = store.agent_binding(&sid).expect("read").expect("binding survives restart");
+        assert_eq!(binding.agent_session_id, "bound-1");
+    })
+    .await
+    .expect("test timed out");
+}

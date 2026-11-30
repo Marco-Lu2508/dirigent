@@ -160,9 +160,9 @@ async fn mock_keyword_table_gives_the_listed_events() {
         (Some(4200), Some(10_000))
     );
 
+    // CV-17: a zero-usage report is dropped before it is stored or published.
     let turn = run_turn(&client, &mut events, &id, "usage0").await;
-    let usage = turn.iter().find(|m| is_kind(m, "usage_updated")).expect("usage_updated");
-    assert_eq!(usage["event"]["kind"]["data"]["used"].as_u64(), Some(0));
+    assert!(turn.iter().all(|m| !is_kind(m, "usage_updated")), "zero usage must not be published");
 
     let turn = run_turn(&client, &mut events, &id, "commands").await;
     let commands = turn.iter().find(|m| is_kind(m, "commands_changed")).expect("commands_changed");

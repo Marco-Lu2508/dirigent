@@ -137,6 +137,10 @@ async fn extras(text: &str, events: &mpsc::Sender<SessionEventKind>) {
             .collect();
         send(events, SessionEventKind::CommandsChanged(commands)).await;
     }
+    if text.contains("bound") {
+        let binding = dirigent_types::AgentBinding::new("bound-1");
+        send(events, SessionEventKind::AgentBound(binding)).await;
+    }
     if text.contains("usage0") {
         send(events, SessionEventKind::UsageUpdated(usage(0))).await;
     } else if text.contains("usage") {

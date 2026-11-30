@@ -232,20 +232,20 @@ fn t1_range_table_and_malformed_input() {
 async fn t2_managed_node_is_verified_and_cached() {
     let (server, catalog) = node_server().await;
     let rig = new_rig("http://127.0.0.1:9", catalog);
-    let first = rig.env.runtimes.ensure(RuntimeId::Node, &noop).await.expect("node installs");
+    let first = rig.env.runtimes.ensure(RuntimeId::Node, None, &noop).await.expect("node installs");
     assert_eq!(first.version, NODE_VERSION);
     assert!(first.program.is_file());
     assert_eq!(server.hits("/node.tar.gz"), 1);
-    let again = rig.env.runtimes.ensure(RuntimeId::Node, &noop).await.expect("second call");
+    let again = rig.env.runtimes.ensure(RuntimeId::Node, None, &noop).await.expect("second call");
     assert_eq!(again, first);
     assert_eq!(server.hits("/node.tar.gz"), 1, "a second ensure makes no request");
 
     // The fixture serves the stub, but the pin is wrong: the download is refused and nothing is installed.
     let wrong_pin = catalog_with_node(&format!("{}/node.tar.gz", server.base()), &"0".repeat(64), "x", "x");
     let bad = new_rig("http://127.0.0.1:9", wrong_pin);
-    let err = bad.env.runtimes.ensure(RuntimeId::Node, &noop).await.expect_err("bad checksum fails");
+    let err = bad.env.runtimes.ensure(RuntimeId::Node, None, &noop).await.expect_err("bad checksum fails");
     assert!(matches!(err, InstallError::Fetch(_)), "{err}");
-    assert!(bad.env.runtimes.find(RuntimeId::Node).is_none());
+    assert!(bad.env.runtimes.find(RuntimeId::Node, None).await.is_none());
     assert!(!bad.data.join("runtimes").join("node").exists());
 }
 
@@ -276,7 +276,7 @@ async fn t3_fake_npm_argv_env_and_manifest() {
     .collect();
     assert_eq!(argv(&log[0]), want);
 
-    let node_bin = f.rig.env.runtimes.find(RuntimeId::Node).expect("node installed").bin_dir;
+    let node_bin = f.rig.env.runtimes.find(RuntimeId::Node, None).await.expect("node installed").bin_dir;
     let path = log[0]["env"]["PATH"].as_str().expect("PATH logged");
     assert!(
         path.starts_with(&format!("{}:", node_bin.display())),

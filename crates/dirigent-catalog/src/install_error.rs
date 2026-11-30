@@ -28,13 +28,19 @@ pub enum InstallError {
         /// The program that was expected.
         bin: String,
     },
-    /// A managed runtime is required and its version does not satisfy the package's `node` range.
+    /// A Node.js runtime is required and its version does not satisfy the package's `node` range.
     #[error("needs Node.js {range} (have {have})")]
     NeedsRuntime {
         /// The `engines.node` range the package declares.
         range: String,
-        /// The version that was checked, or `none` when Node is absent.
+        /// The version that was checked, or `none` when no Node is on the search path.
         have: String,
+    },
+    /// A program that system mode needs is not on the search path.
+    #[error("{program} is not on PATH (runtimes.node=system)")]
+    SystemMissing {
+        /// The program that was searched for: `node` or `npm`.
+        program: &'static str,
     },
     /// The install cannot proceed without the network: these pieces are not in the cache or a seed directory.
     #[error("offline: missing {missing:?}")]

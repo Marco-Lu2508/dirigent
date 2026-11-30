@@ -11,7 +11,6 @@ use tokio::process::Command;
 
 use crate::fetch::Progress;
 use crate::install_error::InstallError;
-use crate::range::node_range_satisfied;
 use crate::runtime::{RuntimeHandle, RuntimeId, Runtimes};
 
 /// Name of the npm prefix directory inside an install.
@@ -105,7 +104,8 @@ pub async fn reinstall_offline(env: &InstallEnv, dest: &Path) -> Result<(), Inst
     }
     let node = env
         .runtimes
-        .find(RuntimeId::Node)
+        .find(RuntimeId::Node, None)
+        .await
         .ok_or_else(|| InstallError::Offline { missing: vec!["the managed Node runtime".to_owned()] })?;
     write_rc_files(&env.data_dir)?;
     let mut args: Vec<String> = ["ci", "--offline", "--ignore-scripts"].map(str::to_owned).to_vec();
@@ -125,13 +125,7 @@ async fn ensure_node(
     range: Option<&str>,
     progress: &dyn Fn(Progress),
 ) -> Result<RuntimeHandle, InstallError> {
-    let node = env.runtimes.ensure(RuntimeId::Node, progress).await?;
-    if let Some(range) = range
-        && !node_range_satisfied(range, &node.version)?
-    {
-        return Err(InstallError::NeedsRuntime { range: range.to_owned(), have: node.version.clone() });
-    }
-    Ok(node)
+    env.runtimes.ensure(RuntimeId::Node, range, progress).await
 }
 
 /// The `package.json` of the prefix: exact versions, companions, and `allowScripts` only for `scripts`.
@@ -196,7 +190,7 @@ async fn run_npm(
     prefix: &Path,
     args: Vec<String>,
 ) -> Result<(), String> {
-    let npm = env.npm_program.clone().unwrap_or_else(|| node.bin_dir.join("npm"));
+    let npm = env.npm_program.clone().unwrap_or_else(|| node.npm.clone());
     let rc = rc_dir(&env.data_dir);
     let mut command = Command::new(&npm);
     command

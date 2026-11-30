@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use dirigent_drivers::{DriverError, SessionCommand};
 use dirigent_protocol::api::{ErrorCode, TranscriptResponse};
-use dirigent_types::{PermissionRequestId, SessionEventKind, SessionId, SessionInfo, SessionState};
+use dirigent_types::{
+    PermissionRequestId, SessionDetail, SessionEventKind, SessionId, SessionInfo, SessionState,
+};
 use tokio::sync::{Mutex, oneshot};
 
 use crate::error::HttpError;
@@ -18,6 +20,16 @@ fn driver_error(err: &DriverError) -> HttpError {
     match err {
         DriverError::Busy => HttpError::new(ErrorCode::Conflict, "a turn is already running"),
         DriverError::Closed => HttpError::new(ErrorCode::Conflict, "session is closed"),
+        DriverError::NoActiveTurn => HttpError::new(ErrorCode::Conflict, "no turn is running"),
+        DriverError::Unsupported(what) => {
+            HttpError::new(ErrorCode::Unsupported, format!("this agent does not support {what}"))
+        }
+        DriverError::Rejected(why) => {
+            HttpError::new(ErrorCode::BadRequest, format!("the agent refused: {why}"))
+        }
+        DriverError::AuthRequired { .. } => {
+            HttpError::new(ErrorCode::AgentAuthRequired, "the agent needs a sign-in first")
+        }
         other => {
             tracing::warn!(error = %other, "agent command failed");
             HttpError::new(ErrorCode::AgentUnavailable, "the agent is not responding")
@@ -144,7 +156,13 @@ impl SessionManager {
             Ok((session, transcript))
         })
         .await?;
-        Ok(TranscriptResponse { session, items: transcript.items, event_seq: self.hub().server_seq() })
+        // The session detail (capabilities, usage, queue, controls) is kept by CV-07; until then it is empty.
+        Ok(TranscriptResponse {
+            session,
+            items: transcript.items,
+            event_seq: self.hub().server_seq(),
+            detail: SessionDetail::default(),
+        })
     }
 
     /// Marks a stored session closed without an agent: records `StateChanged(Closed)` and `Closed`.

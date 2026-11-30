@@ -37,6 +37,7 @@ impl MockDriver {
                 protocol: AgentProtocol::Acp,
                 available,
                 description: None,
+                runtime: None,
             },
         }
     }
@@ -60,6 +61,7 @@ impl AgentDriver for MockDriver {
             tokio::spawn(run_actor(cmd_rx, evt_tx));
             Ok(SessionHandle {
                 capabilities: AgentCapabilities { cancel: true, ..AgentCapabilities::default() },
+                agent_session_id: None,
                 commands: cmd_tx,
                 events: evt_rx,
             })
@@ -110,6 +112,11 @@ async fn run_actor(mut cmds: mpsc::Receiver<SessionCommand>, events: mpsc::Sende
                         let _ = events.send(SessionEventKind::Closed).await;
                         break;
                     }
+                    // The mock implements only the P0 commands.
+                    other => {
+                        let what = other.name();
+                        other.refuse(DriverError::Unsupported(what.to_owned()));
+                    }
                 }
             }
             Some(vanished) = done_rx.recv() => {
@@ -134,6 +141,7 @@ async fn play_turn(
         .send(SessionEventKind::ItemAdded(TranscriptItem::UserMessage {
             id: MessageId::new(uuid::Uuid::now_v7().to_string()),
             text: text.clone(),
+            attachments: Vec::new(),
         }))
         .await;
     let _ = events.send(SessionEventKind::StateChanged(SessionState::Running)).await;

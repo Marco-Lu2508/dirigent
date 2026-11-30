@@ -47,6 +47,13 @@ id_type!(SessionId, "Identifier of a Dirigent session.");
 id_type!(MessageId, "Identifier of a user or agent message inside a transcript.");
 id_type!(ToolCallId, "Identifier of a tool call, as reported by the agent.");
 id_type!(PermissionRequestId, "Identifier of a pending permission request.");
+id_type!(QuestionId, "Identifier of a question the agent asked the user (an elicitation).");
+id_type!(CompactionId, "Identifier of one context compaction inside a transcript.");
+id_type!(ProjectId, "Identifier of a project: a registered folder that groups sessions.");
+id_type!(QueueItemId, "Identifier of a message waiting in a session's queue.");
+id_type!(AttachmentId, "Identifier of an uploaded attachment.");
+id_type!(ScriptId, "Identifier of a saved project script.");
+id_type!(ScriptRunId, "Identifier of one run of a project script.");
 
 #[cfg(test)]
 mod tests {

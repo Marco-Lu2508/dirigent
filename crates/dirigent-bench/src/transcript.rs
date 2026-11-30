@@ -33,6 +33,12 @@ pub fn seed(store: &Store, target_bytes: usize) -> anyhow::Result<(SessionId, us
         state: SessionState::Idle,
         created_at_ms: now,
         updated_at_ms: now,
+        project_id: None,
+        archived_at_ms: None,
+        forked_from: None,
+        activity: None,
+        agent_session_id: None,
+        profile: None,
     };
     store.insert_session(&info).context("cannot insert the bench session")?;
 

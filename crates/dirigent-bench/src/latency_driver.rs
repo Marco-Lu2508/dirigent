@@ -33,6 +33,7 @@ impl LatencyDriver {
                 protocol: AgentProtocol::Acp,
                 available: true,
                 description: None,
+                runtime: None,
             },
             epoch,
         }
@@ -56,7 +57,12 @@ impl AgentDriver for LatencyDriver {
             let (cmd_tx, cmd_rx) = mpsc::channel(32);
             let (evt_tx, evt_rx) = mpsc::channel(4096);
             tokio::spawn(run_latency_session(epoch, cmd_rx, evt_tx));
-            Ok(SessionHandle { capabilities: AgentCapabilities::default(), commands: cmd_tx, events: evt_rx })
+            Ok(SessionHandle {
+                capabilities: AgentCapabilities::default(),
+                agent_session_id: None,
+                commands: cmd_tx,
+                events: evt_rx,
+            })
         })
     }
 }
@@ -100,6 +106,11 @@ async fn run_latency_session(
             SessionCommand::Close => {
                 let _ = events.send(SessionEventKind::Closed).await;
                 break;
+            }
+            // The bench measures prompts only.
+            other => {
+                let what = other.name();
+                other.refuse(DriverError::Unsupported(what.to_owned()));
             }
         }
     }

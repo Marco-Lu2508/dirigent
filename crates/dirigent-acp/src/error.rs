@@ -21,4 +21,7 @@ pub enum AcpError {
     /// The agent exited or the connection broke; the session accepts no further calls.
     #[error("the agent session is closed")]
     Closed,
+    /// The agent needs a sign-in first (ACP error `-32000`); carries the methods its `initialize` announced.
+    #[error("sign-in required")]
+    AuthRequired(Vec<dirigent_types::AuthMethodView>),
 }

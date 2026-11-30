@@ -21,6 +21,12 @@ fn session(id: &str, state: SessionState, updated_at_ms: i64) -> SessionInfo {
         state,
         created_at_ms: 1_000,
         updated_at_ms,
+        project_id: None,
+        archived_at_ms: None,
+        forked_from: None,
+        activity: None,
+        agent_session_id: None,
+        profile: None,
     }
 }
 
@@ -35,6 +41,7 @@ fn sample_events() -> Vec<SessionEventKind> {
         SessionEventKind::ItemAdded(TranscriptItem::UserMessage {
             id: MessageId::new("u1"),
             text: "Fix it".into(),
+            attachments: Vec::new(),
         }),
         SessionEventKind::StateChanged(SessionState::Running),
         SessionEventKind::ThoughtChunk { id: MessageId::new("t1"), text: "Let me ".into() },
@@ -160,6 +167,7 @@ fn recover_after_restart_changes_only_busy_sessions() -> Result<(), StoreError> 
         ("starting", SessionState::Starting),
         ("running", SessionState::Running),
         ("awaiting", SessionState::AwaitingPermission),
+        ("input", SessionState::AwaitingInput),
         ("idle", SessionState::Idle),
         ("closed", SessionState::Closed),
         ("failed", SessionState::Failed { reason: "earlier".into() }),
@@ -168,7 +176,7 @@ fn recover_after_restart_changes_only_busy_sessions() -> Result<(), StoreError> 
         store.insert_session(&session(id, state.clone(), 10))?;
     }
 
-    assert_eq!(store.recover_after_restart(999)?, 3);
+    assert_eq!(store.recover_after_restart(999)?, 4);
 
     for (id, original) in &states {
         let now =

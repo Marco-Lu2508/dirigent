@@ -55,6 +55,11 @@ impl AgentDriver for AcpDriver {
 
 /// Starts the agent process, sends the session's initial state and spawns its actor.
 async fn start(config: &AcpAgentConfig, params: StartSession) -> Result<SessionHandle, DriverError> {
+    if params.resume.is_some() {
+        // Resuming through `session/load` arrives with CV-04; until then the driver says so instead of silently
+        // starting a fresh session.
+        return Err(DriverError::Unsupported("resuming a session".to_owned()));
+    }
     let cwd_is_dir = tokio::fs::metadata(&params.cwd).await.is_ok_and(|meta| meta.is_dir());
     if !cwd_is_dir {
         return Err(DriverError::Spawn(format!(
@@ -80,13 +85,15 @@ async fn start(config: &AcpAgentConfig, params: StartSession) -> Result<SessionH
 
     let actor = actor::Actor::new(session, agent_events, commands, event_tx);
     tokio::spawn(actor.run());
-    Ok(SessionHandle { capabilities, commands: command_tx, events })
+    // The ACP session id is not exposed by `AcpSession` yet (CV-04 adds it for resume).
+    Ok(SessionHandle { capabilities, agent_session_id: None, commands: command_tx, events })
 }
 
 /// Maps a start failure: a missing executable is reported as such, everything else as a spawn failure.
 fn start_error(program: &str, error: AcpError) -> DriverError {
     match error {
         AcpError::Spawn(io) if io.kind() == ErrorKind::NotFound => DriverError::NotFound(program.to_owned()),
+        AcpError::AuthRequired(methods) => DriverError::AuthRequired { methods, provider: None },
         other => DriverError::Spawn(other.to_string()),
     }
 }

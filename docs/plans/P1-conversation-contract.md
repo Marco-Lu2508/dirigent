@@ -1,5 +1,7 @@
 # P1 conversation: proposed contract (not applied)
 
+> **Contract names:** [P1-contracts.md](P1-contracts.md) (with [part 2](P1-contracts-2.md)) is authoritative for every shared type, variant, field, route, error code and migration number; where this plan differs, the contract wins.
+
 Part of [P1-conversation.md](P1-conversation.md), section (g). Everything here is a proposal for the integrator and for
 tasks CV-01 (types), CV-02 (SQL), CV-04 (protocol and driver). Items are shortened: every public item gets a doc
 comment (`missing_docs` is on), derives follow the surrounding code (`Debug, Clone, PartialEq, Eq, Serialize,

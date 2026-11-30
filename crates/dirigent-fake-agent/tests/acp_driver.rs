@@ -32,6 +32,7 @@ fn driver_for(program: &str, args: Vec<String>) -> AcpDriver {
             protocol: AgentProtocol::Acp,
             available: true,
             description: None,
+            runtime: None,
         },
         command: AgentCommand { program: program.to_owned(), args, env: Vec::new() },
     })
@@ -49,10 +50,7 @@ fn fake_driver(script: Option<&Path>) -> AcpDriver {
 
 /// Starts a session in `cwd` with the given driver.
 async fn start(driver: &AcpDriver, cwd: &Path) -> SessionHandle {
-    driver
-        .start_session(StartSession { cwd: cwd.to_path_buf(), env: Vec::new() })
-        .await
-        .expect("session starts")
+    driver.start_session(StartSession::new(cwd)).await.expect("session starts")
 }
 
 /// The next event of a session, failing the test if none arrives in time.

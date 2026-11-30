@@ -983,6 +983,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirigent-history"
+version = "0.0.1"
+dependencies = [
+ "dirigent-types",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+]
+
+[[package]]
 name = "dirigent-protocol"
 version = "0.0.1"
 dependencies = [

@@ -122,6 +122,13 @@ impl SessionManager {
             state: SessionState::Starting,
             created_at_ms: now,
             updated_at_ms: now,
+            // Projects, archive, forks, activity, agent ids and profiles are stored by the P1 tasks (CV-09 and on).
+            project_id: None,
+            archived_at_ms: None,
+            forked_from: None,
+            activity: None,
+            agent_session_id: None,
+            profile: None,
         };
         let lock = Arc::new(Mutex::new(()));
         {
@@ -271,7 +278,7 @@ impl SessionManager {
 
     /// Runs in a background task: starts the driver, installs its command channel and runs the forwarder.
     async fn start_driver(self: Arc<Self>, driver: Arc<dyn AgentDriver>, id: SessionId, cwd: PathBuf) {
-        let started = driver.start_session(StartSession { cwd, env: Vec::new() }).await;
+        let started = driver.start_session(StartSession::new(cwd)).await;
         let handle = match started {
             Ok(handle) => handle,
             Err(err) => {

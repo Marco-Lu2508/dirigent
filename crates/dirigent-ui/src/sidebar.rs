@@ -14,6 +14,7 @@ pub fn state_badge(state: &SessionState) -> (&'static str, &'static str) {
         SessionState::Idle => ("idle", "badge-ok"),
         SessionState::Running => ("running", "badge-accent"),
         SessionState::AwaitingPermission => ("awaiting permission", "badge-warn"),
+        SessionState::AwaitingInput => ("awaiting input", "badge-warn"),
         SessionState::Failed { .. } => ("failed", "badge-danger"),
         SessionState::Closed => ("closed", "badge-muted"),
     }

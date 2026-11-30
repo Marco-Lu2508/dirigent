@@ -1,5 +1,7 @@
 # P1-A4 proposed contract changes (not applied)
 
+> **Contract names:** [P1-contracts.md](P1-contracts.md) (with [part 2](P1-contracts-2.md)) is authoritative for every shared type, variant, field, route, error code and migration number; where this plan differs, the contract wins.
+
 Status: proposal, 2026-11-30. **Nothing in this file is in the code.** CAT-0 applies it after review. Design: [P1-catalog.md](P1-catalog.md).
 
 Rules for the proposal: everything is additive; every new field on an existing struct has `#[serde(default)]`; enums are `snake_case`; new `dirigent-types` modules are serde-only (no tokio, no I/O) because the UI imports them; all names start with `Catalog`, `Controls` or `Agent` to keep merges with other P1 plans mechanical. All types derive `Debug, Clone, PartialEq, Serialize, Deserialize` (plus `Eq` where no float or JSON value is inside). `BTreeMap` keeps JSON output stable.

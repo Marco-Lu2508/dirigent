@@ -159,5 +159,11 @@ fn ItemView(item: TranscriptItem, ctx: Ctx, complete: bool) -> impl IntoView {
         TranscriptItem::PermissionRequest(request) => permission(&request, ctx).into_any(),
         TranscriptItem::TurnEnded { stop_reason } => turn_end(&stop_reason).into_any(),
         TranscriptItem::Notice { level, text } => notice(level, text).into_any(),
+        // Compactions are drawn by CV-21, agent notes by A2-T8 and questions by A3-H8b; no P0 driver produces
+        // them, and an item type from a newer server is skipped.
+        TranscriptItem::Compaction(_)
+        | TranscriptItem::AgentNote { .. }
+        | TranscriptItem::Question(_)
+        | TranscriptItem::Unknown => ().into_any(),
     }
 }

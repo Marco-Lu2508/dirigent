@@ -75,7 +75,7 @@ pub async fn load_transcript(ctx: Ctx, session_id: SessionId) {
 pub fn create_session(ctx: Ctx, agent_id: AgentId) {
     spawn_local(async move {
         let token = csrf(ctx);
-        let body = CreateSessionRequest { agent_id, cwd: None };
+        let body = CreateSessionRequest::new(agent_id);
         match post::<_, SessionInfo>(routes::CREATE_SESSION, Some(token.as_str()), &body).await {
             Ok(info) => {
                 let id = info.id.clone();
@@ -104,7 +104,7 @@ pub fn submit_prompt(ctx: Ctx, text: String) {
     };
     spawn_local(async move {
         let token = csrf(ctx);
-        let body = PromptRequest { session_id, text };
+        let body = PromptRequest { session_id, text, attachments: Vec::new() };
         if let Err(err) = post::<_, Ack>(routes::PROMPT, Some(token.as_str()), &body).await {
             report(ctx, &err);
         }

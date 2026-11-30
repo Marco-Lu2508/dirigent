@@ -1,13 +1,18 @@
 //! Composer: a prompt textarea with Enter to send, and Cancel while the agent is busy.
 
 use dirigent_types::SessionState;
-use leptos::ev::{KeyboardEvent, SubmitEvent};
+use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 
 use crate::actions::{cancel_turn, submit_prompt};
 use crate::app::Ctx;
+use crate::attach::{AttachButton, AttachmentTray};
+use crate::composer_input::ComposerInput;
+use crate::context::{CompactButton, ContextMeter};
+use crate::controls::ControlsBar;
+use crate::queue_view::QueueView;
 
-/// Prompt input at the bottom of the main pane.
+/// Prompt input at the bottom of the main pane: queue, attachments, input, and a footer with the controls.
 #[component]
 pub fn Composer(ctx: Ctx) -> impl IntoView {
     let text = RwSignal::new(String::new());
@@ -35,32 +40,26 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
         ev.prevent_default();
         send();
     };
-    let on_keydown = move |ev: KeyboardEvent| {
-        // Enter sends; Shift+Enter inserts a newline.
-        if ev.key() == "Enter" && !ev.shift_key() {
-            ev.prevent_default();
-            send();
-        }
-    };
+    let on_send = Callback::new(move |(): ()| send());
 
     view! {
         <form class="composer" on:submit=on_submit>
-            <label for="prompt">"Message"</label>
-            <textarea
-                id="prompt"
-                rows="3"
-                prop:value=move || text.get()
-                disabled=move || !idle()
-                on:input=move |ev| text.set(event_target_value(&ev))
-                on:keydown=on_keydown
-            ></textarea>
-            <div class="composer-actions">
-                <Show when=busy>
-                    <button type="button" class="btn btn-reject" on:click=move |_| cancel_turn(ctx)>
-                        "Cancel"
-                    </button>
-                </Show>
-                <button type="submit" disabled=move || !idle()>"Send"</button>
+            <QueueView />
+            <AttachmentTray />
+            <ComposerInput text=text idle=Signal::derive(idle) on_send=on_send />
+            <div class="composer-footer">
+                <AttachButton />
+                <ControlsBar />
+                <ContextMeter />
+                <CompactButton />
+                <div class="composer-actions">
+                    <Show when=busy>
+                        <button type="button" class="btn btn-reject" on:click=move |_| cancel_turn(ctx)>
+                            "Cancel"
+                        </button>
+                    </Show>
+                    <button type="submit" disabled=move || !idle()>"Send"</button>
+                </div>
             </div>
         </form>
     }

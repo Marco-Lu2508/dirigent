@@ -11,9 +11,13 @@ use leptos::task::spawn_local;
 use crate::actions::{bootstrap, reload};
 use crate::api::post_empty;
 use crate::composer::Composer;
+use crate::fork_banner::ForkBanner;
+use crate::panel_activity::ActivityPanel;
+use crate::panel_projects::ProjectsPanel;
+use crate::panel_settings::SettingsPanel;
 use crate::sidebar::Sidebar;
 use crate::socket::{self, SocketEvent};
-use crate::state::{Action, AppState};
+use crate::state::{Action, AppState, Panel};
 use crate::transcript::Transcript;
 
 /// Where the app is in its start-up.
@@ -142,10 +146,54 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
     view! {
         <div class="layout">
             <Sidebar ctx=ctx />
-            <section class="main" aria-label="Session">
-                <Transcript ctx=ctx />
-                <Composer ctx=ctx />
-            </section>
+            <div class="main-column">
+                <Nav ctx=ctx />
+                <section class="main" aria-label="Session">
+                    {move || match ctx.state.with(|s| s.panel) {
+                        Panel::Sessions => view! {
+                            <ForkBanner />
+                            <Transcript ctx=ctx />
+                            <Composer ctx=ctx />
+                        }
+                        .into_any(),
+                        Panel::Activity => view! { <ActivityPanel ctx=ctx /> }.into_any(),
+                        Panel::Projects => view! { <ProjectsPanel ctx=ctx /> }.into_any(),
+                        Panel::Settings => view! { <SettingsPanel /> }.into_any(),
+                    }}
+                </section>
+            </div>
         </div>
+    }
+}
+
+/// Navigation between the panels. The Activity tab shows how many sessions need the user.
+#[component]
+fn Nav(ctx: Ctx) -> impl IntoView {
+    let attention = move || ctx.state.with(AppState::attention_count);
+    let tab = move |panel: Panel, label: &'static str| {
+        let selected = move || ctx.state.with(|s| s.panel) == panel;
+        view! {
+            <button
+                type="button"
+                class="nav-tab"
+                aria-current=move || if selected() { "page" } else { "false" }
+                on:click=move |_| ctx.state.update(|s| s.panel = panel)
+            >
+                {label}
+            </button>
+        }
+    };
+    view! {
+        <nav class="nav" aria-label="Panels">
+            {tab(Panel::Sessions, "Sessions")}
+            {tab(Panel::Activity, "Activity")}
+            <Show when=move || { attention() > 0 }>
+                <span class="badge badge-warn nav-badge" aria-label="Sessions needing attention">
+                    {move || attention()}
+                </span>
+            </Show>
+            {tab(Panel::Projects, "Projects")}
+            {tab(Panel::Settings, "Settings")}
+        </nav>
     }
 }

@@ -6,6 +6,7 @@ use gloo_net::http::{Request, Response};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use web_sys::RequestCredentials;
+use web_sys::js_sys::Uint8Array;
 
 /// Why a command failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +55,41 @@ where
     B: Serialize + ?Sized,
 {
     send(path, csrf, body).await.map(|_| ())
+}
+
+/// Sends a `POST` with raw bytes and the given extra headers, and decodes the JSON response. Used for uploads.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures, non-2xx responses and undecodable bodies.
+#[allow(dead_code)] // Called by the CV-20 upload path; kept here so every wave 3 caller shares one helper.
+pub async fn post_bytes<R>(
+    path: &str,
+    csrf: Option<&str>,
+    headers: &[(&str, &str)],
+    bytes: &[u8],
+) -> Result<R, CommandError>
+where
+    R: DeserializeOwned,
+{
+    let mut builder = Request::post(path).credentials(RequestCredentials::Include);
+    if let Some(token) = csrf {
+        builder = builder.header(CSRF_HEADER, token);
+    }
+    for (name, value) in headers {
+        builder = builder.header(name, value);
+    }
+    let request = builder.body(Uint8Array::from(bytes)).map_err(|err| CommandError::transport(&err))?;
+    let response = request.send().await.map_err(|err| CommandError::transport(&err))?;
+    if !response.ok() {
+        let status = response.status();
+        let message = match response.json::<ApiError>().await {
+            Ok(error) => error.message,
+            Err(_) => format!("Request failed with HTTP {status}"),
+        };
+        return Err(CommandError { status, message });
+    }
+    response.json::<R>().await.map_err(|err| CommandError::transport(&err))
 }
 
 async fn send<B>(path: &str, csrf: Option<&str>, body: &B) -> Result<Response, CommandError>

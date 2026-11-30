@@ -115,6 +115,18 @@ async fn t07_prompt_streams_and_transcript_matches() {
         assert!(items.iter().any(|i| i["type"] == "user_message" && i["text"] == "hello"));
         assert!(items.iter().any(|i| i["type"] == "agent_message" && i["text"] == "Hello world"));
         assert!(items.iter().any(|i| i["type"] == "turn_ended"));
+
+        // Test 7 (review finding 1): a second prompt while a turn runs answers 409 with code `conflict`.
+        let (status, _) = client
+            .post_json(routes::PROMPT, &json!({ "session_id": session_id, "text": "slow again" }))
+            .await;
+        assert_eq!(status, 200);
+        let (status, body) =
+            client.post_json(routes::PROMPT, &json!({ "session_id": session_id, "text": "second" })).await;
+        assert_eq!(status, 409, "a second prompt while a turn runs must answer 409");
+        assert_eq!(body["code"], "conflict");
+        let (status, _) = client.post_json(routes::CANCEL, &json!({ "session_id": session_id })).await;
+        assert_eq!(status, 200);
     })
     .await
     .expect("timeout");

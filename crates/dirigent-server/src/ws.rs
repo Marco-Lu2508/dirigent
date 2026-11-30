@@ -83,7 +83,41 @@ async fn run(state: AppState, mut socket: WebSocket) {
             last_sent = last_sent.max(current);
         }
     }
-    stream_live(&mut socket, subscription.live, last_sent).await;
+    stream_live(&mut socket, &state, subscription.live, subscription.server_seq, last_sent).await;
+}
+
+/// Answers a `resume` that arrives after the initial window, on a connection that is already streaming.
+///
+/// Events published before this connection subscribed were never sent on it, and events after that point were
+/// already streamed in order. A `since` older than `base` (the subscription point) therefore cannot be replayed
+/// in order and gets `resync`. Otherwise the buffered events after `since` are sent, skipping those already sent.
+/// Returns `false` if the socket broke.
+async fn answer_late_resume(
+    socket: &mut WebSocket,
+    state: &AppState,
+    since: u64,
+    base: u64,
+    last_sent: &mut u64,
+) -> bool {
+    let replay = if since < base { None } else { state.hub.replay_since(since) };
+    let Some(events) = replay else {
+        let current = state.hub.server_seq();
+        if !send_msg(socket, &ServerMessage::Resync { server_seq: current }).await {
+            return false;
+        }
+        *last_sent = (*last_sent).max(current);
+        return true;
+    };
+    for (seq, event) in events {
+        if seq <= *last_sent {
+            continue;
+        }
+        if !send_event(socket, seq, event).await {
+            return false;
+        }
+        *last_sent = seq;
+    }
+    true
 }
 
 /// Sends one event frame.
@@ -95,19 +129,27 @@ async fn send_event(socket: &mut WebSocket, seq: u64, event: SessionEvent) -> bo
 /// Events at or below `last_sent` were already delivered and are skipped.
 async fn stream_live(
     socket: &mut WebSocket,
+    state: &AppState,
     mut live: broadcast::Receiver<crate::hub::Stamped>,
+    base: u64,
     mut last_sent: u64,
 ) {
     loop {
         tokio::select! {
             incoming = socket.recv() => match incoming {
-                Some(Ok(Message::Text(body))) => {
-                    if let Ok(ClientMessage::Ping) = serde_json::from_str(body.as_str())
-                        && !send_msg(socket, &ServerMessage::Pong).await
-                    {
-                        return;
+                Some(Ok(Message::Text(body))) => match serde_json::from_str::<ClientMessage>(body.as_str()) {
+                    Ok(ClientMessage::Ping) => {
+                        if !send_msg(socket, &ServerMessage::Pong).await {
+                            return;
+                        }
                     }
-                }
+                    Ok(ClientMessage::Resume { since }) => {
+                        if !answer_late_resume(socket, state, since, base, &mut last_sent).await {
+                            return;
+                        }
+                    }
+                    Err(_) => {}
+                },
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                 Some(Ok(_)) => {}
             },

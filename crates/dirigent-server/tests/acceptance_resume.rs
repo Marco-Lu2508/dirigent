@@ -132,6 +132,34 @@ async fn t11_restart_marks_running_sessions_failed() {
     .expect("timeout");
 }
 
+/// Review finding 2: a `resume` sent after the two-second window is answered on the live connection. A resume point older
+/// than the ring gets `resync`, and the live stream keeps working afterwards.
+#[tokio::test]
+async fn t13_late_resume_is_answered_after_window() {
+    tokio::time::timeout(LIMIT, async {
+        let server = TestServer::start().await;
+        let client = Client::pair(&server).await;
+        let mut ws = connect(&server, &client).await;
+        let hello = next_json(&mut ws).await;
+        assert_eq!(hello["type"], "hello");
+        tokio::time::sleep(Duration::from_millis(2_500)).await;
+        ws.send(Message::Text(json!({ "type": "resume", "since": 1u64 }).to_string().into()))
+            .await
+            .expect("send late resume");
+        let answer = next_json(&mut ws).await;
+        assert_eq!(
+            answer["type"], "resync",
+            "a late resume point older than the ring must be answered with resync"
+        );
+        let (status, _) = client.post_json(routes::CREATE_SESSION, &json!({ "agent_id": "mock" })).await;
+        assert_eq!(status, 200);
+        let event = event_seqs(&mut ws, 1).await;
+        assert_eq!(event.len(), 1, "live events still arrive after a late resume");
+    })
+    .await
+    .expect("timeout");
+}
+
 /// Test 12: security headers are present on API responses.
 #[tokio::test]
 async fn t12_security_headers_on_api_responses() {

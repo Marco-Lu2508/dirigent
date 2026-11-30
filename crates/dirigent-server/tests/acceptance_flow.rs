@@ -102,7 +102,44 @@ async fn t08_permission_round_trip() {
     .expect("timeout");
 }
 
-/// Test 9: cancelling a "slow" prompt ends the turn with `cancelled`.
+/// Review finding 3: an agent whose event stream vanishes mid-turn ends the session `failed`, over the WebSocket and in
+/// the session list.
+#[tokio::test]
+async fn t14_vanished_agent_ends_failed() {
+    tokio::time::timeout(LIMIT, async {
+        let server = TestServer::start().await;
+        let client = Client::pair(&server).await;
+        let mut ws = open_events(&server, &client).await;
+        let session_id = create(&client).await;
+        wait_until_idle(&mut ws).await;
+
+        let (status, _) = client
+            .post_json(routes::PROMPT, &json!({ "session_id": session_id, "text": "vanish now" }))
+            .await;
+        assert_eq!(status, 200);
+        let failed = loop {
+            let msg = wait_for_kind(&mut ws, "state_changed").await;
+            if msg["event"]["kind"]["data"]["state"] == "failed" {
+                break msg;
+            }
+        };
+        assert_eq!(failed["event"]["kind"]["data"]["reason"], "agent stopped unexpectedly");
+
+        let (status, body) = client.post_json(routes::LIST_SESSIONS, &json!({})).await;
+        assert_eq!(status, 200);
+        let session = body["sessions"]
+            .as_array()
+            .expect("sessions")
+            .iter()
+            .find(|s| s["id"] == session_id.as_str())
+            .expect("session is listed");
+        assert_eq!(session["state"]["state"], "failed");
+        assert_eq!(session["state"]["reason"], "agent stopped unexpectedly");
+    })
+    .await
+    .expect("timeout");
+}
+
 #[tokio::test]
 async fn t09_cancel_ends_slow_turn() {
     tokio::time::timeout(LIMIT, async {

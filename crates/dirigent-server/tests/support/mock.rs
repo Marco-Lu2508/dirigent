@@ -77,7 +77,7 @@ enum TurnCommand {
 async fn run_actor(mut cmds: mpsc::Receiver<SessionCommand>, events: mpsc::Sender<SessionEventKind>) {
     let _ = events.send(SessionEventKind::StateChanged(SessionState::Starting)).await;
     let _ = events.send(SessionEventKind::StateChanged(SessionState::Idle)).await;
-    let (done_tx, mut done_rx) = mpsc::channel::<()>(1);
+    let (done_tx, mut done_rx) = mpsc::channel::<bool>(1);
     let mut turn: Option<mpsc::Sender<TurnCommand>> = None;
 
     loop {
@@ -112,7 +112,11 @@ async fn run_actor(mut cmds: mpsc::Receiver<SessionCommand>, events: mpsc::Sende
                     }
                 }
             }
-            Some(()) = done_rx.recv() => {
+            Some(vanished) = done_rx.recv() => {
+                if vanished {
+                    // The agent died: drop the event sender so the server sees the stream end.
+                    break;
+                }
                 turn = None;
             }
         }
@@ -124,7 +128,7 @@ async fn play_turn(
     text: String,
     events: mpsc::Sender<SessionEventKind>,
     mut commands: mpsc::Receiver<TurnCommand>,
-    done: mpsc::Sender<()>,
+    done: mpsc::Sender<bool>,
 ) {
     let _ = events
         .send(SessionEventKind::ItemAdded(TranscriptItem::UserMessage {
@@ -133,6 +137,11 @@ async fn play_turn(
         }))
         .await;
     let _ = events.send(SessionEventKind::StateChanged(SessionState::Running)).await;
+    if text.contains("vanish") {
+        // Simulate an agent that dies mid-turn: the event stream stops with no terminal events.
+        let _ = done.send(true).await;
+        return;
+    }
 
     let stop = if text.contains("slow") {
         wait_for_cancel(&mut commands).await;
@@ -147,7 +156,7 @@ async fn play_turn(
     };
     let _ = events.send(SessionEventKind::TurnEnded { stop_reason: stop }).await;
     let _ = events.send(SessionEventKind::StateChanged(SessionState::Idle)).await;
-    let _ = done.send(()).await;
+    let _ = done.send(false).await;
 }
 
 /// Streams two agent chunks with a short pause between them.

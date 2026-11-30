@@ -23,6 +23,9 @@ use crate::hub::EventHub;
 /// Largest number of events appended to the store in one call.
 pub const BATCH_LIMIT: usize = 256;
 
+/// Failure reason recorded when an agent's event stream ends without a terminal state.
+pub const UNEXPECTED_STOP: &str = "agent stopped unexpectedly";
+
 /// Milliseconds since the Unix epoch.
 #[must_use]
 pub fn now_ms() -> i64 {
@@ -184,12 +187,18 @@ impl SessionManager {
         lock: Arc<Mutex<()>>,
         mut events: mpsc::Receiver<SessionEventKind>,
     ) {
+        let mut last_state: Option<SessionState> = None;
         while let Some(first) = events.recv().await {
             let mut batch = vec![first];
             while batch.len() < BATCH_LIMIT {
                 match events.try_recv() {
                     Ok(kind) => batch.push(kind),
                     Err(_) => break,
+                }
+            }
+            for kind in &batch {
+                if let SessionEventKind::StateChanged(state) = kind {
+                    last_state = Some(state.clone());
                 }
             }
             let ended = batch.iter().any(|k| matches!(k, SessionEventKind::Closed));
@@ -202,7 +211,27 @@ impl SessionManager {
                 break;
             }
         }
+        // The stream ended. Without a terminal state the agent is gone; record that so the session is never busy forever.
+        if !matches!(last_state, Some(SessionState::Closed | SessionState::Failed { .. })) {
+            self.record_unexpected_stop(&id, &lock).await;
+        }
         self.live_map().remove(&id);
+    }
+
+    /// Marks a session failed because its agent's event stream ended without a terminal state.
+    async fn record_unexpected_stop(&self, id: &SessionId, lock: &Arc<Mutex<()>>) {
+        let _guard = lock.lock().await;
+        let reason = UNEXPECTED_STOP.to_owned();
+        let kinds = vec![
+            SessionEventKind::ItemAdded(TranscriptItem::Notice {
+                level: NoticeLevel::Error,
+                text: reason.clone(),
+            }),
+            SessionEventKind::StateChanged(SessionState::Failed { reason }),
+        ];
+        if let Err(err) = self.persist_and_publish(id, kinds).await {
+            tracing::error!(session = %id, error = %err.0.message, "failed to record unexpected stop");
+        }
     }
 
     /// Marks a session failed after its driver could not start or died: records a notice and `Failed` state.

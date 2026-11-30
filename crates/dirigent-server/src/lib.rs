@@ -8,6 +8,7 @@ pub mod commands;
 pub mod config;
 pub mod error;
 pub mod guard;
+pub mod highlight;
 pub mod hub;
 pub mod security;
 pub mod sessions;

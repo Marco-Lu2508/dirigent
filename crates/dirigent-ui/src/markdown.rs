@@ -1,6 +1,24 @@
 //! Markdown to HTML. Raw HTML in the source is shown as text, never as markup.
 
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
+use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, html};
+
+/// A piece of a Markdown document: rendered HTML for prose, or the raw text of a code block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Segment {
+    /// Prose as HTML that is safe to insert into the page.
+    Prose(String),
+    /// A fenced or indented code block. `code` is unescaped text; the view escapes it.
+    Code {
+        /// First word of the info string, empty when the block has none.
+        language: String,
+        /// The block's text, without the fences.
+        code: String,
+    },
+}
+
+fn options() -> Options {
+    Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES
+}
 
 /// Renders Markdown to an HTML string that is safe to insert into the page.
 ///
@@ -8,21 +26,67 @@ use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
 /// `target="_blank"`; a link whose scheme is not `http`, `https` or `mailto` is rendered with a `#` target.
 #[must_use]
 pub fn render(markdown: &str) -> String {
-    let parser = Parser::new_ext(markdown, Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TABLES);
-    let mut events = Vec::new();
-    for event in parser {
+    let mut out = String::new();
+    html::push_html(&mut out, Parser::new_ext(markdown, options()).map(map_event));
+    out
+}
+
+/// Splits Markdown into prose and code blocks, in document order. Prose segments are rendered exactly as
+/// [`render`] renders them.
+#[must_use]
+pub fn segments(markdown: &str) -> Vec<Segment> {
+    let mut out = Vec::new();
+    let mut prose: Vec<Event<'_>> = Vec::new();
+    let mut code: Option<(String, String)> = None;
+    for event in Parser::new_ext(markdown, options()) {
         match event {
-            Event::Html(raw) | Event::InlineHtml(raw) => events.push(Event::Text(raw)),
-            Event::Start(Tag::Link { dest_url, .. }) => {
-                events.push(Event::Html(link_open(&dest_url).into()));
+            Event::Start(Tag::CodeBlock(kind)) => {
+                flush_prose(&mut prose, &mut out);
+                let language = match kind {
+                    CodeBlockKind::Fenced(info) => {
+                        info.split_whitespace().next().unwrap_or_default().to_owned()
+                    }
+                    CodeBlockKind::Indented => String::new(),
+                };
+                code = Some((language, String::new()));
             }
-            Event::End(TagEnd::Link) => events.push(Event::Html("</a>".into())),
-            other => events.push(other),
+            Event::End(TagEnd::CodeBlock) => {
+                if let Some((language, text)) = code.take() {
+                    out.push(Segment::Code { language, code: text });
+                }
+            }
+            Event::Text(text) if code.is_some() => {
+                if let Some((_, buffer)) = code.as_mut() {
+                    buffer.push_str(&text);
+                }
+            }
+            other => prose.push(map_event(other)),
         }
     }
-    let mut out = String::new();
-    html::push_html(&mut out, events.into_iter());
+    flush_prose(&mut prose, &mut out);
     out
+}
+
+/// Renders the pending prose events into one segment, unless they produce no visible markup.
+fn flush_prose(prose: &mut Vec<Event<'_>>, out: &mut Vec<Segment>) {
+    if prose.is_empty() {
+        return;
+    }
+    let mut html_text = String::new();
+    html::push_html(&mut html_text, prose.drain(..));
+    if !html_text.trim().is_empty() {
+        out.push(Segment::Prose(html_text));
+    }
+}
+
+/// Applies the safety rules to one event: raw HTML becomes text, links get `rel`, `target` and a checked `href`.
+fn map_event(event: Event<'_>) -> Event<'_> {
+    match event {
+        Event::Html(raw) | Event::InlineHtml(raw) => Event::Text(raw),
+        Event::Start(Tag::Link { dest_url, .. }) => Event::Html(link_open(&dest_url).into()),
+        Event::End(TagEnd::Link) => Event::Html("</a>".into()),
+        other => other,
+    }
 }
 
 /// Escapes text for use in HTML element content or a double-quoted attribute.

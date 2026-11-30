@@ -987,11 +987,13 @@ name = "dirigent-history"
 version = "0.0.1"
 dependencies = [
  "dirigent-types",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "time",
+ "tracing",
 ]
 
 [[package]]

@@ -1,0 +1,34 @@
+[package]
+name = "dirigent-catalog"
+description = "Agent catalog engine: secure downloads into a content-addressed cache and safe archive unpacking."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[features]
+# Local fixture server and archive builders for tests. Never used in production builds.
+testkit = []
+
+[dependencies]
+bzip2.workspace = true
+flate2.workspace = true
+futures.workspace = true
+# rustls with its default crypto provider (aws-lc-rs), so every reqwest client in the workspace works unchanged.
+# Streamed bodies and the system proxy variables the install policy honours.
+reqwest = { workspace = true, features = ["rustls", "stream", "system-proxy"] }
+sha2.workspace = true
+tar.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+dirigent-catalog = { path = ".", features = ["testkit"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

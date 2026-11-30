@@ -1,0 +1,3 @@
+{"sessionId":"0b9a1c2e-0000-4a5b-8c9d-0000000000b1","projectHash":"5f2c9d1e","startTime":"2026-03-01T10:00:06.000Z","lastUpdated":"2026-03-01T10:00:09.000Z","kind":"subagent"}
+{"id":"s-1","timestamp":"2026-03-01T10:00:06.000Z","type":"user","content":"Investigate the parser"}
+{"id":"s-2","timestamp":"2026-03-01T10:00:09.000Z","type":"gemini","content":"Done.","tokens":{"input":50,"output":10,"total":60},"model":"gemini-2.5-flash"}

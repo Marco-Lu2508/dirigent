@@ -1,0 +1,10 @@
+{
+  "sessionId": "0b9a1c2e-0000-4a5b-8c9d-0000000000a3",
+  "projectHash": "9a8b7c6d",
+  "startTime": "2026-03-03T08:00:00.000Z",
+  "lastUpdated": "2026-03-03T08:00:04.000Z",
+  "messages": [
+    { "id": "o-1", "timestamp": "2026-03-03T08:00:01.000Z", "type": "user", "content": "Hello from another project" },
+    { "id": "o-2", "timestamp": "2026-03-03T08:00:04.000Z", "type": "gemini", "content": "Hi there.", "model": "gemini-2.5-flash" }
+  ]
+}

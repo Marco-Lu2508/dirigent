@@ -28,6 +28,7 @@ dirigent-protocol = { path = "crates/dirigent-protocol" }
 dirigent-acp = { path = "crates/dirigent-acp" }
 dirigent-drivers = { path = "crates/dirigent-drivers" }
 dirigent-store = { path = "crates/dirigent-store" }
+dirigent-server = { path = "crates/dirigent-server" }
 
 # Shared
 serde = { version = "1.0.229", features = ["derive"] }
@@ -63,6 +64,12 @@ subtle = "2.6.1"
 reqwest = { version = "0.13.5", default-features = false, features = ["cookies", "json"] }
 # P0-T5 dev-dependency: WebSocket client for acceptance tests; tests only.
 tokio-tungstenite = "0.29.0"
+# P0-T7 (server): parses the agents file (`agents.toml`); the only format the operator edits by hand.
+toml = "1.2.3"
+# P0-T7 (server): MIME type of embedded UI files from their extension; rust-embed's own mime feature pulls the same crate.
+mime_guess = "2.0.5"
+# P0-T7 dev-dependency: collects response bodies in the embedded-UI tests; already in the lock file via axum.
+http-body-util = "0.1.5"
 
 # Browser side
 leptos = { version = "0.8.23", features = ["csr"] }

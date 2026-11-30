@@ -11,6 +11,7 @@ pub mod codex;
 pub mod deepseek;
 pub mod gemini;
 pub mod grok;
+pub mod hermes;
 pub mod kimi_code;
 pub mod kiro;
 pub mod openclaw;
@@ -35,6 +36,7 @@ pub fn builtin(env: &SourceEnv) -> Vec<Arc<dyn HistorySource>> {
         Arc::new(deepseek::DeepSeekSource::new(env)),
         Arc::new(gemini::GeminiCliSource::new(env)),
         Arc::new(grok::GrokSource::new(env)),
+        Arc::new(hermes::HermesSource::new(env)),
         Arc::new(kimi_code::KimiCodeSource::new(env)),
         Arc::new(kiro::KiroSource::new(env)),
         Arc::new(openclaw::OpenClawSource::new(env)),

@@ -298,12 +298,18 @@ fn fork_is_atomic_and_keeps_order_context_and_links() {
     assert!(err.is_err(), "duplicate id must fail");
     assert_eq!(store.load_events(&fork.id).expect("events").len(), 2, "failed fork wrote no events");
     assert_eq!(store.get_session(&fork.id).expect("get").expect("row").updated_at_ms, 2);
+
+    let half = session("half", SessionState::Idle, 4);
+    let err = store.create_fork(&half, &events, None, &[AttachmentId::new("ghost")]);
+    assert!(matches!(err, Err(StoreError::NotFound(_))), "unknown attachment must fail");
+    assert!(store.get_session(&half.id).expect("get").is_none(), "failed fork left a session row");
+    assert!(store.load_events(&half.id).expect("events").is_empty(), "failed fork left events");
 }
 
 // 8. delete_session_full removes queue and links, returns a hash only when no other row has it; unknown id.
 #[test]
 fn delete_full_reports_only_unused_hashes() {
-    let (_dir, store) = store();
+    let (dir, store) = store();
     for id in ["one", "two"] {
         store.insert_session(&session(id, SessionState::Idle, 1)).expect("session");
     }
@@ -315,7 +321,15 @@ fn delete_full_reports_only_unused_hashes() {
     store.attachment_link(&[AttachmentId::new("twin")], &SessionId::new("two")).expect("link two");
     store.queue_push(&one, &queued("q", "pending")).expect("queue");
 
+    store.append_events(&one, &[SessionEventKind::TitleChanged("kept?".to_owned())]).expect("event");
     let unused = store.delete_session_full(&one).expect("delete one");
+    let conn = raw(&dir);
+    for table in ["queue_items", "attachment_refs", "events"] {
+        let left: i64 = conn
+            .query_row(&format!("SELECT COUNT(*) FROM {table} WHERE session_id = 'one'"), [], |row| row.get(0))
+            .expect("count");
+        assert_eq!(left, 0, "{table} kept rows of the deleted session");
+    }
     assert_eq!(unused, vec!["alone".to_owned()], "'same' is still named by the twin row");
     assert!(store.queue_load(&one).is_err(), "deleted session is gone");
     assert!(store.get_session(&one).expect("get").is_none());

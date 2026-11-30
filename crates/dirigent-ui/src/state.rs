@@ -11,6 +11,9 @@ use dirigent_types::{
     SessionState, Settings, Transcript,
 };
 
+use crate::agents::state::AgentsState;
+use crate::history::state::HistoryState;
+
 /// The main pane's panel, switched by the navigation bar.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Panel {
@@ -21,6 +24,12 @@ pub enum Panel {
     Activity,
     /// Projects and run output.
     Projects,
+    /// The agent catalog.
+    Agents,
+    /// Indexed history from earlier runs.
+    History,
+    /// Admin pages of the Hermes agents.
+    Admin,
     /// Settings.
     Settings,
 }
@@ -117,6 +126,10 @@ pub struct AppState {
     pub prefill: Option<String>,
     /// Composer signals shared by the composer tasks.
     pub composer: ComposerState,
+    /// The agent catalog, install jobs and roster.
+    pub catalog: AgentsState,
+    /// History index revision.
+    pub history: HistoryState,
 }
 
 /// What the browser glue must do after a server message.
@@ -288,8 +301,9 @@ impl AppState {
             }
             GlobalEvent::SettingsChanged(settings) => self.settings = (**settings).clone(),
             GlobalEvent::ScriptRun(run_event) => return self.apply_run(run_event),
-            // History, catalog and agent changes are shown by later tasks; they do not change this state.
-            GlobalEvent::HistoryChanged { .. } | GlobalEvent::Catalog(_) | GlobalEvent::Agent(_) => {}
+            GlobalEvent::HistoryChanged { revision } => self.history.apply_revision(*revision),
+            GlobalEvent::Catalog(catalog) => self.catalog.apply_catalog(catalog),
+            GlobalEvent::Agent(agent) => self.catalog.apply_agent(agent),
         }
         Action::None
     }

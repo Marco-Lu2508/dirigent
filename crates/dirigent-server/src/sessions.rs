@@ -304,7 +304,6 @@ impl SessionManager {
 
     /// Marks a session failed because its agent's event stream ended without a terminal state.
     async fn record_unexpected_stop(&self, id: &SessionId, lock: &Arc<Mutex<()>>) {
-        let _guard = lock.lock().await;
         let reason = UNEXPECTED_STOP.to_owned();
         let kinds = vec![
             SessionEventKind::ItemAdded(TranscriptItem::Notice {
@@ -313,9 +312,17 @@ impl SessionManager {
             }),
             SessionEventKind::StateChanged(SessionState::Failed { reason }),
         ];
-        if let Err(err) = self.persist_and_publish(id, kinds).await {
-            tracing::error!(session = %id, error = %err.0.message, "failed to record unexpected stop");
+        let stored = kinds.clone();
+        {
+            let _guard = lock.lock().await;
+            if let Err(err) = self.persist_and_publish(id, kinds).await {
+                tracing::error!(session = %id, error = %err.0.message, "failed to record unexpected stop");
+                return;
+            }
         }
+        // Hooks see every batch that is stored, including the one that records a vanished agent.
+        let state = self.server_state();
+        run_after(&self.hooks, state.as_ref(), id, None, &stored).await;
     }
 
     /// Marks a session failed after its driver could not start or died: records a notice and `Failed` state.

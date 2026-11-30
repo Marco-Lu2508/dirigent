@@ -1,0 +1,154 @@
+# Dirigent architecture
+
+Status: proposal for review. Decisions that are still open are marked **Open** and become ADRs in `docs/adr/`
+before the phase that depends on them starts.
+
+## 1. Overview
+
+```
+ Browser (Leptos UI, WebAssembly)
+   │  HTTPS: typed JSON commands          WebSocket: one multiplexed event stream
+   ▼                                       (snapshot + deltas + resume cursor)
+ dirigent-server (axum, tokio)
+   ├── auth, sessions, CSRF, rate limits
+   ├── agent runtime ──► drivers ──► agent processes (one per session)
+   │                       ├─ ACP (stdio NDJSON)            any ACP agent
+   │                       ├─ Prime (daemon socket)        pa-types / pa-daemon
+   │                       ├─ Hermes (ACP + Hermes APIs)   local or remote
+   │                       └─ Pi / oh-my-pi (JSONL RPC)
+   │                     └─ optional sandbox container per workspace (container endpoint, never the host socket)
+   ├── history: per-agent parsers ──► unified transcripts ──► tantivy index
+   ├── git (gix, git CLI fallback), terminals (PTY + VT emulation), headless browser (CDP)
+   ├── scheduler: automations, tasks, personal agent, Prime heartbeats
+   └── store: SQLite (WAL) + files under DIRIGENT_HOME
+```
+
+## 2. Crates
+
+A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny` plus a layering check).
+
+| Crate | Responsibility | May depend on |
+|---|---|---|
+| `dirigent-types` | Domain types shared by server, UI and CLI; serde only, no tokio | serde |
+| `dirigent-protocol` | Versioned client-server API: commands, responses, event stream, resume cursors | types |
+| `dirigent-acp` | ACP client: transport, session lifecycle, permissions, fs/terminal client capabilities | types |
+| `dirigent-drivers` | `AgentDriver` trait and drivers: `acp`, `prime`, `hermes`, `pi`; catalog, install, preflight | acp, types, `pa-types` |
+| `dirigent-history` | Session-store parsers per agent, unified transcript model, tantivy index | types |
+| `dirigent-git` | Git operations on gix with git CLI fallback, diff and merge engine | types |
+| `dirigent-term` | PTY management and VT emulation (alacritty_terminal), screen-diff streaming | types |
+| `dirigent-browser` | Headless Chromium over CDP, screencast, annotations | types |
+| `dirigent-sched` | Automations, tasks (kanban), personal agent timeline, heartbeats | drivers, store |
+| `dirigent-store` | SQLite schema and migrations, settings, secrets at rest | types |
+| `dirigent-server` | axum app, auth, routing, WebSocket hub, static assets | all service crates |
+| `dirigent-ui` | Leptos app compiled to WebAssembly | types, protocol |
+| `dirigent-cli` | Command-line client for scripts and CI | protocol |
+| `dirigent-bench` | Benchmarks and the performance gate | everything |
+
+Rules: no source file above 2,500 lines; the UI never imports server crates; drivers never touch the store directly.
+
+## 3. Protocols
+
+### 3.1 Browser and server
+- **Commands:** HTTPS POST with typed JSON bodies generated from `dirigent-protocol`. Every command is idempotent or
+  carries an idempotency key.
+- **Events:** one WebSocket per tab. The server sends a snapshot of the subscribed views, then ordered deltas with a
+  sequence number. On reconnect the client sends its last sequence; the server replays from a bounded buffer or sends a
+  fresh snapshot. This is the same model Prime's daemon uses for attach and detach.
+- **Wire format:** JSON first. **Open:** a binary encoding (CBOR or MessagePack) if benchmarks show JSON on the hot path.
+
+### 3.2 Server and agents
+- **ACP v1** over stdio for every ACP agent. Use `docker exec -i`, never `-t`, when wrapping an agent in a container:
+  a TTY breaks newline-delimited JSON.
+- **Prime Agent:** the daemon protocol through Prime's own `pa-types` and `pa-daemon` crates, pinned as a git
+  dependency, so message types are correct by construction. Gives what ACP cannot carry: sub-agent tree, roster,
+  goals, heartbeats, refinement, attach and detach with snapshots, session resume.
+- **Hermes Agent:** `hermes acp` for conversations plus Hermes' own interfaces for skills, memory, cron jobs,
+  profiles and the provider catalog; history from its session database; remote instances through its API server.
+- **Pi and oh-my-pi:** their JSONL RPC mode, which carries more than their ACP adapters (child-agent history, plugins,
+  approval controls).
+
+### 3.3 Driver contract
+`AgentDriver` exposes: `capabilities()`, `start_session()`, `resume_session()`, `prompt()`, `steer()`, `cancel()`,
+`set_model()`, `answer_permission()`, `events()` (a stream of typed updates), `history()`. Capabilities an agent lacks
+are reported, never faked; the UI hides or disables the matching controls.
+
+## 4. Data
+
+- **SQLite in WAL mode** for app state: projects, session index, tasks, automations, settings, usage, audit log.
+  Embedded migrations, `prepare_cached` statements, retention purges at startup.
+- **Agent transcripts stay in each agent's own store.** Dirigent reads them through `dirigent-history` and keeps only
+  an index plus its own transcripts for sessions it drives.
+- **Full-text search** in a tantivy index, updated incrementally from file-change notifications.
+- **Layout:** everything under `DIRIGENT_HOME` (default `/data` in the container): `dirigent.db`, `index/`, `logs/`,
+  `secrets/` (encrypted), `workspaces/`.
+
+## 5. User interface
+
+- **Leptos** with client-side rendering, compiled to WebAssembly and embedded in the server binary. Fine-grained
+  signals instead of a virtual DOM. **Open:** server-side rendering with hydration if the first-paint budget needs it.
+- **Virtualised lists** everywhere (conversations, history, diffs, logs). Heavy parsing and highlighting run in a
+  Web Worker (WebAssembly) or on the server, never on the main thread.
+- **Terminal:** VT emulation on the server, a canvas renderer in the UI that applies screen diffs.
+- **Code editor:** rope and tree-sitter core in Rust, rendered by the UI. **Open:** how far the first version goes
+  (see ENG-05), decided in the P2 plan.
+- **JavaScript:** none by default. A browser API that cannot be reached through `wasm-bindgen` and `web-sys` needs an
+  ADR naming the API, the size of the glue and the exit plan.
+- **Design tokens** in CSS custom properties, so themes, recolouring and custom CSS (PLAT-08) need no rebuild.
+
+## 6. Security
+
+- Access token pairing, then an HttpOnly, SameSite=Strict session cookie; CSRF tokens on state-changing requests;
+  strict Content-Security-Policy; origin checks on the WebSocket; rate limits on authentication.
+- Secrets (agent API keys, forge tokens) encrypted at rest; never logged, never sent to the browser after entry.
+- Agents run as an unprivileged user. Sandbox containers are created through a configured container endpoint with
+  resource limits and an explicit mount list. Dirigent never mounts or requires the host's Docker socket.
+- Path validation on every file operation (no traversal, no symlink escape); file previews never execute content.
+- An audit log records authentication, permission answers, approvals and destructive operations.
+
+## 7. Performance budgets
+
+Measured by `dirigent-bench` on a 4-core, 8 GB machine; CI fails on a regression above 10 %.
+
+| Path | Budget |
+|---|---|
+| Server cold start to listening | < 50 ms |
+| Server idle memory (RSS) | < 60 MB |
+| First paint, warm cache, LAN | < 150 ms |
+| Initial WebAssembly payload, compressed | < 2 MB |
+| Keystroke to render in the composer, p95 | < 8 ms |
+| Added latency from agent token to screen, p95 | < 16 ms |
+| Open a 10 MiB transcript | < 300 ms, scrolling at 60 fps |
+| Search across 100,000 sessions, p95 | < 50 ms |
+| Render a 10,000-line diff | < 100 ms |
+| Session list with 10,000 entries | 60 fps scrolling |
+
+After feature parity, a performance loop runs like Prime Agent's: profile, form hypotheses, test each change against the
+baseline on the same machine, merge only improvements that keep every parity and regression test green.
+
+## 8. Quality bars
+
+- Rust 2024 edition, `clippy::pedantic` with `-D warnings`, `rustfmt` enforced.
+- No `unwrap` or `expect` outside tests unless an `// INVARIANT:` comment explains why it cannot fail.
+- Libraries return typed errors (`thiserror`); binaries may use `anyhow`.
+- `unsafe` is forbidden except in crates that declare and document why they need it.
+- Blocking work goes through `spawn_blocking`; no blocking calls on the async runtime.
+- Release profile: `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `strip = true`.
+
+## 9. Testing
+
+- **Fake agents:** a scripted ACP agent and scripted Prime, Hermes and Pi endpoints make end-to-end tests
+  deterministic and free of model costs.
+- **Parser fixtures:** real, anonymised session files per agent and version; a parser must never panic on unknown data.
+- **Browser end-to-end:** flows driven by a Rust WebDriver/CDP client against a release build.
+- **Differential parity:** where Codeg or GooeyPi define behaviour, fixtures record their observable output and Dirigent
+  must match it or document the deliberate difference.
+- **Regression rule:** every bug fix lands with a test that fails without the fix.
+
+## 10. Open decisions
+
+| Topic | Options | Decide before |
+|---|---|---|
+| Event wire format | JSON, CBOR, MessagePack | P0 benchmark baseline |
+| UI rendering mode | CSR only, SSR with hydration | P0 first-paint measurement |
+| Code editor scope | full editor in P2, or viewer plus light editing first | P2 plan |
+| Sandbox endpoint | rootless Podman socket, remote Docker over TLS, none | P1 plan |

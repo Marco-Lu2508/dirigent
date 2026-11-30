@@ -107,7 +107,9 @@ impl Fold<'_> {
         }
         self.out.message_count += 1;
         let id = MessageId::new(id);
-        self.emit(|| SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text }));
+        self.emit(|| {
+            SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text, attachments: Vec::new() })
+        });
     }
 
     /// An assistant response: thinking, text runs and tool calls in block order, plus its model and usage.

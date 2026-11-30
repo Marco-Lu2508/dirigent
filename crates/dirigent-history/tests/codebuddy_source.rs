@@ -51,6 +51,7 @@ fn main_items() -> Vec<TranscriptItem> {
         TranscriptItem::UserMessage {
             id: MessageId::new("u-1"),
             text: "Please read the README and summarise it.".into(),
+            attachments: Vec::new(),
         },
         TranscriptItem::Thought { id: MessageId::new("r-1"), text: "Need to open the README first.".into() },
         TranscriptItem::ToolCall(ToolCall {
@@ -75,7 +76,11 @@ fn main_items() -> Vec<TranscriptItem> {
             id: MessageId::new("a-1"),
             text: "The README introduces the Demo project.".into(),
         },
-        TranscriptItem::UserMessage { id: MessageId::new("u-2"), text: "Shorter please.".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("u-2"),
+            text: "Shorter please.".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::AgentMessage {
             id: MessageId::new("a-2"),
             text: "Demo is a tiny sample project.".into(),
@@ -87,7 +92,11 @@ fn main_items() -> Vec<TranscriptItem> {
 /// The placeholder title, the compaction summary, the unreadable timestamp and the bad lines leave nothing behind.
 fn edge_items() -> Vec<TranscriptItem> {
     vec![
-        TranscriptItem::UserMessage { id: MessageId::new("e-1"), text: "Run the failing test".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("e-1"),
+            text: "Run the failing test".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::AgentMessage { id: MessageId::new("e-2"), text: "Running it now.".into() },
         TranscriptItem::ToolCall(ToolCall {
             id: ToolCallId::new("tool_e1"),

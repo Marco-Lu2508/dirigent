@@ -42,7 +42,9 @@ impl Builder {
         let id = self.record_id(record, "user");
         self.note_prompt(text.trim());
         self.out.message_count += 1;
-        self.emit(move || SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text }));
+        self.emit(move || {
+            SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text, attachments: Vec::new() })
+        });
     }
 
     /// A reply the agent wrote. Compaction replies are bookkeeping.

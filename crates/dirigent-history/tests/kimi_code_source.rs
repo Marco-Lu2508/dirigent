@@ -48,7 +48,11 @@ fn readme_locations() -> Vec<ToolLocation> {
 
 fn expected_a() -> Vec<TranscriptItem> {
     vec![
-        TranscriptItem::UserMessage { id: MessageId::new("kimi-user-1"), text: "Tidy the README".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("kimi-user-1"),
+            text: "Tidy the README".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::Thought { id: MessageId::new("kimi-think-2"), text: "Read the file first.".into() },
         TranscriptItem::ToolCall(ToolCall {
             id: ToolCallId::new("tc_1"),
@@ -72,13 +76,21 @@ fn expected_a() -> Vec<TranscriptItem> {
             locations: readme_locations(),
             raw_input: Some(json!({"path": "/home/dev/demo/README.md"})),
         }),
-        TranscriptItem::UserMessage { id: MessageId::new("kimi-user-4"), text: "Thanks\n\n[image]".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("kimi-user-4"),
+            text: "Thanks\n\n[image]".into(),
+            attachments: Vec::new(),
+        },
     ]
 }
 
 fn expected_b() -> Vec<TranscriptItem> {
     vec![
-        TranscriptItem::UserMessage { id: MessageId::new("kimi-user-1"), text: "Explain the build".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("kimi-user-1"),
+            text: "Explain the build".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::AgentMessage {
             id: MessageId::new("kimi-text-2"),
             text: "Build runs via just.".into(),

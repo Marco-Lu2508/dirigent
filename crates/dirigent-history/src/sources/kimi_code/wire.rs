@@ -111,7 +111,9 @@ impl Builder {
             self.out.first_prompt = Some(text.clone());
         }
         let id = MessageId::new(self.new_id("user"));
-        self.emit(|| SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text }));
+        self.emit(|| {
+            SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text, attachments: Vec::new() })
+        });
     }
 
     fn event(&mut self, record: &Value, event: &Value) {

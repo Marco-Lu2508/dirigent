@@ -108,6 +108,7 @@ fn h14_c3_transcript_of_the_main_session() {
         TranscriptItem::UserMessage {
             id: MessageId::new("u-1"),
             text: "Read notes.txt and summarise it.".into(),
+            attachments: Vec::new(),
         },
         TranscriptItem::Thought {
             id: MessageId::new("resp-1#thought"),
@@ -165,7 +166,11 @@ fn h14_c4_edge_session_loads_what_it_can() {
     // The bad line `{"type": "user/message", ... "time": 1`, the array `[1, 2]` and the cut last record.
     assert_eq!(loaded.skipped_lines, 3);
     let expected = vec![
-        TranscriptItem::UserMessage { id: MessageId::new("u-e1"), text: "hello".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("u-e1"),
+            text: "hello".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::AgentMessage { id: MessageId::new("resp-e#0"), text: "hi".into() },
     ];
     assert_eq!(loaded.transcript.items, expected);
@@ -289,6 +294,7 @@ fn h14_c11_truncated_last_frame_keeps_earlier_frames() {
         vec![TranscriptItem::UserMessage {
             id: MessageId::new("u-1"),
             text: "Read notes.txt and summarise it.".into(),
+            attachments: Vec::new()
         }]
     );
 }

@@ -129,11 +129,16 @@ fn h13_c3_transcript_of_the_fixture() {
         })
     };
     let expected = vec![
-        TranscriptItem::UserMessage { id: MessageId::new("u-1"), text: "Summarise the README.".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("u-1"),
+            text: "Summarise the README.".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::AgentMessage { id: MessageId::new("resp-1#1"), text: "Sure, reading it now.".into() },
         TranscriptItem::UserMessage {
             id: MessageId::new("u-3"),
             text: "Now check the architecture doc.".into(),
+            attachments: Vec::new(),
         },
         read_call(
             "toolu_1",

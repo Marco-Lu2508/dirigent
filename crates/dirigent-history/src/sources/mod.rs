@@ -6,11 +6,16 @@
 
 pub mod claude;
 pub mod cline;
+pub mod codebuddy;
 pub mod codex;
+pub mod deepseek;
 pub mod gemini;
 pub mod grok;
+pub mod kimi_code;
 pub mod kiro;
+pub mod openclaw;
 pub mod pi;
+pub mod qoder;
 
 pub(crate) mod pi_family;
 
@@ -25,10 +30,15 @@ pub fn builtin(env: &SourceEnv) -> Vec<Arc<dyn HistorySource>> {
     vec![
         Arc::new(claude::ClaudeCodeSource::new(env)),
         Arc::new(cline::ClineSource::new(env)),
+        Arc::new(codebuddy::CodeBuddySource::new(env)),
         Arc::new(codex::CodexSource::new(env)),
+        Arc::new(deepseek::DeepSeekSource::new(env)),
         Arc::new(gemini::GeminiCliSource::new(env)),
         Arc::new(grok::GrokSource::new(env)),
+        Arc::new(kimi_code::KimiCodeSource::new(env)),
         Arc::new(kiro::KiroSource::new(env)),
+        Arc::new(openclaw::OpenClawSource::new(env)),
         Arc::new(pi::PiSource::new(env)),
+        Arc::new(qoder::QoderSource::new(env)),
     ]
 }

@@ -134,7 +134,9 @@ impl Folder {
             None => MessageId::new(format!("user-{seq}")),
         };
         self.out.message_count += 1;
-        self.emit(move || SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text }));
+        self.emit(move || {
+            SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text, attachments: Vec::new() })
+        });
     }
 
     fn assistant(&mut self, data: &Value, seq: u64) {

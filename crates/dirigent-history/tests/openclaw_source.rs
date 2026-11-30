@@ -126,7 +126,11 @@ fn openclaw_3_load_builds_the_newest_branch_only() {
     assert_eq!(
         loaded.transcript.items,
         vec![
-            TranscriptItem::UserMessage { id: MessageId::new("u2"), text: "Now list the files".into() },
+            TranscriptItem::UserMessage {
+                id: MessageId::new("u2"),
+                text: "Now list the files".into(),
+                attachments: Vec::new()
+            },
             TranscriptItem::Thought { id: MessageId::new("a3#thinking0"), text: "Need a listing.".into() },
             TranscriptItem::ToolCall(ToolCall {
                 id: ToolCallId::new("call_2"),
@@ -152,7 +156,11 @@ fn openclaw_4_edge_file_loads_what_it_can() {
     assert_eq!(
         loaded.transcript.items,
         vec![
-            TranscriptItem::UserMessage { id: MessageId::new("u2"), text: "Blocks prompt".into() },
+            TranscriptItem::UserMessage {
+                id: MessageId::new("u2"),
+                text: "Blocks prompt".into(),
+                attachments: Vec::new()
+            },
             TranscriptItem::AgentMessage { id: MessageId::new("a1#1"), text: "Answer".into() },
         ]
     );
@@ -239,7 +247,11 @@ fn openclaw_9_reset_archive_is_its_own_session() {
     assert_eq!(
         load(&reset_path()).transcript.items,
         vec![
-            TranscriptItem::UserMessage { id: MessageId::new("r1"), text: "Old question".into() },
+            TranscriptItem::UserMessage {
+                id: MessageId::new("r1"),
+                text: "Old question".into(),
+                attachments: Vec::new()
+            },
             TranscriptItem::AgentMessage { id: MessageId::new("r2#1"), text: "Old answer".into() },
         ]
     );

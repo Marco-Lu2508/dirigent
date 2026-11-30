@@ -2,7 +2,9 @@
 # Multi-stage build of the Dirigent server with its browser UI embedded.
 # Stage 1 compiles the UI (trunk) and both binaries with the pinned toolchain; stage 2 is the runtime image.
 
-ARG RUST_VERSION=1.100.1
+# Docker Hub tags Rust images by release; point releases can lag. The image only supplies rustup:
+# rust-toolchain.toml pins the exact toolchain, installed below right after the sources are copied.
+ARG RUST_VERSION=1.100
 ARG TRUNK_VERSION=0.22.2
 
 FROM rust:${RUST_VERSION}-trixie AS builder
@@ -11,7 +13,7 @@ ARG TRUNK_VERSION
 ARG TARGETARCH
 WORKDIR /src
 
-# WebAssembly target for the UI and the pinned trunk binary (prebuilt release, verified against its published
+# The pinned trunk binary (prebuilt release, verified against its published
 # SHA-256, no compile step). The trunk asset is chosen by the target architecture.
 RUN case "${TARGETARCH}" in \
       amd64) TRUNK_TRIPLE=x86_64-unknown-linux-gnu ;; \
@@ -24,11 +26,13 @@ RUN case "${TARGETARCH}" in \
  && echo "$(cut -d' ' -f1 /tmp/trunk.sha256)  /tmp/trunk.tar.gz" | sha256sum -c - \
  && tar -xz -C /usr/local/bin -f /tmp/trunk.tar.gz trunk \
  && rm -f /tmp/trunk.tar.gz /tmp/trunk.sha256 \
- && rustup target add wasm32-unknown-unknown \
  && trunk --version
 
 # Copy the sources, then build. `.dockerignore` keeps target/, dist/ and the git metadata out of the context.
 COPY . .
+
+# Install the toolchain pinned in rust-toolchain.toml (with its wasm32 target) instead of relying on the image's.
+RUN rustup toolchain install && rustup show active-toolchain
 
 # The UI build writes crates/dirigent-ui/dist, which rust-embed embeds into the server binary.
 RUN cd crates/dirigent-ui && trunk build --release

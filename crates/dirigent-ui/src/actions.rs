@@ -5,7 +5,7 @@ use dirigent_protocol::api::{
     TranscriptResponse,
 };
 use dirigent_protocol::routes;
-use dirigent_types::{AgentId, PermissionRequestId, SessionId, SessionInfo};
+use dirigent_types::{PermissionRequestId, SessionId, SessionInfo};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::json;
@@ -71,12 +71,11 @@ pub async fn load_transcript(ctx: Ctx, session_id: SessionId) {
     }
 }
 
-/// Starts a session on `agent_id`, opens it and loads its (empty) transcript.
-pub fn create_session(ctx: Ctx, agent_id: AgentId) {
+/// Creates a session from a prepared request, opens it and loads its (empty) transcript.
+pub fn create_session(ctx: Ctx, request: CreateSessionRequest) {
     spawn_local(async move {
         let token = csrf(ctx);
-        let body = CreateSessionRequest::new(agent_id);
-        match post::<_, SessionInfo>(routes::CREATE_SESSION, Some(token.as_str()), &body).await {
+        match post::<_, SessionInfo>(routes::CREATE_SESSION, Some(token.as_str()), &request).await {
             Ok(info) => {
                 let id = info.id.clone();
                 ctx.state.update(|s| {

@@ -1,0 +1,2 @@
+{"type":"config.update","modelAlias":"codeg-managed","time":1772359210000}
+{"type":"turn.prompt","promptId":"sub1","input":[{"type":"text","text":"Sub-agent task, not a session"}],"origin":{"kind":"system_trigger","name":"subagent"},"time":1772359210000}

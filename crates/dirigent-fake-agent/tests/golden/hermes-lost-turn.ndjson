@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","error":{"code":-32603,"message":"Internal error","data":"Turn lost in a gateway restart. Run /discard <admission_id> to recover."}}

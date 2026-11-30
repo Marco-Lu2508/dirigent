@@ -1,0 +1,18 @@
+{
+  "chunk_delay_ms": 0,
+  "prompts": [
+    {
+      "match": "/steer",
+      "steps": [
+        { "message": "Steering applied." },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "steps": [
+        { "message": "Normal turn." },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

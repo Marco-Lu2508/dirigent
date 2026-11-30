@@ -1,0 +1,27 @@
+{
+  "chunk_delay_ms": 0,
+  "prompts": [
+    {
+      "steps": [
+        { "message": "Before I start, one question." },
+        {
+          "elicitation": {
+            "message": "Which branch should I use?",
+            "choices": ["main", "dev"],
+            "fallback": {
+              "tool_call_id": "clarify-1",
+              "title": "Which branch should I use?",
+              "options": [
+                { "id": "main", "name": "main", "kind": "allow_once" },
+                { "id": "dev", "name": "dev", "kind": "allow_once" },
+                { "id": "skip", "name": "Skip", "kind": "reject_once" }
+              ]
+            }
+          }
+        },
+        { "message": "Continuing." },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

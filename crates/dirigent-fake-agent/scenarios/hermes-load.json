@@ -1,0 +1,30 @@
+{
+  "chunk_delay_ms": 0,
+  "prompts": [
+    {
+      "match": "replay",
+      "steps": [
+        { "update": { "sessionUpdate": "user_message_chunk", "messageId": "u-1", "content": { "type": "text", "text": "earlier question" } } },
+        { "update": { "sessionUpdate": "agent_message_chunk", "messageId": "m-1", "content": { "type": "text", "text": "Earlier answer." } } },
+        {
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "messageId": "m-2",
+            "content": { "type": "text", "text": "Summary of the earlier conversation." },
+            "_meta": { "hermes": { "compactionSummary": true } }
+          }
+        },
+        {
+          "update": {
+            "sessionUpdate": "user_message_chunk",
+            "messageId": "u-2",
+            "content": { "type": "text", "text": "a refused request" },
+            "_meta": { "hermes": { "contentRefused": true } }
+          }
+        },
+        { "message": "The request was refused." },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

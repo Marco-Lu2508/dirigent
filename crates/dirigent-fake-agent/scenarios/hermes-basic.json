@@ -1,0 +1,18 @@
+{
+  "chunk_delay_ms": 0,
+  "prompts": [
+    {
+      "steps": [
+        { "thought": "Checking the plan." },
+        { "message": "Reading the file now." },
+        { "tool_call": { "id": "t1", "title": "Read README.md", "kind": "read", "status": "in_progress" } },
+        { "tool_update": { "id": "t1", "status": "completed" } },
+        { "update": { "sessionUpdate": "agent_message_chunk", "messageId": "m-basic-1", "content": { "type": "text", "text": "Done." }, "_meta": { "hermes": { "containsCompactionSummary": false } } } },
+        { "plan": [ { "content": "Read the file", "priority": "high", "status": "completed" }, { "content": "Summarise", "priority": "medium", "status": "in_progress" } ] },
+        { "update": { "sessionUpdate": "usage_update", "size": 200000, "used": 1234 } },
+        { "update": { "sessionUpdate": "session_info_update", "title": "Basic run" } },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

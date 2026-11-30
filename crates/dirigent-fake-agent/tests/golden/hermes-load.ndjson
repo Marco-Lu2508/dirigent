@@ -1,0 +1,9 @@
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"earlier question"},"messageId":"u-1"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Earlier answer."},"messageId":"m-1"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Summary of the earlier conversation."},"messageId":"m-2","_meta":{"hermes":{"compactionSummary":true}}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"a refused request"},"messageId":"u-2","_meta":{"hermes":{"contentRefused":true}}}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"The "},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"request "},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"was "},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"refused."},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","result":{"stopReason":"end_turn"}}

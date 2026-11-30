@@ -1,0 +1,8 @@
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Before "},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"I "},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"start, "},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"one "},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"question."},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","id":"<request-id>","method":"session/request_permission","params":{"sessionId":"<session>","toolCall":{"toolCallId":"clarify-1","title":"Which branch should I use?"},"options":[{"optionId":"main","name":"main","kind":"allow_once"},{"optionId":"dev","name":"dev","kind":"allow_once"},{"optionId":"skip","name":"Skip","kind":"reject_once"}]}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Continuing."},"messageId":"msg-2"}}}
+{"jsonrpc":"2.0","result":{"stopReason":"end_turn"}}

@@ -1,0 +1,10 @@
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"tool_call","toolCallId":"perm-check-1","title":"Run cargo test","kind":"execute"}}}
+{"jsonrpc":"2.0","id":"<request-id>","method":"session/request_permission","params":{"sessionId":"<session>","toolCall":{"toolCallId":"perm-check-1","title":"Run cargo test?"},"options":[{"optionId":"once","name":"Allow once","kind":"allow_once"},{"optionId":"session","name":"Allow for session","kind":"allow_always"},{"optionId":"deny","name":"Deny","kind":"reject_once"}]}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"tool_call_update","toolCallId":"perm-check-1","status":"completed"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Tests "},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"started."},"messageId":"msg-1"}}}
+{"jsonrpc":"2.0","result":{"stopReason":"end_turn"}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"tool_call","toolCallId":"edit-approval-1","title":"Edit src/lib.rs","kind":"edit"}}}
+{"jsonrpc":"2.0","id":"<request-id>","method":"session/request_permission","params":{"sessionId":"<session>","toolCall":{"toolCallId":"edit-approval-1","title":"Edit src/lib.rs?"},"options":[{"optionId":"once","name":"Allow once","kind":"allow_once"},{"optionId":"deny","name":"Deny","kind":"reject_once"}]}}
+{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"<session>","update":{"sessionUpdate":"tool_call_update","toolCallId":"edit-approval-1","status":"completed","content":[{"type":"diff","path":"/work/src/lib.rs","oldText":"fn a() {}\n","newText":"fn a() -> u8 { 1 }\n"}]}}}
+{"jsonrpc":"2.0","result":{"stopReason":"end_turn"}}

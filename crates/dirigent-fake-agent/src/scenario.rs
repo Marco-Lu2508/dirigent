@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 
 use agent_client_protocol::v1::schema::{
-    PermissionOptionKind, PlanEntryPriority, PlanEntryStatus, StopReason, ToolCallStatus, ToolKind,
+    PermissionOptionKind, PlanEntryPriority, PlanEntryStatus, SessionUpdate, StopReason, ToolCallStatus,
+    ToolKind,
 };
 use anyhow::Context;
 use serde::Deserialize;
@@ -60,6 +61,25 @@ pub enum Step {
     Crash(i32),
     /// Ends the turn with the given stop reason.
     End(StopReason),
+    /// Fails the `session/prompt` request with a JSON-RPC error carrying this message.
+    Fail(String),
+    /// Sends a session update written verbatim in ACP JSON, for example chunks with `_meta`.
+    Update(Box<SessionUpdate>),
+    /// Asks the client for structured input with `elicitation/create` when it advertised `elicitation.form`;
+    /// otherwise runs `fallback` (a permission request), as Hermes does.
+    Elicitation(ElicitationSpec),
+}
+
+/// A structured question sent with `elicitation/create`, plus the permission used without form support.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ElicitationSpec {
+    /// Question shown to the user.
+    pub message: String,
+    /// Allowed answers; empty means free text.
+    #[serde(default)]
+    pub choices: Vec<String>,
+    /// Permission request used when the client does not support elicitation forms.
+    pub fallback: PermissionSpec,
 }
 
 /// A tool call announcement.

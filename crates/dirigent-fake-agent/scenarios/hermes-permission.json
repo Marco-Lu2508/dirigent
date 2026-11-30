@@ -1,0 +1,51 @@
+{
+  "chunk_delay_ms": 0,
+  "prompts": [
+    {
+      "match": "perm-check",
+      "steps": [
+        { "tool_call": { "id": "perm-check-1", "title": "Run cargo test", "kind": "execute", "status": "pending" } },
+        {
+          "permission": {
+            "tool_call_id": "perm-check-1",
+            "title": "Run cargo test?",
+            "options": [
+              { "id": "once", "name": "Allow once", "kind": "allow_once" },
+              { "id": "session", "name": "Allow for session", "kind": "allow_always" },
+              { "id": "deny", "name": "Deny", "kind": "reject_once" }
+            ],
+            "on_reject": "end_turn"
+          }
+        },
+        { "tool_update": { "id": "perm-check-1", "status": "completed" } },
+        { "message": "Tests started." },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "edit",
+      "steps": [
+        { "tool_call": { "id": "edit-approval-1", "title": "Edit src/lib.rs", "kind": "edit", "status": "pending" } },
+        {
+          "permission": {
+            "tool_call_id": "edit-approval-1",
+            "title": "Edit src/lib.rs?",
+            "options": [
+              { "id": "once", "name": "Allow once", "kind": "allow_once" },
+              { "id": "deny", "name": "Deny", "kind": "reject_once" }
+            ],
+            "on_reject": "end_turn"
+          }
+        },
+        {
+          "tool_update": {
+            "id": "edit-approval-1",
+            "status": "completed",
+            "diff": { "path": "/work/src/lib.rs", "old_text": "fn a() {}\n", "new_text": "fn a() -> u8 { 1 }\n" }
+          }
+        },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

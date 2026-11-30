@@ -35,6 +35,8 @@ pub struct Turn {
     pub cancel: watch::Receiver<bool>,
     /// Counter used to give each streamed message and thought a distinct id.
     pub next_message: u64,
+    /// Whether the client advertised `clientCapabilities.elicitation.form` at `initialize`.
+    pub form_supported: bool,
 }
 
 impl Turn {
@@ -104,6 +106,14 @@ impl Turn {
                 std::process::exit(*code)
             }
             Step::End(reason) => return Ok(Flow::Stop(*reason)),
+            Step::Fail(message) => return Err(Error::internal_error().data(serde_json::json!(message))),
+            Step::Update(update) => self.notify((**update).clone())?,
+            Step::Elicitation(spec) => {
+                if self.form_supported {
+                    return steps::elicitation_form(self, spec).await;
+                }
+                return steps::permission(self, &spec.fallback).await;
+            }
         }
         Ok(Flow::Continue)
     }

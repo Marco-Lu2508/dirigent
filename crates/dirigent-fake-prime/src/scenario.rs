@@ -48,7 +48,7 @@ pub struct HelloOverrides {
 }
 
 /// Everything the fake plays back. Loaded from JSON; every field is optional.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Scenario {
     /// Hello overrides.
@@ -67,6 +67,37 @@ pub struct Scenario {
     pub factory_runs: Vec<Value>,
     /// Providers that `set_model` refuses with `model_provider_unauthenticated`.
     pub unauthenticated_providers: Vec<String>,
+}
+
+/// The recorded S1 turn (T1 fixture `s1-basics.jsonl`), bundled at compile time.
+const S1_BASICS_JSON: &str = include_str!("../scenarios/s1-basics.json");
+
+/// Only the `turns` field of the bundled S1 file. A separate type avoids the
+/// `Default`/`serde(default)` recursion that a full `Scenario` would cause.
+#[derive(Deserialize)]
+struct S1File {
+    turns: Vec<Vec<Value>>,
+}
+
+impl Default for Scenario {
+    /// The default scenario plays the recorded S1 turn and has no other content.
+    /// A scenario file without `turns` therefore plays S1 too.
+    fn default() -> Self {
+        let s1: S1File = match serde_json::from_str(S1_BASICS_JSON) {
+            Ok(s1) => s1,
+            // The bundled file is checked in and covered by a test; falling back
+            // to an empty turn list keeps this function free of panics.
+            Err(_) => S1File { turns: Vec::new() },
+        };
+        Self {
+            hello: HelloOverrides::default(),
+            turns: s1.turns,
+            saved_sessions: Vec::new(),
+            family: Vec::new(),
+            factory_runs: Vec::new(),
+            unauthenticated_providers: Vec::new(),
+        }
+    }
 }
 
 impl Scenario {

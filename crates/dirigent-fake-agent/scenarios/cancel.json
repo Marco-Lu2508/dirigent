@@ -1,0 +1,8 @@
+{
+  "prompts": [
+    {
+      "match": "slow",
+      "steps": [ { "sleep_ms": 5000 }, { "message": "never" } ]
+    }
+  ]
+}

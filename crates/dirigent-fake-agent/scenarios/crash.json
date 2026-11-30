@@ -1,0 +1,7 @@
+{
+  "prompts": [
+    {
+      "steps": [ { "message": "before crash" }, { "crash": 3 } ]
+    }
+  ]
+}

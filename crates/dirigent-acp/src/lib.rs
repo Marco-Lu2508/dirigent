@@ -12,6 +12,7 @@
 //! Everything above behaves the same over both.
 
 mod actor;
+mod compaction;
 mod config;
 mod connection;
 mod error;

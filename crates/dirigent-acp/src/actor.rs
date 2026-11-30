@@ -79,7 +79,10 @@ fn start_prompt(
     let spawned = cx.spawn(async move {
         let outcome = cx_task.send_request(request).block_task().await;
         cancel_all(&shared_task);
-        lock(&shared_task.mapper).reset();
+        let flushed = lock(&shared_task.mapper).finish_turn();
+        for event in flushed {
+            shared_task.emit(event);
+        }
         shared_task.busy.store(false, Ordering::SeqCst);
         let mapped = match outcome {
             Ok(response) => Ok(stop_reason(response.stop_reason)),

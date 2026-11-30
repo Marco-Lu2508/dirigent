@@ -136,6 +136,14 @@ impl AcpSession {
                 let cause = format!("no handshake answer within {:?}", config.handshake_timeout);
                 return Err(supervisor::handshake_failure(cause, finished_rx, &stderr_tail).await);
             }
+            Ok(Ok(Err(error @ AcpError::AuthRequired(_)))) => {
+                // The agent is healthy but not signed in: stop it and report the methods unchanged.
+                let (ack_tx, ack_rx) = oneshot::channel();
+                if shutdown_tx.send(ack_tx).is_ok() {
+                    let _ = ack_rx.await;
+                }
+                return Err(error);
+            }
             Ok(Ok(Err(error))) => {
                 return Err(supervisor::handshake_failure(error.to_string(), finished_rx, &stderr_tail).await);
             }

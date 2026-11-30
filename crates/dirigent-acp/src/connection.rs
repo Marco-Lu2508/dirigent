@@ -6,9 +6,10 @@ use std::sync::Arc;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
-    ClientCapabilities, FileSystemCapabilities, InitializeRequest, LoadSessionRequest, NewSessionRequest,
-    ReadTextFileRequest, ReadTextFileResponse, RequestPermissionRequest, SessionId, SessionNotification,
-    WriteTextFileRequest, WriteTextFileResponse,
+    AuthCapabilities, ClientCapabilities, ClientSessionCapabilities, CompactionCapabilities,
+    FileSystemCapabilities, InitializeRequest, LoadSessionRequest, NewSessionRequest, ReadTextFileRequest,
+    ReadTextFileResponse, RequestPermissionRequest, SessionId, SessionNotification, WriteTextFileRequest,
+    WriteTextFileResponse,
 };
 use agent_client_protocol::{Agent, Client, ConnectTo};
 use dirigent_types::AgentCapabilities;
@@ -109,8 +110,11 @@ async fn connect(
         .connect_with(transport, async move |cx: ConnectionTo<Agent>| {
             let handshake = match handshake(&cx, &shared, load_session).await {
                 Ok(handshake) => handshake,
-                Err(error) => {
-                    let _ = ready.send(Err(AcpError::Initialize(error.to_string())));
+                Err(failure) => {
+                    let Failure { error, auth } = *failure;
+                    let reported =
+                        auth.map_or_else(|| AcpError::Initialize(error.to_string()), AcpError::AuthRequired);
+                    let _ = ready.send(Err(reported));
                     return Err(error);
                 }
             };
@@ -123,32 +127,65 @@ async fn connect(
         .await
 }
 
+/// Why the handshake failed; `auth` holds the announced methods when the agent answered `session/new` or
+/// `session/load` with the authentication-required code.
+struct Failure {
+    error: agent_client_protocol::Error,
+    auth: Option<Vec<dirigent_types::AuthMethodView>>,
+}
+
+impl From<agent_client_protocol::Error> for Box<Failure> {
+    fn from(error: agent_client_protocol::Error) -> Self {
+        Box::new(Failure { error, auth: None })
+    }
+}
+
+/// ACP error code for "authentication required".
+const AUTH_REQUIRED_CODE: i32 = -32000;
+
 /// Sends `initialize` (protocol v1, fs read and write, no terminal) and then `session/new` with the session cwd, or
 /// `session/load` for `load_session`. Elicitation is not advertised: an agent that wants an answer falls back to a
-/// permission request, which is how Hermes asks its clarifying questions.
+/// permission request, which is how Hermes asks its clarifying questions. The client advertises terminal
+/// authentication and context compaction (`session.compaction`).
 async fn handshake(
     cx: &ConnectionTo<Agent>,
     shared: &Shared,
     load_session: Option<String>,
-) -> Result<Handshake, agent_client_protocol::Error> {
+) -> Result<Handshake, Box<Failure>> {
     let fs_caps = FileSystemCapabilities::new().read_text_file(true).write_text_file(true);
-    let client_caps = ClientCapabilities::new().fs(fs_caps).terminal(false);
+    let client_caps = ClientCapabilities::new()
+        .fs(fs_caps)
+        .terminal(false)
+        .auth(AuthCapabilities::new().terminal(true))
+        .session(ClientSessionCapabilities::new().compaction(CompactionCapabilities::new()));
     let init = cx
         .send_request(InitializeRequest::new(ProtocolVersion::V1).client_capabilities(client_caps))
         .block_task()
         .await?;
-    let session_id = match load_session {
-        Some(id) => {
-            if !init.agent_capabilities.load_session {
-                return Err(agent_client_protocol::Error::invalid_request()
-                    .data("the agent does not support loading sessions (session/load)"));
-            }
-            let id = SessionId::new(id);
-            // The agent replays the conversation as updates before it answers; they reach the consumer as events.
-            cx.send_request(LoadSessionRequest::new(id.clone(), shared.cwd.clone())).block_task().await?;
-            id
+    let session_id = if let Some(id) = load_session {
+        if !init.agent_capabilities.load_session {
+            return Err(agent_client_protocol::Error::invalid_request()
+                .data("the agent does not support loading sessions (session/load)")
+                .into());
         }
-        None => cx.send_request(NewSessionRequest::new(shared.cwd.clone())).block_task().await?.session_id,
+        let id = SessionId::new(id);
+        // The agent replays the conversation as updates before it answers; they reach the consumer as events.
+        let loaded =
+            cx.send_request(LoadSessionRequest::new(id.clone(), shared.cwd.clone())).block_task().await;
+        loaded.map_err(|error| Box::new(auth_failure(error, &init.auth_methods)))?;
+        id
+    } else {
+        let created = cx.send_request(NewSessionRequest::new(shared.cwd.clone())).block_task().await;
+        created.map_err(|error| Box::new(auth_failure(error, &init.auth_methods)))?.session_id
     };
     Ok(Handshake { capabilities: mapping::capabilities(&init.agent_capabilities), session_id })
+}
+
+/// Classifies a `session/new` or `session/load` error: the authentication-required code carries the methods.
+fn auth_failure(
+    error: agent_client_protocol::Error,
+    methods: &[agent_client_protocol::v1::schema::AuthMethod],
+) -> Failure {
+    let auth = (i32::from(error.code) == AUTH_REQUIRED_CODE).then(|| mapping::auth_methods(methods));
+    Failure { error, auth }
 }

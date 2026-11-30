@@ -4,17 +4,18 @@ use std::collections::{HashMap, HashSet};
 
 use agent_client_protocol::schema::MaybeUndefined;
 use agent_client_protocol::v1::schema::{
-    AgentCapabilities as AcpCapabilities, ContentBlock, ContentChunk, Meta, Plan, PlanEntry as AcpPlanEntry,
-    PlanEntryPriority as AcpPriority, PlanEntryStatus as AcpStatus, SessionUpdate,
-    StopReason as AcpStopReason,
+    AgentCapabilities as AcpCapabilities, AuthMethod, AvailableCommand, AvailableCommandInput, ContentBlock,
+    ContentChunk, Meta, Plan, PlanEntry as AcpPlanEntry, PlanEntryPriority as AcpPriority,
+    PlanEntryStatus as AcpStatus, SessionUpdate, StopReason as AcpStopReason, UsageUpdate,
 };
 use dirigent_types::AgentCapabilities;
 use dirigent_types::{
-    MessageId, NoticeLevel, PlanEntry, PlanEntryPriority, PlanEntryStatus, SessionEventKind, StopReason,
-    TranscriptItem,
+    AgentCommandInfo, AuthMethodView, ContextUsage, MessageId, NoticeLevel, PlanEntry, PlanEntryPriority,
+    PlanEntryStatus, SessionEventKind, StopReason, TranscriptItem, UsageCost,
 };
 use uuid::Uuid;
 
+use crate::compaction::Compactions;
 use crate::tool_map;
 
 /// Which kind of chunk the previous update was, with the id it used.
@@ -47,6 +48,8 @@ pub(crate) struct Mapper {
     noticed: HashSet<String>,
     /// Tool calls the agent announced or updated; never cleared, the cards stay in the transcript.
     known_tools: HashSet<String>,
+    /// Context compactions of the session.
+    compactions: Compactions,
 }
 
 impl Mapper {
@@ -55,6 +58,12 @@ impl Mapper {
         self.last = None;
         self.by_wire_id.clear();
         self.noticed.clear();
+    }
+
+    /// Ends the turn: forgets the chunk state and emits the compactions that only received summary chunks.
+    pub(crate) fn finish_turn(&mut self) -> Vec<SessionEventKind> {
+        self.reset();
+        self.compactions.flush()
     }
 
     /// Records that the transcript has a card for the tool call `id`; true when it had none before.
@@ -88,7 +97,21 @@ impl Mapper {
                 }
                 _ => Vec::new(),
             },
-            // Usage, commands, modes and config options need contract work (P3, P4); until then they are logged.
+            SessionUpdate::UsageUpdate(usage) => usage_event(&usage).into_iter().collect(),
+            SessionUpdate::AvailableCommandsUpdate(update) => {
+                vec![SessionEventKind::CommandsChanged(
+                    update.available_commands.iter().map(command).collect(),
+                )]
+            }
+            SessionUpdate::CompactionUpdate(update) => {
+                self.reset_chunks();
+                self.compactions.update(update)
+            }
+            SessionUpdate::CompactionSummaryChunk(chunk) => {
+                self.compactions.chunk(&chunk);
+                Vec::new()
+            }
+            // Modes and config options are handled by the controls task; until then they are logged.
             other => {
                 tracing::debug!(update = ?other, "ignoring session update that needs a later phase");
                 Vec::new()
@@ -217,6 +240,7 @@ pub(crate) fn stop_reason(reason: AcpStopReason) -> StopReason {
 pub(crate) fn capabilities(caps: &AcpCapabilities) -> AgentCapabilities {
     AgentCapabilities {
         load_session: caps.load_session,
+        resume_session: caps.session_capabilities.resume.is_some(),
         image_prompts: caps.prompt_capabilities.image,
         embedded_context: caps.prompt_capabilities.embedded_context,
         // session/cancel is part of ACP v1 baseline, so every agent supports it.
@@ -226,4 +250,58 @@ pub(crate) fn capabilities(caps: &AcpCapabilities) -> AgentCapabilities {
         // The P1 flags stay off until the driver implements them.
         ..AgentCapabilities::default()
     }
+}
+
+/// The usage event for an ACP usage update; `None` when the window or the usage is zero (nothing to show).
+fn usage_event(usage: &UsageUpdate) -> Option<SessionEventKind> {
+    if usage.used == 0 || usage.size == 0 {
+        return None;
+    }
+    let cost = usage.cost.as_ref().and_then(|cost| {
+        let micros = (cost.amount * 1e6).round();
+        // `as` saturates for out of range values and maps NaN to 0; both are harmless for a display value.
+        #[allow(clippy::cast_possible_truncation)]
+        micros
+            .is_finite()
+            .then(|| UsageCost { amount_micros: micros as i64, currency: cost.currency.clone() })
+    });
+    Some(SessionEventKind::UsageUpdated(ContextUsage {
+        used: usage.used,
+        size: usage.size,
+        cost,
+        last_turn: None,
+    }))
+}
+
+fn command(command: &AvailableCommand) -> AgentCommandInfo {
+    let input_hint = command.input.as_ref().and_then(|input| match input {
+        AvailableCommandInput::Unstructured(input) => Some(input.hint.clone()),
+        _ => None,
+    });
+    AgentCommandInfo { name: command.name.clone(), description: command.description.clone(), input_hint }
+}
+
+/// Maps the authentication methods of an `initialize` response; `terminal` methods run in a terminal.
+pub(crate) fn auth_methods(methods: &[AuthMethod]) -> Vec<AuthMethodView> {
+    methods
+        .iter()
+        .map(|method| match method {
+            AuthMethod::Terminal(m) => AuthMethodView {
+                id: m.id.0.to_string(),
+                name: m.name.clone(),
+                description: m.description.clone(),
+                terminal: true,
+            },
+            AuthMethod::Agent(m) => AuthMethodView {
+                id: m.id.0.to_string(),
+                name: m.name.clone(),
+                description: m.description.clone(),
+                terminal: false,
+            },
+            _ => {
+                AuthMethodView { id: String::new(), name: String::new(), description: None, terminal: false }
+            }
+        })
+        .filter(|view| !view.id.is_empty())
+        .collect()
 }

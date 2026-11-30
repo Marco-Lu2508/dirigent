@@ -1,5 +1,6 @@
 //! The public session handle: starts the agent process, owns its lifetime and forwards calls to the connection.
 
+use std::ffi::OsString;
 use std::io;
 use std::path::Path;
 use std::process::Stdio;
@@ -175,9 +176,39 @@ impl AcpSession {
     }
 }
 
+/// Prefix of the environment variables that belong to Dirigent itself (pairing token, settings). Agents are
+/// third-party code, so no child process ever inherits a variable with this prefix.
+const OWN_ENV_PREFIX: &[u8] = b"DIRIGENT_";
+
 /// Builds the child process: working directory, environment, piped stdio, killed on drop.
+///
+/// Every inherited variable whose name starts with `DIRIGENT_` is removed, so an agent never sees the pairing token
+/// or Dirigent's settings. The configured agent environment is applied afterwards, so an operator can still pass a
+/// `DIRIGENT_*` value to an agent explicitly. All other inherited variables (PATH, HOME, provider API keys) are kept.
 fn spawn_agent(command: &AgentCommand, cwd: &Path) -> Result<Child, AcpError> {
+    spawn_agent_with(command, cwd, std::env::vars_os())
+}
+
+/// [`spawn_agent`] with the inherited environment passed in, so the filtering can be tested without changing the
+/// test process's environment.
+fn spawn_agent_with<I>(command: &AgentCommand, cwd: &Path, inherited: I) -> Result<Child, AcpError>
+where
+    I: IntoIterator<Item = (OsString, OsString)>,
+{
+    build_agent_command(command, cwd, inherited).spawn().map_err(AcpError::Spawn)
+}
+
+/// The unspawned child command; see [`spawn_agent`] for what it inherits.
+fn build_agent_command<I>(command: &AgentCommand, cwd: &Path, inherited: I) -> ProcessCommand
+where
+    I: IntoIterator<Item = (OsString, OsString)>,
+{
     let mut process = ProcessCommand::new(&command.program);
+    for (key, _) in inherited {
+        if key.as_encoded_bytes().starts_with(OWN_ENV_PREFIX) {
+            process.env_remove(&key);
+        }
+    }
     process
         .args(&command.args)
         .envs(command.env.iter().map(|(key, value)| (key, value)))
@@ -186,8 +217,12 @@ fn spawn_agent(command: &AgentCommand, cwd: &Path) -> Result<Child, AcpError> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    process.spawn().map_err(AcpError::Spawn)
+    process
 }
+
+#[cfg(test)]
+#[path = "session_env_tests.rs"]
+mod env_tests;
 
 /// Copies events from the internal unbounded channel to the bounded consumer channel, in order.
 async fn forward(mut from: mpsc::UnboundedReceiver<AcpEvent>, to: mpsc::Sender<AcpEvent>) {

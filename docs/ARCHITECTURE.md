@@ -100,6 +100,8 @@ are reported, never faked; the UI hides or disables the matching controls.
 - Access token pairing, then an HttpOnly, SameSite=Strict session cookie; CSRF tokens on state-changing requests;
   strict Content-Security-Policy; origin checks on the WebSocket; rate limits on authentication.
 - Secrets (agent API keys, forge tokens) encrypted at rest; never logged, never sent to the browser after entry.
+- Agent processes never inherit `DIRIGENT_*` environment variables (the pairing token and Dirigent's settings); the
+  agent's own configured environment is applied after the filter, so an operator can still pass one explicitly.
 - Agents run as an unprivileged user. Sandbox containers are created through a configured container endpoint with
   resource limits and an explicit mount list. Dirigent never mounts or requires the host's Docker socket.
 - Path validation on every file operation (no traversal, no symlink escape); file previews never execute content.

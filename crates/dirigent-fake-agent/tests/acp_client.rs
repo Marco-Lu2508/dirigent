@@ -262,6 +262,7 @@ async fn t11_handshake_failure_includes_stderr() {
                 program: "sh".to_owned(),
                 args: vec!["-c".to_owned(), "echo auth token missing >&2; exit 4".to_owned()],
                 env: Vec::new(),
+                env_remove_prefixes: Vec::new(),
             },
             cwd: dir.path().to_path_buf(),
         };

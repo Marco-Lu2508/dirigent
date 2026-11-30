@@ -205,7 +205,10 @@ where
 {
     let mut process = ProcessCommand::new(&command.program);
     for (key, _) in inherited {
-        if key.as_encoded_bytes().starts_with(OWN_ENV_PREFIX) {
+        let name = key.as_encoded_bytes();
+        let own = name.starts_with(OWN_ENV_PREFIX);
+        let listed = command.env_remove_prefixes.iter().any(|prefix| name.starts_with(prefix.as_bytes()));
+        if own || listed {
             process.env_remove(&key);
         }
     }

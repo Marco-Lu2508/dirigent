@@ -5,6 +5,7 @@ members = [
     "crates/dirigent-protocol",
     "crates/dirigent-acp",
     "crates/dirigent-drivers",
+    "crates/dirigent-hermes",
     "crates/dirigent-store",
     "crates/dirigent-history",
     "crates/dirigent-server",
@@ -30,6 +31,12 @@ dirigent-protocol = { path = "crates/dirigent-protocol", version = "0.0.1" }
 dirigent-acp = { path = "crates/dirigent-acp", version = "0.0.1" }
 dirigent-drivers = { path = "crates/dirigent-drivers", version = "0.0.1" }
 dirigent-store = { path = "crates/dirigent-store", version = "0.0.1" }
+dirigent-types = { path = "crates/dirigent-types" }
+dirigent-protocol = { path = "crates/dirigent-protocol" }
+dirigent-acp = { path = "crates/dirigent-acp" }
+dirigent-drivers = { path = "crates/dirigent-drivers" }
+dirigent-hermes = { path = "crates/dirigent-hermes" }
+dirigent-store = { path = "crates/dirigent-store" }
 
 # Shared
 serde = { version = "1.0.229", features = ["derive"] }

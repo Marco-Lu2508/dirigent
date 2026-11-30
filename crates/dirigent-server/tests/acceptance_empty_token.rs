@@ -8,7 +8,7 @@ use dirigent_protocol::routes;
 use serde_json::json;
 use support::TestServer;
 
-const LIMIT: Duration = Duration::from_secs(10);
+const LIMIT: Duration = Duration::from_secs(30);
 
 /// An empty or whitespace-only token gets 401 and no session cookie, and the server stays unpaired.
 #[tokio::test]

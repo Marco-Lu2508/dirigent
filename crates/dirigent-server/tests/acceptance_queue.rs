@@ -21,7 +21,7 @@ use support::mock::{MockDriver, Recorder};
 use support::ws::Events;
 use support::{Client, TestOptions, TestServer};
 
-const LIMIT: Duration = Duration::from_secs(10);
+const LIMIT: Duration = Duration::from_secs(30);
 
 fn is_kind(v: &Value, kind: &str) -> bool {
     v["type"] == "event" && v["event"]["kind"]["type"] == kind

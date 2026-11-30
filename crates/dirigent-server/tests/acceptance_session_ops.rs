@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use support::mock::MockDriver;
 use support::{Client, TestOptions, TestServer};
 
-const LIMIT: Duration = Duration::from_secs(10);
+const LIMIT: Duration = Duration::from_secs(30);
 
 /// Creates a session on the `mock` agent and waits until it is idle.
 async fn create_idle(client: &Client) -> String {

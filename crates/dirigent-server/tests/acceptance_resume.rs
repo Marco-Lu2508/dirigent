@@ -11,7 +11,7 @@ use support::{Client, TestServer};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
-const LIMIT: Duration = Duration::from_secs(10);
+const LIMIT: Duration = Duration::from_secs(30);
 
 /// Longest wait for a session to reach a state the test waits for.
 const STATE_WAIT: Duration = Duration::from_secs(5);

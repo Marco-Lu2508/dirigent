@@ -7,7 +7,7 @@ use std::time::Duration;
 use dirigent_protocol::{CSRF_HEADER, routes};
 use support::{Client, TOKEN, TestServer};
 
-const LIMIT: Duration = Duration::from_secs(10);
+const LIMIT: Duration = Duration::from_secs(30);
 
 /// Argon2 verifications on a loaded CI machine need more than the default limit; this test performs six of them.
 const PAIR_RATE_LIMIT_WAIT: Duration = Duration::from_secs(30);

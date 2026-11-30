@@ -12,7 +12,9 @@ use super::{Client, TestServer};
 type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 /// Longest a single frame may take to arrive before a test gives up.
-pub const FRAME_WAIT: Duration = Duration::from_secs(10);
+/// Generous on purpose: under parallel builds the CI machine stalls for seconds (memory and IO pressure at the
+/// cgroup limit), and a wait that only bounds a hang should never turn a stall into a failure.
+pub const FRAME_WAIT: Duration = Duration::from_secs(30);
 
 /// One connection to the event stream. Frames are JSON objects as the server sends them.
 pub struct Events {

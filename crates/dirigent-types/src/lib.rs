@@ -28,6 +28,7 @@ pub mod schedule;
 pub mod session;
 pub mod settings;
 pub mod settings_agents;
+mod settings_patch;
 pub mod shortcuts;
 pub mod subagent;
 pub mod transcript;

@@ -1,6 +1,7 @@
 //! Application state and router assembly. Tests build the same app as `main.rs` through [`build_app`].
 
-use std::sync::Arc;
+use std::ops::Deref;
+use std::sync::{Arc, Weak};
 
 use axum::Router;
 use axum::routing::{get, post};
@@ -18,9 +19,23 @@ use crate::scripts::ScriptRunner;
 use crate::sessions::SessionManager;
 use crate::settings::SettingsService;
 
-/// Shared state of the server, cloned into every handler and middleware.
+/// Shared state of the server, cloned into every handler and middleware: a cheap handle to [`AppParts`].
 #[derive(Clone)]
 pub struct AppState {
+    inner: Arc<AppParts>,
+}
+
+impl Deref for AppState {
+    type Target = AppParts;
+
+    fn deref(&self) -> &AppParts {
+        &self.inner
+    }
+}
+
+/// The parts of the server state. The session manager refers back to them through a `Weak`, so dropping the last
+/// [`AppState`] frees the stores, the hub and the session tasks.
+pub struct AppParts {
     /// Runtime configuration.
     pub config: Arc<ServerConfig>,
     /// Durable state.
@@ -40,6 +55,17 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// A weak reference to the parts; upgrading it returns `None` once every handle is dropped.
+    #[must_use]
+    pub fn downgrade(&self) -> Weak<AppParts> {
+        Arc::downgrade(&self.inner)
+    }
+
+    /// Wraps parts that a hook upgraded from the session manager's weak reference.
+    pub(crate) fn from_parts(inner: Arc<AppParts>) -> Self {
+        Self { inner }
+    }
+
     /// Assembles the state from its parts. Session-facing drivers are given once, here.
     #[must_use]
     pub fn new(config: ServerConfig, store: Store, agents: Vec<Arc<dyn AgentDriver>>) -> Self {
@@ -69,7 +95,7 @@ impl AppState {
         let default_cwd = config.default_cwd.clone();
         let sessions =
             Arc::new(SessionManager::new(agents, Arc::clone(&store), Arc::clone(&hub), default_cwd, hooks));
-        let state = Self {
+        let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,
             hub,
@@ -78,10 +104,10 @@ impl AppState {
             settings,
             scripts,
             history,
-        };
-        // The hooks receive this state. The cycle it forms lives as long as the process.
-        sessions.attach_state(state.clone());
-        state
+        });
+        // The session manager keeps only a weak reference to the parts, so no cycle forms.
+        sessions.attach_state(Arc::downgrade(&parts));
+        Self { inner: parts }
     }
 }
 

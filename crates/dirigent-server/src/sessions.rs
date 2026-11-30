@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex as StdMutex, OnceLock};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dirigent_drivers::{AgentDriver, DriverError, SessionCommand, StartSession};
@@ -18,7 +18,7 @@ use dirigent_types::{
 };
 use tokio::sync::{Mutex, mpsc};
 
-use crate::app::AppState;
+use crate::app::{AppParts, AppState};
 use crate::error::HttpError;
 use crate::hooks::{SessionHook, TurnTracker, run_after, run_filters};
 use crate::hub::EventHub;
@@ -77,9 +77,9 @@ pub struct SessionManager {
     default_cwd: PathBuf,
     hooks: Vec<Arc<dyn SessionHook>>,
     live: StdMutex<HashMap<SessionId, Live>>,
-    /// The server state the hooks receive. Set once by [`crate::app::AppState::new_with_hooks`]; the reference
-    /// cycle it forms lives as long as the process.
-    state: OnceLock<AppState>,
+    /// The server state the hooks receive, held weakly because the state owns this manager. Set once by
+    /// [`crate::app::AppState::new_with_hooks`].
+    state: OnceLock<Weak<AppParts>>,
 }
 
 impl SessionManager {
@@ -105,8 +105,17 @@ impl SessionManager {
     }
 
     /// Gives the manager the server state its hooks receive. Called once, while the state is assembled.
-    pub(crate) fn attach_state(&self, state: AppState) {
+    pub(crate) fn attach_state(&self, state: Weak<AppParts>) {
         let _ = self.state.set(state);
+    }
+
+    /// The server state, if it is still alive. `None` once the server has stopped: hooks are then skipped.
+    fn server_state(&self) -> Option<AppState> {
+        let parts = self.state.get().and_then(Weak::upgrade);
+        if parts.is_none() {
+            tracing::debug!("server state is gone or not attached; skipping session hooks");
+        }
+        parts.map(AppState::from_parts)
     }
 
     /// Whether this process runs the session's driver (or is still starting it).
@@ -280,7 +289,8 @@ impl SessionManager {
                 tracing::error!(session = %id, error = %err.0.message, "failed to record session events");
             }
             drop(guard);
-            run_after(&self.hooks, self.state.get(), &id, turn_end, &stored).await;
+            let state = self.server_state();
+            run_after(&self.hooks, state.as_ref(), &id, turn_end, &stored).await;
             if ended {
                 break;
             }
@@ -374,8 +384,8 @@ impl SessionManager {
                 None => return,
             }
         };
-        if let Some(state) = self.state.get() {
-            crate::lifecycle::on_driver_started(state, &id, capabilities, agent_session_id);
+        if let Some(state) = self.server_state() {
+            crate::lifecycle::on_driver_started(&state, &id, capabilities, agent_session_id);
         }
         self.forward(id, lock, events).await;
     }

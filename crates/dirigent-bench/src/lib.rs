@@ -1,1 +1,14 @@
-//! Benchmarks and the performance gate for the budgets in `docs/ARCHITECTURE.md`. Implemented in task P0-T8.
+//! Benchmarks and the performance gate for the budgets in `docs/ARCHITECTURE.md` section 7.
+//!
+//! The binary `dirigent-bench` runs the five P0 measurements, writes `bench/results/<unix-time>.json`, compares the
+//! run with `bench/baseline.json` and exits 1 on a budget failure or a regression above 10 %.
+
+pub mod budget;
+pub mod cold_start;
+pub mod harness;
+pub mod latency;
+pub mod latency_driver;
+pub mod report;
+pub mod stats;
+pub mod transcript;
+pub mod wasm;

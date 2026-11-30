@@ -1,0 +1,14 @@
+{
+  "unix_time": 1796037872,
+  "metrics": {
+    "event_added_latency_us_p50": 11943.0,
+    "event_added_latency_us_p95": 91094.0,
+    "event_added_latency_us_p99": 91205.0,
+    "server_cold_start_ms_median": 127.52881899999998,
+    "server_cold_start_ms_p95": 1289.200913,
+    "server_idle_rss_mb": 7.24609375,
+    "transcript_load_ms": 288.240421,
+    "wasm_gzip_bytes": 343482.0,
+    "wasm_raw_bytes": 931169.0
+  }
+}

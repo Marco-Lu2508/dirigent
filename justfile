@@ -23,3 +23,9 @@ ui-build:
 # Run the server with the UI built in release mode.
 run *ARGS: ui-build
     cargo run -p dirigent-server -- {{ARGS}}
+
+# Build the release server and UI, then measure the P0 budgets. Extra flags go to dirigent-bench,
+# e.g. `just bench --write-baseline`. Exits 1 on a budget failure or a regression above 10 %.
+bench *ARGS: ui-build
+    cargo build --release -p dirigent-server --bin dirigent
+    cargo run --release -p dirigent-bench -- {{ARGS}}

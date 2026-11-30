@@ -892,9 +892,24 @@ dependencies = [
 name = "dirigent-bench"
 version = "0.0.1"
 dependencies = [
+ "anyhow",
+ "axum",
+ "clap",
+ "dirigent-drivers",
+ "dirigent-protocol",
+ "dirigent-server",
+ "dirigent-store",
  "dirigent-types",
+ "flate2",
+ "futures",
+ "reqwest",
  "serde",
  "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "uuid",
 ]
 
 [[package]]

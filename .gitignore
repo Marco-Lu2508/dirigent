@@ -5,3 +5,5 @@
 *.local
 .DS_Store
 crates/dirigent-ui/dist/
+# Benchmark run results are local; bench/baseline.json is committed.
+/bench/results/

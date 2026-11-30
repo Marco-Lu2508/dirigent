@@ -29,7 +29,7 @@ async fn an_absent_gateway_is_started_by_one_attach_start() {
     assert!(Arc::ptr_eq(&client, &instance.rpc().await.expect("again")), "a live connection is reused");
     let skills: Value =
         instance.http().await.expect("http").get("/api/skills", "default").await.expect("get");
-    assert_eq!(skills, json!({"skills": []}));
+    assert_eq!(skills, json!([]));
     assert_eq!(home.attach_calls().len(), 1, "no further attach for a known endpoint");
 }
 

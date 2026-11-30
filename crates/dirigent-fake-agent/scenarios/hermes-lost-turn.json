@@ -1,0 +1,10 @@
+{
+  "chunk_delay_ms": 0,
+  "prompts": [
+    {
+      "steps": [
+        { "fail": "Turn lost in a gateway restart. Run /discard <admission_id> to recover." }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 //! ACP handlers: initialize, session/new, session/prompt and session/cancel.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use agent_client_protocol::v1::schema::{
@@ -22,6 +22,8 @@ pub struct Shared {
     pub next_session: AtomicU64,
     /// Cancel senders of the turns that are running, keyed by session id.
     pub running: Mutex<HashMap<String, watch::Sender<bool>>>,
+    /// Set at `initialize` when the client advertises `clientCapabilities.elicitation.form`.
+    pub form_supported: AtomicBool,
 }
 
 /// Runs the fake agent over stdin and stdout until the client disconnects.
@@ -29,8 +31,13 @@ pub struct Shared {
 /// # Errors
 /// Returns an error if the ACP connection fails.
 pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
-    let shared =
-        Arc::new(Shared { scenario, next_session: AtomicU64::new(1), running: Mutex::new(HashMap::new()) });
+    let shared = Arc::new(Shared {
+        scenario,
+        next_session: AtomicU64::new(1),
+        running: Mutex::new(HashMap::new()),
+        form_supported: AtomicBool::new(false),
+    });
+    let init_shared = shared.clone();
     let new_shared = shared.clone();
     let prompt_shared = shared.clone();
     let cancel_shared = shared;
@@ -40,6 +47,9 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
         .name("dirigent-fake-agent")
         .on_receive_request(
             async move |req: InitializeRequest, responder, _cx| {
+                let form =
+                    req.client_capabilities.elicitation.as_ref().and_then(|e| e.form.as_ref()).is_some();
+                init_shared.form_supported.store(form, Ordering::Relaxed);
                 responder.respond(
                     InitializeResponse::new(req.protocol_version)
                         .agent_capabilities(AgentCapabilities::new()),
@@ -68,6 +78,7 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
                     running.insert(req.session_id.to_string(), cancel_tx);
                 }
                 let key = req.session_id.to_string();
+                let form_supported = prompt_shared.form_supported.load(Ordering::Relaxed);
                 let chunk_delay = std::time::Duration::from_millis(prompt_shared.scenario.chunk_delay_ms);
                 let registry = prompt_shared.clone();
                 let task_cx = cx.clone();
@@ -78,13 +89,16 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
                         chunk_delay,
                         cancel: cancel_rx,
                         next_message: 0,
+                        form_supported,
                     };
                     let reason = turn.run_entry(&entry, &text).await;
                     if let Ok(mut running) = registry.running.lock() {
                         running.remove(&key);
                     }
-                    let reason = reason?;
-                    responder.respond(PromptResponse::new(reason))
+                    match reason {
+                        Ok(reason) => responder.respond(PromptResponse::new(reason)),
+                        Err(error) => responder.respond_with_error(error),
+                    }
                 })
             },
             agent_client_protocol::on_receive_request!(),

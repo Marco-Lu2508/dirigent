@@ -10,6 +10,7 @@ members = [
     "crates/dirigent-ui",
     "crates/dirigent-fake-agent",
     "crates/dirigent-bench",
+    "crates/dirigent-fake-hermes",
 ]
 
 [workspace.package]
@@ -62,7 +63,7 @@ subtle = "2.6.1"
 # P0-T5 dev-dependency: HTTP client for acceptance tests (cookie jar, JSON bodies); tests only.
 reqwest = { version = "0.13.5", default-features = false, features = ["cookies", "json"] }
 # P0-T5 dev-dependency: WebSocket client for acceptance tests; tests only.
-tokio-tungstenite = "0.29.0"
+tokio-tungstenite = "0.30.0"
 # P0-T8 (bench): gzip level 9 of the WebAssembly bundle, to measure its compressed size like the browser receives it.
 flate2 = "1.1.11"
 # P0-T8 (bench): the server library, started in-process for the event latency and transcript measurements.

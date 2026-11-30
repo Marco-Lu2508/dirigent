@@ -4,12 +4,14 @@ use std::path::Path;
 
 use agent_client_protocol::Error;
 use agent_client_protocol::v1::schema::{
-    Content, ContentBlock, Diff, PermissionOption, PermissionOptionKind, ReadTextFileRequest,
-    RequestPermissionOutcome, RequestPermissionRequest, TextContent, ToolCallContent, ToolCallUpdateFields,
+    Content, ContentBlock, CreateElicitationRequest, Diff, PermissionOption, PermissionOptionKind,
+    ReadTextFileRequest, RequestPermissionOutcome, RequestPermissionRequest, TextContent, ToolCallContent,
+    ToolCallUpdateFields,
 };
+use serde_json::json;
 
 use crate::runner::{Flow, Stream, Turn, bare_tool_update, wait_for_cancel};
-use crate::scenario::{PermissionSpec, ToolUpdateSpec};
+use crate::scenario::{ElicitationSpec, PermissionSpec, ToolUpdateSpec};
 
 /// Builds the field changes of a `tool_update` step.
 #[must_use]
@@ -68,6 +70,35 @@ pub async fn permission(turn: &mut Turn, spec: &PermissionSpec) -> Result<Flow, 
         (true, Some(reason)) => Ok(Flow::Stop(*reason)),
         _ => Ok(Flow::Continue),
     }
+}
+
+/// Asks the client a form question with `elicitation/create` and waits for its answer.
+///
+/// The question is built from JSON so the wire shape matches Hermes exactly. An `accept` answer continues the
+/// turn; `decline` and `cancel` are reported as answers too and never end the turn.
+///
+/// # Errors
+/// Returns an error if the request cannot be built or the connection to the client fails.
+pub async fn elicitation_form(turn: &mut Turn, spec: &ElicitationSpec) -> Result<Flow, Error> {
+    let schema = if spec.choices.is_empty() {
+        json!({"type": "string"})
+    } else {
+        json!({"type": "string", "enum": spec.choices})
+    };
+    let request_json = json!({
+        "mode": "form",
+        "sessionId": turn.session_id.to_string(),
+        "message": spec.message,
+        "requestedSchema": {
+            "type": "object",
+            "properties": {"answer": schema},
+            "required": ["answer"]
+        }
+    });
+    let request: CreateElicitationRequest = serde_json::from_value(request_json)
+        .map_err(|error| Error::internal_error().data(json!(error.to_string())))?;
+    let _answer = turn.cx.send_request(request).block_task().await?;
+    Ok(Flow::Continue)
 }
 
 /// Asks the client to read `path` and streams the content (or the error) as a message.

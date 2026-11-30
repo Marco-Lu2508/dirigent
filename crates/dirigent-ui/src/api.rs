@@ -1,0 +1,78 @@
+//! HTTP commands to the server. Browser glue: every call sends cookies and, for state-changing calls, the CSRF header.
+
+use dirigent_protocol::CSRF_HEADER;
+use dirigent_protocol::api::ApiError;
+use gloo_net::http::{Request, Response};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use web_sys::RequestCredentials;
+
+/// Why a command failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandError {
+    /// HTTP status, or `0` when no response arrived.
+    pub status: u16,
+    /// Text to show the user. Never contains secrets.
+    pub message: String,
+}
+
+impl CommandError {
+    /// True when the server says the browser is not paired (HTTP 401).
+    #[must_use]
+    pub fn is_unauthorized(&self) -> bool {
+        self.status == 401
+    }
+
+    fn transport(err: &gloo_net::Error) -> Self {
+        Self { status: 0, message: format!("Network error: {err}") }
+    }
+}
+
+/// Sends a `POST` with a JSON body and decodes the JSON response.
+///
+/// `csrf` is sent in the [`CSRF_HEADER`] header when given. Cookies are always included.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures, non-2xx responses and undecodable bodies.
+pub async fn post<B, R>(path: &str, csrf: Option<&str>, body: &B) -> Result<R, CommandError>
+where
+    B: Serialize + ?Sized,
+    R: DeserializeOwned,
+{
+    let response = send(path, csrf, body).await?;
+    response.json::<R>().await.map_err(|err| CommandError::transport(&err))
+}
+
+/// Sends a `POST` with a JSON body and ignores the response body.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures and non-2xx responses.
+pub async fn post_empty<B>(path: &str, csrf: Option<&str>, body: &B) -> Result<(), CommandError>
+where
+    B: Serialize + ?Sized,
+{
+    send(path, csrf, body).await.map(|_| ())
+}
+
+async fn send<B>(path: &str, csrf: Option<&str>, body: &B) -> Result<Response, CommandError>
+where
+    B: Serialize + ?Sized,
+{
+    let mut builder = Request::post(path).credentials(RequestCredentials::Include);
+    if let Some(token) = csrf {
+        builder = builder.header(CSRF_HEADER, token);
+    }
+    let request = builder.json(body).map_err(|err| CommandError::transport(&err))?;
+    let response = request.send().await.map_err(|err| CommandError::transport(&err))?;
+    if response.ok() {
+        return Ok(response);
+    }
+    let status = response.status();
+    let message = match response.json::<ApiError>().await {
+        Ok(error) => error.message,
+        Err(_) => format!("Request failed with HTTP {status}"),
+    };
+    Err(CommandError { status, message })
+}

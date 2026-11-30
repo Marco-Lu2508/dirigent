@@ -1,13 +1,21 @@
-//! The Dirigent browser UI. Implemented in task P0-T6; this is the empty shell.
+//! The Dirigent browser UI: a Leptos application compiled to WebAssembly.
+//!
+//! Pure logic (Markdown, diffs, state reducer, reconnect backoff) compiles and tests natively. Browser glue lives in
+//! the modules that call `web_sys`, `gloo_net` and the DOM.
 
-use leptos::prelude::*;
-
-/// Root component.
-#[component]
-fn App() -> impl IntoView {
-    view! { <main class="app"><h1>"Dirigent"</h1></main> }
-}
+mod actions;
+mod api;
+mod app;
+mod backoff;
+mod composer;
+mod diff;
+mod items;
+mod markdown;
+mod sidebar;
+mod socket;
+mod state;
+mod transcript;
 
 fn main() {
-    leptos::mount::mount_to_body(App);
+    leptos::mount::mount_to_body(app::App);
 }

@@ -94,8 +94,6 @@ async fn resolve_checked(
 
 /// A client for one hop: no automatic redirects, the checked addresses pinned, and the connect and stall limits.
 fn build_client(host: &str, addrs: &[SocketAddr], policy: &DownloadPolicy) -> Result<Client, FetchError> {
-    // Installs ring as the process crypto provider. Returns Err when one is already installed; that is fine.
-    let _ = rustls::crypto::ring::default_provider().install_default();
     let bare = host.trim_start_matches('[').trim_end_matches(']');
     Client::builder()
         .redirect(Policy::none())

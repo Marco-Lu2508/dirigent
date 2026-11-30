@@ -42,7 +42,7 @@ impl HistoryHandle {
             return HistoryStatusResponse {
                 revision: 0,
                 progress: None,
-                sources: sources.iter().map(|info| source_status(info, 0, false)).collect(),
+                sources: sources.iter().map(|info| source_status(info, 0, false, 0, None)).collect(),
                 disabled: !self.enabled(),
             };
         };
@@ -62,7 +62,14 @@ impl HistoryHandle {
             .map(|info| {
                 let sessions =
                     counts.iter().find(|(agent, _)| *agent == info.agent_id).map_or(0, |(_, n)| *n);
-                source_status(info, sessions, !status.polled.contains(&info.agent_id))
+                let failed = status
+                    .failed_by_agent
+                    .iter()
+                    .find(|(agent, _)| *agent == info.agent_id)
+                    .map_or(0, |(_, n)| u32::try_from(*n).unwrap_or(u32::MAX));
+                let scanned =
+                    status.scanned_ms.iter().find(|(agent, _)| *agent == info.agent_id).map(|(_, at)| *at);
+                source_status(info, sessions, !status.polled.contains(&info.agent_id), failed, scanned)
             })
             .collect();
         let total = u32::try_from(status.sessions).unwrap_or(u32::MAX);
@@ -76,13 +83,19 @@ impl HistoryHandle {
     }
 }
 
-fn source_status(info: &SourceInfo, sessions: u32, watching: bool) -> HistorySourceStatus {
+fn source_status(
+    info: &SourceInfo,
+    sessions: u32,
+    watching: bool,
+    failed: u32,
+    last_scan_ms: Option<i64>,
+) -> HistorySourceStatus {
     HistorySourceStatus {
         agent_id: info.agent_id.clone(),
         roots: info.roots.clone(),
         sessions,
-        failed: 0,
+        failed,
         watching,
-        last_scan_ms: None,
+        last_scan_ms,
     }
 }

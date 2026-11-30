@@ -44,6 +44,11 @@ impl Fixture {
 }
 
 async fn start(populated: bool) -> Fixture {
+    start_with(populated, |_| {}).await
+}
+
+/// Like [`start`], after `prepare` changed the copied store (given `<home>/claude/projects`).
+async fn start_with(populated: bool, prepare: impl FnOnce(&Path)) -> Fixture {
     let home = tempfile::tempdir().unwrap();
     let claude = home.path().join("claude");
     std::fs::create_dir_all(&claude).unwrap();
@@ -52,6 +57,7 @@ async fn start(populated: bool) -> Fixture {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../dirigent-history/tests/fixtures/claude/projects");
         copy_dir(&fixtures, &claude.join("projects"));
     }
+    prepare(&claude.join("projects"));
     let env =
         SourceEnv::new(Some(home.path().to_path_buf())).with_var("CLAUDE_CONFIG_DIR", claude.as_os_str());
     let options = TestOptions {
@@ -320,4 +326,61 @@ async fn h22_9_refresh_picks_up_a_new_file() {
     .await;
     assert!(found["sessions"].as_array().unwrap().iter().any(|s| s["key"] == key(EDGE)));
     let _ = SessionKey::new("claude-code", BASIC);
+}
+
+#[tokio::test]
+async fn h22_10_status_reports_failed_entries_and_the_last_scan() {
+    // A session file the server cannot read is a failed entry of its source, not a missing one.
+    let unreadable = |projects: &Path| {
+        let dir = projects.join("-home-dev-broken");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("0b9a1c2e-4444-4a5b-8c9d-000000000004.jsonl");
+        std::fs::write(&file, "{}\n").unwrap();
+        std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
+    };
+    let f = start_with(true, unreadable).await;
+    let (_, body) = f.client.post_json(routes::HISTORY_STATUS, &json!({})).await;
+    let claude =
+        body["sources"].as_array().unwrap().iter().find(|s| s["agent_id"] == "claude-code").expect("claude");
+    assert_eq!(claude["failed"], 1, "{body}");
+    assert_eq!(claude["sessions"], 3, "{body}");
+    let scanned = claude["last_scan_ms"].as_i64().expect("a completed scan has a time");
+    assert!(scanned > 1_700_000_000_000, "{body}");
+    // A clean store reports no failure.
+    let clean = start(true).await;
+    let (_, body) = clean.client.post_json(routes::HISTORY_STATUS, &json!({})).await;
+    let claude =
+        body["sources"].as_array().unwrap().iter().find(|s| s["agent_id"] == "claude-code").expect("claude");
+    assert_eq!(claude["failed"], 0, "{body}");
+}
+
+#[tokio::test]
+async fn h22_11_a_burst_of_turns_ends_in_one_delayed_feed_with_every_message() {
+    let f = start(false).await;
+    let (_, created) = f.client.post_json(routes::CREATE_SESSION, &json!({ "agent_id": "mock" })).await;
+    let id = created["id"].as_str().unwrap().to_owned();
+    for text in ["first burst", "second burst", "third burst"] {
+        // A prompt while the previous turn runs is refused (409); the mock's turns end within milliseconds.
+        let mut sent = false;
+        for _ in 0..200 {
+            let body = json!({ "session_id": id, "text": text });
+            if f.client.post_json(routes::PROMPT, &body).await.0 == 200 {
+                sent = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(sent, "the prompt was never accepted");
+    }
+    // Three turns ended inside the two-second window; the trailing feed carries all six messages.
+    let listed = wait_until(|| async {
+        let (_, body) = f.client.post_json(routes::HISTORY_LIST, &json!({})).await;
+        body["sessions"]
+            .as_array()?
+            .iter()
+            .find(|s| s["dirigent_session"] == id && s["message_count"] == 6)
+            .cloned()
+    })
+    .await;
+    assert_eq!(listed["agent_id"], "mock");
 }

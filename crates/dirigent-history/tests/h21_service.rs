@@ -182,6 +182,11 @@ fn h21_7_one_failing_location_is_counted_and_the_others_are_indexed() {
     let service = start(&fixture);
     let status = service.status();
     assert_eq!((status.failed, status.sessions), (1, 2), "{status:?}");
+    // The failure is attributed to its agent, and the scan that met it still completed.
+    let claude = dirigent_types::AgentId::new("claude-code");
+    assert_eq!(status.failed_by_agent, [(claude.clone(), 1)], "{status:?}");
+    let scanned = status.scanned_ms.iter().find(|(agent, _)| *agent == claude).map(|(_, at)| *at);
+    assert!(scanned.is_some_and(|at| at > 1_700_000_000_000), "{status:?}");
     let mut listed = listed(&service);
     listed.sort();
     assert_eq!(listed, [BASIC, MINIMAL]);

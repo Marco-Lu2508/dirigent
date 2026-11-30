@@ -23,6 +23,8 @@ pub struct ServerLaunch {
     pub bin: PathBuf,
     /// Arguments before the environment is applied (empty for the real `dirigent` binary).
     pub args: Vec<String>,
+    /// Whether the cross-agent history runs (`DIRIGENT_HISTORY`). The budgets hold with it on.
+    pub history: bool,
 }
 
 /// Raw samples. Warm-up restarts are not included.
@@ -84,9 +86,17 @@ async fn one_run(
     rss_wait: Option<Duration>,
 ) -> anyhow::Result<(f64, Option<f64>)> {
     let port = free_loopback_port()?;
+    // An empty home, so history scans no real agent store and the numbers do not depend on this machine's data.
+    let home = tempfile::tempdir().context("cannot create an empty home")?;
     let started = Instant::now();
     let mut child = Command::new(&launch.bin)
         .args(&launch.args)
+        .env("HOME", home.path())
+        .env_remove("CLAUDE_CONFIG_DIR")
+        .env_remove("CODEX_HOME")
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("XDG_DATA_HOME")
+        .env("DIRIGENT_HISTORY", if launch.history { "1" } else { "0" })
         .env("DIRIGENT_LISTEN", format!("127.0.0.1:{port}"))
         .env("DIRIGENT_DATA_DIR", dir)
         .env("DIRIGENT_TOKEN", BENCH_TOKEN)

@@ -47,7 +47,7 @@ impl SessionHook for Feed {
             if !ctx.state.history.enabled() {
                 return;
             }
-            match self.claim(id, closed) {
+            match self.claim(id, closed, Instant::now()) {
                 Claim::Now => feed(ctx.state, id).await,
                 Claim::Later(wait) => self.later(ctx.state.clone(), id.clone(), wait),
                 Claim::Covered => {}
@@ -67,7 +67,8 @@ enum Claim {
 }
 
 impl Feed {
-    fn claim(&self, id: &SessionId, closed: bool) -> Claim {
+    /// Decides what a turn end or close at `now` does; `now` is a parameter so that tests control the clock.
+    fn claim(&self, id: &SessionId, closed: bool, now: Instant) -> Claim {
         let mut window = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         if closed {
             window.fed_at.remove(id);
@@ -77,11 +78,11 @@ impl Feed {
         let left = window
             .fed_at
             .get(id)
-            .map(|at| MIN_INTERVAL.saturating_sub(at.elapsed()))
+            .map(|at| MIN_INTERVAL.saturating_sub(now.saturating_duration_since(*at)))
             .filter(|left| !left.is_zero());
         match left {
             None => {
-                window.fed_at.insert(id.clone(), Instant::now());
+                window.fed_at.insert(id.clone(), now);
                 Claim::Now
             }
             Some(_) if window.waiting.contains(id) => Claim::Covered,
@@ -157,4 +158,41 @@ fn meta_of(info: &SessionInfo, transcript: &Transcript) -> Option<SessionMeta> {
         location: SourceLocation::file(PathBuf::new()),
         stamp,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(text: &str) -> SessionId {
+        SessionId::new(text)
+    }
+
+    #[test]
+    fn a_burst_inside_the_window_is_one_feed_now_and_one_later() {
+        let feed = Feed::default();
+        let (a, t0) = (id("a"), Instant::now());
+        assert!(matches!(feed.claim(&a, false, t0), Claim::Now));
+        let Claim::Later(wait) = feed.claim(&a, false, t0 + Duration::from_millis(500)) else {
+            panic!("the second turn end must wait")
+        };
+        assert_eq!(wait, Duration::from_millis(1500));
+        for ms in [600, 900, 1200, 1900] {
+            let claim = feed.claim(&a, false, t0 + Duration::from_millis(ms));
+            assert!(matches!(claim, Claim::Covered), "the delayed feed covers the burst");
+        }
+        // Another session has its own window.
+        assert!(matches!(feed.claim(&id("b"), false, t0 + Duration::from_millis(700)), Claim::Now));
+    }
+
+    #[test]
+    fn a_turn_end_after_the_window_feeds_again_and_a_close_always_does() {
+        let feed = Feed::default();
+        let (a, t0) = (id("a"), Instant::now());
+        assert!(matches!(feed.claim(&a, false, t0), Claim::Now));
+        let later = t0 + MIN_INTERVAL + Duration::from_millis(1);
+        assert!(matches!(feed.claim(&a, false, later), Claim::Now));
+        assert!(matches!(feed.claim(&a, false, later + Duration::from_millis(1)), Claim::Later(_)));
+        assert!(matches!(feed.claim(&a, true, later + Duration::from_millis(2)), Claim::Now));
+    }
 }

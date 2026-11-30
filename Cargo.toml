@@ -69,9 +69,11 @@ sha2 = "0.11.3"
 base64 = "0.23.1"
 # P0-T5 (server): constant-time comparison of CSRF tokens and cookie digests.
 subtle = "2.6.1"
-# P0-T5 dev-dependency: HTTP client for acceptance tests (cookie jar, JSON bodies); tests only.
+# P0-T5 dev-dependency: HTTP client for acceptance tests (cookie jar, JSON bodies). P1-HMH2 (hermes): also the native
+# HTTP client of the Hermes gateway, loopback only; it needs no TLS backend of its own.
 reqwest = { version = "0.13.5", default-features = false, features = ["cookies", "json"] }
-# P0-T5 dev-dependency: WebSocket client for acceptance tests; tests only.
+# P0-T5 dev-dependency: WebSocket client for acceptance tests. P1-HMH2 (hermes): also the JSON-RPC client of the Hermes
+# gateway (`hermes-gateway-v1`); loopback `ws://` only, no TLS feature.
 tokio-tungstenite = "0.30.0"
 # P1-H14 (DeepSeek history): decoder for the zstd-compressed session logs; decode only, capped in dirigent-history.
 zstd = "0.14.5"

@@ -1,0 +1,7 @@
+{"method":"session/update","params":{"sessionId":"s7","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"Check the build\nand report"},"_meta":{"promptIndex":0,"modelId":"grok-4.5"}}},"timestamp":1775120500}
+{"method":"session/other","params":{},"timestamp":1775120501}
+{"method":"session/update","params":{"sessionId":"s7","update":{"sessionUpdate":"future_kind","payload":{"x":1}}},"timestamp":"nonsense"}
+not json at all
+{"method":"session/update","params":{"sessionId":"s7","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":42}}},"timestamp":1775120501}
+{"method":"session/update","params":{"sessionId":"s7","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Build passes."}}},"timestamp":1775120502}
+{"method":"session/update","params":{"sessionId":"s7"

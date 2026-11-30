@@ -32,6 +32,57 @@ with native, first-class drivers for **Prime Agent** and **Hermes Agent**.
 | [AGENTS.md](AGENTS.md) | Rules for AI and human contributors |
 | [docs/parity/](docs/parity/) | Parity checklists: Codeg's command surface and GooeyPi's feature list |
 
+## Run it
+
+Dirigent is one binary that serves the browser UI and drives the agents. Start it with Docker, or build it from source.
+
+With Docker (the image builds the UI and the server; no Rust toolchain needed on the host):
+
+```sh
+docker build -t dirigent:local .
+docker run --rm -p 127.0.0.1:3080:3080 -v dirigent-data:/data dirigent:local
+```
+
+On the first start the server prints an access token once. Open `http://127.0.0.1:3080/`, enter the token to pair the
+browser, and the agents that are installed on the host are listed as available. The image does not ship the agent
+CLIs: to use Claude Agent, Codex, Gemini CLI and others, mount an agents file and install the commands it names, or
+run the server from source on the same host.
+
+With Docker Compose:
+
+```sh
+DIRIGENT_TOKEN=choose-a-long-random-value docker compose up -d
+```
+
+The compose file publishes the port on loopback only. Put a TLS reverse proxy in front before exposing it beyond the
+host, and set `DIRIGENT_SECURE_COOKIES=true` behind HTTPS.
+
+From source (needs the pinned toolchain in `rust-toolchain.toml`, the `wasm32-unknown-unknown` target and trunk):
+
+```sh
+just ui-build
+cargo run -p dirigent-server -- --data-dir ./data --listen 127.0.0.1:3080
+```
+
+Without `just ui-build` the server still compiles and serves a placeholder page that says the UI is not built.
+
+Configuration (flag or environment variable):
+
+- `--listen` / `DIRIGENT_LISTEN`: address to bind (default `127.0.0.1:3080`).
+- `--data-dir` / `DIRIGENT_DATA_DIR`: database and durable state (default `./data`; `/data` in the image).
+- `--token` / `DIRIGENT_TOKEN`: access token. Without it, one is generated on first start and stored as a hash only.
+- `--agents` / `DIRIGENT_AGENTS`: agents file (TOML). Default `<data-dir>/agents.toml`; without that file the built-in
+  entries are used. Each entry is `[[agent]]` with `id`, `name`, `protocol = "acp"`, `command`, optional `args`, `env`
+  and `description`. An agent is available when its command resolves on `PATH`.
+- `--secure-cookies`, `--trust-proxy`, `--default-cwd`: see `dirigent --help`.
+
+Operator commands:
+
+```sh
+dirigent healthcheck                 # exit 0 when /healthz answers 200 on the listen address, 1 otherwise
+dirigent token rotate --data-dir ./data   # print a new access token once; existing browser sessions stay valid
+```
+
 ## License
 
 Apache-2.0, see [LICENSE](LICENSE). Code derived from other projects keeps their notices, see

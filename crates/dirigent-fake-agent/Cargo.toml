@@ -26,7 +26,14 @@ tokio.workspace = true
 workspace = true
 
 [dev-dependencies]
+axum.workspace = true
 dirigent-acp.workspace = true
+dirigent-protocol.workspace = true
+dirigent-server.workspace = true
+dirigent-store.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+tokio-tungstenite.workspace = true
 dirigent-drivers.workspace = true
 dirigent-types.workspace = true
 tokio.workspace = true

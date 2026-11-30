@@ -1,19 +1,34 @@
-//! `dirigent`: run the Dirigent server.
+//! `dirigent`: run the Dirigent server, check its health, or rotate the access token.
 
+use std::io::Write;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 
 use anyhow::Context;
-use clap::Parser;
+use clap::{Args, Parser, Subcommand};
+use dirigent_server::agents_config::{FAKE_AGENT_BINARY, build_drivers, configured_specs};
 use dirigent_server::app::{AppState, build_app};
+use dirigent_server::cli::{healthcheck, rotate_token};
 use dirigent_server::config::ServerConfig;
 use dirigent_server::startup::ensure_access_token;
 use dirigent_store::Store;
 
-/// Command-line options. Each flag can also come from the environment.
+/// Command-line options. Without a subcommand the server runs with these options.
 #[derive(Debug, Parser)]
 #[command(name = "dirigent", version, about = "Conduct every AI coding agent from one fast workspace")]
-struct Args {
+struct Cli {
+    /// Server options, used when no subcommand is given.
+    #[command(flatten)]
+    serve: ServeArgs,
+    /// Operator subcommand.
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+/// Options of the server. Each flag can also come from the environment.
+#[derive(Debug, Args)]
+struct ServeArgs {
     /// Address to listen on.
     #[arg(long, env = "DIRIGENT_LISTEN", default_value = "127.0.0.1:3080")]
     listen: SocketAddr,
@@ -32,16 +47,88 @@ struct Args {
     /// Working directory for sessions that do not name one.
     #[arg(long, env = "DIRIGENT_DEFAULT_CWD")]
     default_cwd: Option<PathBuf>,
+    /// Agents file (TOML). Without it, `<data_dir>/agents.toml` is used, and the built-in entries when that is absent.
+    #[arg(long, env = "DIRIGENT_AGENTS")]
+    agents: Option<PathBuf>,
+}
+
+/// Operator subcommands.
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Run the server (same as no subcommand).
+    Serve(ServeArgs),
+    /// Check that the server answers `/healthz` on its listen address. Exits 0 when healthy, 1 otherwise.
+    Healthcheck {
+        /// Address of the server to probe.
+        #[arg(long, env = "DIRIGENT_LISTEN", default_value = "127.0.0.1:3080")]
+        listen: SocketAddr,
+    },
+    /// Token management.
+    Token {
+        /// Token action.
+        #[command(subcommand)]
+        action: TokenAction,
+    },
+}
+
+/// Token actions.
+#[derive(Debug, Subcommand)]
+enum TokenAction {
+    /// Generate a new access token, store its hash and print the token once. Browser sessions stay valid.
+    Rotate {
+        /// Directory for the database.
+        #[arg(long, env = "DIRIGENT_DATA_DIR", default_value = "./data")]
+        data_dir: PathBuf,
+    },
 }
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() -> ExitCode {
+    match run().await {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("dirigent: {err:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run() -> anyhow::Result<ExitCode> {
+    let cli = Cli::parse();
+    match cli.command {
+        Some(Command::Healthcheck { listen }) => {
+            Ok(if healthcheck(listen).await { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+        }
+        Some(Command::Token { action: TokenAction::Rotate { data_dir } }) => {
+            rotate_cmd(&data_dir)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Some(Command::Serve(args)) => serve(args).await.map(|()| ExitCode::SUCCESS),
+        None => serve(cli.serve).await.map(|()| ExitCode::SUCCESS),
+    }
+}
+
+/// Prints a new access token once and stores its hash.
+fn rotate_cmd(data_dir: &Path) -> anyhow::Result<()> {
+    std::fs::create_dir_all(data_dir)
+        .with_context(|| format!("cannot create data directory {}", data_dir.display()))?;
+    let config = ServerConfig::new(data_dir.to_path_buf());
+    let store = Store::open(&config.database_path()).context("cannot open the database")?;
+    let token = rotate_token(&store).context("cannot rotate the access token")?;
+    // The token is the command's only output; it is written to stdout once and never logged.
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "new access token (shown once, store it safely): {token}")
+        .context("cannot print the token")?;
+    Ok(())
+}
+
+/// Runs the server until it stops.
+async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .init();
-    let args = Args::parse();
     std::fs::create_dir_all(&args.data_dir)
         .with_context(|| format!("cannot create data directory {}", args.data_dir.display()))?;
 
@@ -61,11 +148,21 @@ async fn main() -> anyhow::Result<()> {
             "no access token configured: generated one; it is shown only now, pair with it once"
         );
     }
-    // Recovery of stranded sessions runs in `AppState::new`, so a rebuilt app recovers them too.
 
-    // No agent drivers are configured yet (T7 adds the agents file); the server runs with an empty agent list.
+    let agents_path = args.agents.unwrap_or_else(|| args.data_dir.join("agents.toml"));
+    let fake_agent = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(FAKE_AGENT_BINARY)))
+        .filter(|path| path.is_file());
+    let specs =
+        configured_specs(&agents_path, fake_agent.as_deref()).context("cannot load the agents file")?;
+    let path_var = std::env::var_os("PATH");
+    let drivers = build_drivers(&specs, path_var.as_deref());
+    tracing::info!(agents = drivers.len(), "agents configured");
+
+    // Recovery of stranded sessions runs in `AppState::new`, so a rebuilt app recovers them too.
     let listen = config.listen;
-    let state = AppState::new(config, store, Vec::new());
+    let state = AppState::new(config, store, drivers);
     let app = build_app(state);
     let listener =
         tokio::net::TcpListener::bind(listen).await.with_context(|| format!("cannot listen on {listen}"))?;

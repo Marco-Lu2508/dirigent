@@ -67,6 +67,12 @@ tokio-tungstenite = "0.29.0"
 flate2 = "1.1.11"
 # P0-T8 (bench): the server library, started in-process for the event latency and transcript measurements.
 dirigent-server = { path = "crates/dirigent-server", version = "0.0.1" }
+# P0-T7 (server): parses the agents file (`agents.toml`); the only format the operator edits by hand.
+toml = "1.2.3"
+# P0-T7 (server): MIME type of embedded UI files from their extension; rust-embed's own mime feature pulls the same crate.
+mime_guess = "2.0.5"
+# P0-T7 dev-dependency: collects response bodies in the embedded-UI tests; already in the lock file via axum.
+http-body-util = "0.1.5"
 
 # Browser side
 leptos = { version = "0.8.23", features = ["csr"] }

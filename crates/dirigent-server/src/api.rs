@@ -59,6 +59,10 @@ pub async fn pair(
     if !state.pair_limiter.allow(addr, std::time::Instant::now()) {
         return Err(HttpError::new(ErrorCode::RateLimited, "too many pairing attempts, try again later"));
     }
+    // An empty token never pairs. Refused before the stored hash is read or any hashing runs.
+    if req.token.is_empty() {
+        return Err(HttpError::new(ErrorCode::Unauthorized, "wrong access token"));
+    }
     let store = state.store.clone();
     let stored = blocking(move || store.get_setting(TOKEN_HASH_SETTING)).await?;
     let phc = stored.and_then(|v| v.as_str().map(str::to_owned)).ok_or_else(HttpError::internal)?;

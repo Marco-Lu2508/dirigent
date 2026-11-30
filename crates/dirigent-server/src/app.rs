@@ -74,10 +74,12 @@ pub fn build_app(state: AppState) -> Router {
         .route(routes::EVENTS, get(crate::ws::upgrade))
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), require_session));
 
+    // Anything that is not an API route is the embedded browser UI (with SPA fallback for client-side routes).
     let router = Router::new()
         .route(routes::HEALTH, get(|| async { "ok" }))
         .route(routes::PAIR, post(crate::api::pair))
         .merge(guarded)
+        .fallback(crate::assets::serve_ui)
         .with_state(state);
     crate::security::apply(router)
 }

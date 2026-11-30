@@ -66,6 +66,10 @@ pub fn hash_token(token: &str) -> Result<String, AuthError> {
 /// Checks `token` against a PHC string produced by [`hash_token`]. A malformed hash never matches.
 #[must_use]
 pub fn verify_token(token: &str, phc: &str) -> bool {
+    // An empty submitted token never matches, whatever the stored hash is. Checked before any hashing.
+    if token.is_empty() {
+        return false;
+    }
     match PasswordHash::new(phc) {
         Ok(parsed) => Argon2::default().verify_password(token.as_bytes(), &parsed).is_ok(),
         Err(_) => false,

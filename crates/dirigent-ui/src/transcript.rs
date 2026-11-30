@@ -1,18 +1,24 @@
-//! Transcript pane: the open session's items, with auto-scroll while the user is at the bottom.
+//! Transcript pane: the open session's items, with auto-scroll while the user is at the bottom. Long transcripts
+//! render only the rows near the viewport; the rest is stood in for by spacers.
 
-use dirigent_types::TranscriptItem;
+use dirigent_types::{SessionState, TranscriptItem};
 use leptos::html;
 use leptos::prelude::*;
 
 use crate::app::Ctx;
+use crate::code_block::MarkdownBody;
 use crate::items::{notice, permission, plan, tool_card, turn_end};
-use crate::markdown;
+use crate::windowing::{self, ESTIMATED_HEIGHT, OVERSCAN, WINDOW_THRESHOLD};
 
 /// Scroll pane showing the open session.
 #[component]
 pub fn Transcript(ctx: Ctx) -> impl IntoView {
     let node = NodeRef::<html::Div>::new();
     let at_bottom = RwSignal::new(true);
+    let scroll_top = RwSignal::new(0.0_f64);
+    let viewport = RwSignal::new(0.0_f64);
+    // Measured height of each row by index; unmeasured rows use the estimate.
+    let heights = RwSignal::new(Vec::<f64>::new());
 
     let items = move || -> Vec<TranscriptItem> {
         ctx.state.with(|s| {
@@ -23,6 +29,28 @@ pub fn Transcript(ctx: Ctx) -> impl IntoView {
         })
     };
     let has_session = move || ctx.state.with(|s| s.open.is_some());
+    // Whether the open session can still change its last message.
+    let live = move || {
+        ctx.state.with(|s| {
+            s.open.as_ref().and_then(|id| s.sessions.iter().find(|info| &info.id == id)).is_some_and(|info| {
+                matches!(info.state, SessionState::Running | SessionState::AwaitingPermission)
+            })
+        })
+    };
+
+    // The rows to render. Short transcripts render in full.
+    let window = Memo::new(move |_| {
+        let count = ctx.state.with(|s| {
+            s.open.as_ref().and_then(|id| s.transcripts.get(id)).map_or(0, |view| view.transcript.items.len())
+        });
+        if count <= WINDOW_THRESHOLD {
+            return windowing::Window { range: 0..count, top_pad: 0.0, bottom_pad: 0.0 };
+        }
+        let known = heights.get();
+        let row_heights: Vec<f64> =
+            (0..count).map(|i| known.get(i).copied().unwrap_or(ESTIMATED_HEIGHT)).collect();
+        windowing::compute(&row_heights, scroll_top.get(), viewport.get(), OVERSCAN)
+    });
 
     // Follow new items while the user is at the bottom; leave the position alone once they scroll up.
     Effect::new(move |_| {
@@ -35,11 +63,63 @@ pub fn Transcript(ctx: Ctx) -> impl IntoView {
         }
     });
 
+    // Measure the rendered rows and store their heights. Storing only changed values lets the window settle.
+    Effect::new(move |_| {
+        let _ = window.get();
+        let Some(el) = node.get_untracked() else { return };
+        let children = el.children();
+        let mut updates = heights.get_untracked();
+        let mut changed = false;
+        for i in 0..children.length() {
+            let Some(row) = children.item(i) else { continue };
+            let Some(index) = row.get_attribute("data-index").and_then(|v| v.parse::<usize>().ok()) else {
+                continue;
+            };
+            let measured = row.get_bounding_client_rect().height();
+            if updates.len() <= index {
+                updates.resize(index + 1, ESTIMATED_HEIGHT);
+            }
+            if (updates[index] - measured).abs() > 0.5 {
+                updates[index] = measured;
+                changed = true;
+            }
+        }
+        if changed {
+            heights.set(updates);
+        }
+    });
+
     let on_scroll = move |_| {
         if let Some(el) = node.get_untracked() {
             let distance = el.scroll_height() - el.scroll_top() - el.client_height();
             at_bottom.set(distance <= 4);
+            scroll_top.set(f64::from(el.scroll_top()));
+            viewport.set(f64::from(el.client_height()));
         }
+    };
+
+    let rows = move || {
+        let all = items();
+        let count = all.len();
+        let live = live();
+        let win = window.get();
+        let top = win.top_pad;
+        let bottom = win.bottom_pad;
+        let rendered: Vec<AnyView> = all
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| win.range.contains(i))
+            .map(|(i, item)| {
+                let complete = windowing::block_is_complete(i, count, live);
+                view! {
+                    <div class="row" data-index=i.to_string()>
+                        <ItemView item=item ctx=ctx complete=complete />
+                    </div>
+                }
+                .into_any()
+            })
+            .collect();
+        (top, bottom, rendered)
     };
 
     view! {
@@ -48,27 +128,29 @@ pub fn Transcript(ctx: Ctx) -> impl IntoView {
             <Show when=move || !has_session()>
                 <p class="muted empty">"Start a session with an agent, or pick one from the sidebar."</p>
             </Show>
-            {move || items().into_iter().map(|item| view! { <ItemView item=item ctx=ctx /> }).collect_view()}
+            <div class="spacer" style:height=move || format!("{}px", rows().0) aria-hidden="true"></div>
+            {move || rows().2.into_iter().collect_view()}
+            <div class="spacer" style:height=move || format!("{}px", rows().1) aria-hidden="true"></div>
         </div>
     }
 }
 
-/// Renders one transcript item, dispatching on its kind.
+/// Renders one transcript item, dispatching on its kind. `complete` is false only for a message that may still grow.
 #[component]
-fn ItemView(item: TranscriptItem, ctx: Ctx) -> impl IntoView {
+fn ItemView(item: TranscriptItem, ctx: Ctx, complete: bool) -> impl IntoView {
     match item {
         TranscriptItem::UserMessage { text, .. } => view! {
-            <div class="msg msg-user"><div class="md" inner_html=markdown::render(&text)></div></div>
+            <div class="msg msg-user"><MarkdownBody ctx=ctx text=text complete=true /></div>
         }
         .into_any(),
         TranscriptItem::AgentMessage { text, .. } => view! {
-            <div class="msg msg-agent"><div class="md" inner_html=markdown::render(&text)></div></div>
+            <div class="msg msg-agent"><MarkdownBody ctx=ctx text=text complete=complete /></div>
         }
         .into_any(),
         TranscriptItem::Thought { text, .. } => view! {
             <details class="thought">
                 <summary>"Thinking"</summary>
-                <div class="md" inner_html=markdown::render(&text)></div>
+                <MarkdownBody ctx=ctx text=text complete=complete />
             </details>
         }
         .into_any(),

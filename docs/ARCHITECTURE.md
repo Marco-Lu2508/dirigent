@@ -100,6 +100,8 @@ are reported, never faked; the UI hides or disables the matching controls.
 - Access token pairing, then an HttpOnly, SameSite=Strict session cookie; CSRF tokens on state-changing requests;
   strict Content-Security-Policy; origin checks on the WebSocket; rate limits on authentication.
 - Secrets (agent API keys, forge tokens) encrypted at rest; never logged, never sent to the browser after entry.
+- Agent processes never inherit `DIRIGENT_*` environment variables (the pairing token and Dirigent's settings); the
+  agent's own configured environment is applied after the filter, so an operator can still pass one explicitly.
 - Agents run as an unprivileged user. Sandbox containers are created through a configured container endpoint with
   resource limits and an explicit mount list. Dirigent never mounts or requires the host's Docker socket.
 - Path validation on every file operation (no traversal, no symlink escape); file previews never execute content.
@@ -138,7 +140,8 @@ baseline on the same machine, merge only improvements that keep every parity and
 
 - **Fake agents:** a scripted ACP agent and scripted Prime, Hermes and Pi endpoints make end-to-end tests
   deterministic and free of model costs.
-- **Parser fixtures:** real, anonymised session files per agent and version; a parser must never panic on unknown data.
+- **Parser fixtures:** synthetic session files per agent and format version, written by hand from the real formats (never
+  copied user data); a parser must never panic on unknown data.
 - **Browser end-to-end:** flows driven by a Rust WebDriver/CDP client against a release build.
 - **Differential parity:** where Codeg or GooeyPi define behaviour, fixtures record their observable output and Dirigent
   must match it or document the deliberate difference.

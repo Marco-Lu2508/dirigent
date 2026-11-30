@@ -7,6 +7,7 @@ mod actions;
 mod api;
 mod app;
 mod backoff;
+mod code_block;
 mod composer;
 mod diff;
 mod items;
@@ -15,6 +16,7 @@ mod sidebar;
 mod socket;
 mod state;
 mod transcript;
+mod windowing;
 
 fn main() {
     leptos::mount::mount_to_body(app::App);

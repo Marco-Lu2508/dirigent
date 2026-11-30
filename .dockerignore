@@ -1,0 +1,14 @@
+# Keep the build context small and free of secrets, build output and VCS metadata.
+.git
+.github
+.gitignore
+**/target
+crates/dirigent-ui/dist
+data
+**/*.sqlite3
+**/*.sqlite3-*
+.env
+*.local
+docs
+*.md
+!README.md

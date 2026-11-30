@@ -1,5 +1,7 @@
 # Phase 1 plan, track A2: native Prime Agent driver (AGT-04)
 
+> **Contract names:** [P1-contracts.md](P1-contracts.md) (with [part 2](P1-contracts-2.md)) is authoritative for every shared type, variant, field, route, error code and migration number; where this plan differs, the contract wins.
+
 Features: AGT-04 (native Prime Agent driver); prepares MA-07 (Prime heartbeats and goals next to Dirigent schedules,
 P3). See [../FEATURES.md](../FEATURES.md).
 

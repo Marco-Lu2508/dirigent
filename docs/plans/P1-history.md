@@ -1,5 +1,7 @@
 # Phase 1 plan: history and search
 
+> **Contract names:** [P1-contracts.md](P1-contracts.md) (with [part 2](P1-contracts-2.md)) is authoritative for every shared type, variant, field, route, error code and migration number; where this plan differs, the contract wins.
+
 Features: SES-02 (cross-agent history aggregation) and SES-03 (full-text search), plus the history half of AGT-05
 (a Hermes session started elsewhere appears in history) and the "grouped by project" part of SES-01 for history
 sessions. See [../FEATURES.md](../FEATURES.md).

@@ -1,5 +1,7 @@
 # Phase 1 plan: native Hermes Agent driver (P1-A3)
 
+> **Contract names:** [P1-contracts.md](P1-contracts.md) (with [part 2](P1-contracts-2.md)) is authoritative for every shared type, variant, field, route, error code and migration number; where this plan differs, the contract wins.
+
 Features: AGT-05 (native Hermes driver) plus the Hermes parts of AGT-02 (detection), AGT-08 (model and effort
 pickers), CHAT-02 (steer and queue), CHAT-05 (usage meter, compaction), SES-01 and SES-02 (resume, history). See
 [../FEATURES.md](../FEATURES.md). Verified facts with source citations: [P1-hermes-interfaces.md](P1-hermes-interfaces.md).

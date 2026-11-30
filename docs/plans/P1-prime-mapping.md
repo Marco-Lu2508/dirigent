@@ -1,5 +1,7 @@
 # Prime Agent to Dirigent: event mapping and proposed contract additions
 
+> **Contract names:** [P1-contracts.md](P1-contracts.md) (with [part 2](P1-contracts-2.md)) is authoritative for every shared type, variant, field, route, error code and migration number; where this plan differs, the contract wins.
+
 Companion to [P1-prime.md](P1-prime.md), section (c). Prime wire names are explained in
 [P1-prime-protocol.md](P1-prime-protocol.md). Only the P0 contract exists today:
 - `SessionEventKind` and `TranscriptItem` in `crates/dirigent-types`;

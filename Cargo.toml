@@ -85,7 +85,7 @@ similar = "3.2.1"
 # P0-T10 (server): syntax highlighting of code blocks; pure-Rust regex backend (no Oniguruma), class-based HTML output.
 syntect = { version = "5.2.0", default-features = false, features = ["default-syntaxes", "default-themes", "html", "regex-fancy"] }
 # P0-T10 (server): bounded least-recently-used cache of highlighted code blocks.
-lru = "0.12.5"
+lru = "0.19.2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

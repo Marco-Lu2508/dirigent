@@ -90,6 +90,12 @@ tar = "0.4.46"
 bzip2 = "0.6.1"
 # P1-CAT3 (catalog): reads zip archives of registry agents; deflate only.
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+# P1-CAT20 (secrets): XChaCha20-Poly1305 AEAD for the encrypted secrets values file.
+chacha20poly1305 = "0.11.0"
+# P1-CAT20 (secrets): wipes key and plaintext buffers from memory after use.
+zeroize = "1.9.2"
+# P1-CAT20 (secrets): OS random generator for keys and nonces.
+getrandom = "0.4.3"
 # P0-T8 (bench): the server library, started in-process for the event latency and transcript measurements.
 dirigent-server = { path = "crates/dirigent-server", version = "0.0.1" }
 # P0-T7 (server): parses the agents file (`agents.toml`); the only format the operator edits by hand.

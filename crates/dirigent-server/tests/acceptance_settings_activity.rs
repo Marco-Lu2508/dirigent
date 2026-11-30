@@ -167,15 +167,79 @@ async fn settings_and_activity_routes_require_session_and_csrf() {
     }
 
     let client = Client::pair(&server).await;
-    let no_csrf = client
-        .http
-        .post(format!("{}{}", client.base, routes::SETTINGS_GET))
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body("{}")
-        .send()
-        .await
-        .expect("request");
-    assert_eq!(no_csrf.status().as_u16(), 403, "no CSRF header");
+    for path in [routes::SETTINGS_GET, routes::SETTINGS_UPDATE, routes::ACTIVITY_CLEAR] {
+        let no_csrf = client
+            .http
+            .post(format!("{}{}", client.base, path))
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body("{}")
+            .send()
+            .await
+            .expect("request");
+        assert_eq!(no_csrf.status().as_u16(), 403, "no CSRF header on {path}");
+    }
+}
+
+/// Test 5: from an accepted prompt to `StateChanged(Running)`, and from a permission request to
+/// `StateChanged(AwaitingPermission)`, each under one second. Measured on the client's own clock around the
+/// WebSocket waits. The stream replays from before the session was created, so no event can be missed.
+#[tokio::test]
+async fn turn_state_latency_under_one_second() {
+    let server = TestServer::start().await;
+    let client = Client::pair(&server).await;
+    let seq0 = server.hub.server_seq();
+    let id = new_session(&client).await;
+    let mut events = support::ws::Events::open(&server, Some(seq0)).await;
+    let is_for = |frame: &Value| frame["type"] == "event" && frame["event"]["session_id"] == id.as_str();
+    let is_state = |frame: &Value, state: &str| {
+        is_for(frame)
+            && frame["event"]["kind"]["type"] == "state_changed"
+            && frame["event"]["kind"]["data"]["state"] == state
+    };
+    events.wait_for("the session to become idle", |f| is_state(f, "idle"), Duration::from_secs(10)).await;
+
+    // The clock starts when the server has accepted the prompt (the 200 answer), not when the request was sent.
+    let (status, body) =
+        client.post_json(routes::PROMPT, &json!({ "session_id": id, "text": "hello" })).await;
+    assert_eq!(status, 200, "prompt: {body}");
+    let accepted = std::time::Instant::now();
+    events.wait_for("state running", |f| is_state(f, "running"), Duration::from_secs(5)).await;
+    let to_running = accepted.elapsed();
+    assert!(to_running < Duration::from_secs(1), "accepted prompt to running took {to_running:?}");
+    // The mock turn finishes on its own; wait for the session to be idle before the next measurement.
+    events.wait_for("the first turn to finish", |f| is_state(f, "idle"), Duration::from_secs(5)).await;
+
+    // Permission: the request is seen on the stream, then the clock runs to `AwaitingPermission`.
+    let (status, body) =
+        client.post_json(routes::PROMPT, &json!({ "session_id": id, "text": "please ask permission" })).await;
+    assert_eq!(status, 200, "prompt: {body}");
+    let request = events
+        .wait_for(
+            "permission request",
+            |f| {
+                is_for(f)
+                    && f["event"]["kind"]["type"] == "item_added"
+                    && f["event"]["kind"]["data"]["type"] == "permission_request"
+            },
+            Duration::from_secs(5),
+        )
+        .await;
+    let requested = std::time::Instant::now();
+    events
+        .wait_for("state awaiting permission", |f| is_state(f, "awaiting_permission"), Duration::from_secs(5))
+        .await;
+    let to_awaiting = requested.elapsed();
+    assert!(to_awaiting < Duration::from_secs(1), "permission request to awaiting took {to_awaiting:?}");
+
+    // Answer the request so the turn finishes.
+    let request_id = request["event"]["kind"]["data"]["id"].as_str().expect("permission id").to_owned();
+    let (status, _) = client
+        .post_json(
+            routes::ANSWER_PERMISSION,
+            &json!({ "session_id": id, "request_id": request_id, "option_id": "allow" }),
+        )
+        .await;
+    assert_eq!(status, 200);
 }
 
 /// Test 6: clearing an unknown id answers 404; clearing again is a quiet success.

@@ -1,0 +1,8 @@
+{"type":"config.update","modelAlias":"codeg-managed","time":1772359300000}
+{"type":"mystery.record","extra":true,"time":1772359300000}
+{oops not json
+{"type":"turn.prompt","promptId":"q1","input":[{"type":"text","text":"Explain the build"}],"origin":{"kind":"user"},"time":"soon"}
+{"type":"context.append_loop_event","event":{"type":"content.part","part":{"type":"text","text":"Build runs via just.","extra":1},"unknown":"x"},"time":1772359303000}
+{"type":"context.append_loop_event","event":{"type":"content.part","part":{"type":"text","text":42}},"time":1772359303100}
+{"type":"usage.record","usage":"oops","time":1772359303200}
+{"type":"turn.prompt","promptId":"q2","input":[{"type":"text","text":"cut

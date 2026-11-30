@@ -1444,6 +1444,7 @@ dependencies = [
  "clap",
  "dirigent-acp",
  "dirigent-drivers",
+ "dirigent-history",
  "dirigent-protocol",
  "dirigent-store",
  "dirigent-types",

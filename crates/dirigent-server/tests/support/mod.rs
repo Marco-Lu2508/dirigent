@@ -30,6 +30,9 @@ use mock::MockDriver;
 /// The access token every test server is configured with.
 pub const TOKEN: &str = "test-token-for-acceptance-tests";
 
+/// A change to the server configuration, applied before the server starts.
+pub type ConfigureFn = Box<dyn FnOnce(&mut ServerConfig) + Send>;
+
 /// What a test server is started with. `Default` gives the mock agents `mock` and `broken` and no settings.
 #[derive(Default)]
 pub struct TestOptions {
@@ -39,6 +42,8 @@ pub struct TestOptions {
     pub settings: Option<Value>,
     /// Data directory to start on (the restart test reuses one). `None` makes a new temporary directory.
     pub data_dir: Option<tempfile::TempDir>,
+    /// Changes the server configuration before the server starts (history sources, switches).
+    pub configure: Option<ConfigureFn>,
 }
 
 /// A running server for one test. The temporary directory is removed when this is dropped.
@@ -47,6 +52,8 @@ pub struct TestServer {
     pub data_dir: PathBuf,
     /// The server's event hub, so a test can publish global events the way server features do.
     pub hub: Arc<EventHub>,
+    /// The history service handle, so a test can wait for the first scan.
+    pub history: Arc<dirigent_server::history::HistoryHandle>,
     serve: tokio::task::JoinHandle<()>,
     dir: tempfile::TempDir,
 }
@@ -69,6 +76,11 @@ impl TestServer {
         let mut config = ServerConfig::new(data_dir.clone());
         config.listen = SocketAddr::from(([127, 0, 0, 1], 0));
         config.access_token = Some(TOKEN.to_owned());
+        // Tests never read the real home: history stays off unless a test points it at synthetic stores.
+        config.history_enabled = false;
+        if let Some(configure) = options.configure {
+            configure(&mut config);
+        }
         let store = Store::open(&config.database_path()).expect("open store");
         ensure_access_token(&store, &config).expect("token");
         if let Some(settings) = &options.settings {
@@ -79,6 +91,7 @@ impl TestServer {
         });
         let state = AppState::new(config, store, agents);
         let hub = Arc::clone(&state.hub);
+        let history = Arc::clone(&state.history);
         let app = build_app(state);
         let listener =
             tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.expect("bind");
@@ -86,7 +99,7 @@ impl TestServer {
         let serve = tokio::spawn(async move {
             let _ = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await;
         });
-        Self { addr, data_dir, hub, serve, dir }
+        Self { addr, data_dir, hub, history, serve, dir }
     }
 
     /// Stops accepting connections and returns the data directory, so a new server can start on the same data.

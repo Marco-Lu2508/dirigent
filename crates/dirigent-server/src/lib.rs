@@ -17,6 +17,7 @@ pub mod error;
 pub mod fork;
 pub mod guard;
 pub mod highlight;
+pub mod history;
 pub mod hooks;
 pub mod hub;
 pub mod lifecycle;

@@ -12,6 +12,7 @@ use dirigent_store::Store;
 use crate::auth::PairLimiter;
 use crate::config::ServerConfig;
 use crate::guard::require_session;
+use crate::history::HistoryHandle;
 use crate::hooks::{SessionHook, all_hooks};
 use crate::hub::EventHub;
 use crate::scripts::ScriptRunner;
@@ -49,6 +50,8 @@ pub struct AppParts {
     pub settings: Arc<SettingsService>,
     /// Runner of project scripts.
     pub scripts: Arc<ScriptRunner>,
+    /// The cross-agent history service.
+    pub history: Arc<HistoryHandle>,
 }
 
 impl AppState {
@@ -86,6 +89,7 @@ impl AppState {
         let hub = Arc::new(EventHub::new());
         let settings = Arc::new(SettingsService::new(Arc::clone(&store), Arc::clone(&hub)));
         let scripts = Arc::new(ScriptRunner::new(Arc::clone(&store), Arc::clone(&hub)));
+        let history = HistoryHandle::spawn(&config, Arc::clone(&hub));
         let mut hooks = all_hooks();
         hooks.extend(extra_hooks);
         let default_cwd = config.default_cwd.clone();
@@ -99,6 +103,7 @@ impl AppState {
             pair_limiter: Arc::new(PairLimiter::default()),
             settings,
             scripts,
+            history,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -128,6 +133,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::admin::router())
         .merge(crate::attachments::router())
         .merge(crate::fork::router())
+        .merge(crate::history::router())
         .merge(crate::lifecycle::router())
         .merge(crate::passthrough::router())
         .merge(crate::projects::router())

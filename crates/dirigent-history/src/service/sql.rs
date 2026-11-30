@@ -32,6 +32,21 @@ pub(super) fn counts(file: &Path) -> Option<(u64, u64, u64)> {
     ))
 }
 
+/// Unreadable locations per agent, for the agents that have any.
+pub(super) fn failed_by_agent(file: &Path) -> Vec<(dirigent_types::AgentId, u64)> {
+    let Ok(conn) = connect(file) else { return Vec::new() };
+    let Ok(mut stmt) = conn
+        .prepare("SELECT agent_id, count(*) FROM history_stamp WHERE state = 'failed' GROUP BY agent_id ORDER BY agent_id")
+    else {
+        return Vec::new();
+    };
+    let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)));
+    let Ok(rows) = rows else { return Vec::new() };
+    rows.filter_map(Result::ok)
+        .map(|(agent, n)| (dirigent_types::AgentId::new(agent), u64::try_from(n).unwrap_or(0)))
+        .collect()
+}
+
 /// Raises the catalog revision by one: the index changed, or something else a client lists did.
 pub(super) fn bump_revision(file: &Path) -> Result<(), HistoryError> {
     connect(file)

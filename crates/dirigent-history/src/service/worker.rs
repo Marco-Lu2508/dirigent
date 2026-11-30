@@ -181,7 +181,7 @@ fn refresh_some(core: &Core, paths: &BTreeSet<PathBuf>, agents: &[AgentId]) {
 
 fn apply(core: &Core, agent: &AgentId, result: Result<ScanDiff, HistoryError>) {
     match result.and_then(|diff| core.catalog.apply(agent, &diff)) {
-        Ok(()) => {}
+        Ok(()) => core.shared.set_scanned(agent),
         Err(err) => report(core, &format!("refreshing {agent}"), &err),
     }
 }

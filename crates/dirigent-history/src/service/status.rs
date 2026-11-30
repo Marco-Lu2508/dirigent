@@ -32,6 +32,10 @@ pub struct ServiceStatus {
     pub revision: u64,
     /// Agents whose store cannot be watched (missing directory, watcher limit): they are rescanned periodically.
     pub polled: Vec<AgentId>,
+    /// Unreadable locations per agent (only agents that have any).
+    pub failed_by_agent: Vec<(AgentId, u64)>,
+    /// When each agent's store was last scanned to completion, in milliseconds since the Unix epoch.
+    pub scanned_ms: Vec<(AgentId, i64)>,
     /// The latest problem the worker met (a failing scan, index or catalog), for logs and a status page.
     pub last_error: Option<String>,
 }
@@ -41,6 +45,7 @@ struct State {
     phase: ServicePhase,
     polled: Vec<AgentId>,
     last_error: Option<String>,
+    scanned_ms: Vec<(AgentId, i64)>,
 }
 
 /// State shared between the worker and the callers; a mutex with a condition variable so that waiting for
@@ -52,7 +57,13 @@ pub(crate) struct Shared {
 
 impl Shared {
     pub(super) fn new() -> Self {
-        let state = State { jobs: 0, phase: ServicePhase::Scanning, polled: Vec::new(), last_error: None };
+        let state = State {
+            jobs: 0,
+            phase: ServicePhase::Scanning,
+            polled: Vec::new(),
+            last_error: None,
+            scanned_ms: Vec::new(),
+        };
         Self { state: Mutex::new(state), changed: Condvar::new() }
     }
 
@@ -90,6 +101,18 @@ impl Shared {
         self.lock().polled = polled;
     }
 
+    /// Notes that `agent`'s store was scanned to completion just now.
+    pub(super) fn set_scanned(&self, agent: &AgentId) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX));
+        let mut state = self.lock();
+        match state.scanned_ms.iter_mut().find(|(known, _)| known == agent) {
+            Some((_, at)) => *at = now,
+            None => state.scanned_ms.push((agent.clone(), now)),
+        }
+    }
+
     pub(super) fn set_error(&self, message: String) {
         self.lock().last_error = Some(message);
     }
@@ -125,6 +148,8 @@ impl Shared {
             failed,
             revision,
             polled: state.polled.clone(),
+            failed_by_agent: super::sql::failed_by_agent(catalog_file),
+            scanned_ms: state.scanned_ms.clone(),
             last_error: state.last_error.clone(),
         }
     }

@@ -19,6 +19,7 @@ use dirigent_bench::wasm;
 /// Options of the benchmark run.
 #[derive(Debug, Parser)]
 #[command(name = "dirigent-bench", version, about = "Measure the P0 performance budgets")]
+#[allow(clippy::struct_excessive_bools, reason = "independent command-line switches")]
 struct Args {
     /// Release server binary. Defaults to `dirigent` in the cargo target directory.
     #[arg(long, env = "DIRIGENT_BENCH_SERVER_BIN")]
@@ -35,6 +36,9 @@ struct Args {
     /// Tiny sizes and few runs, for the smoke test. Results are not meaningful.
     #[arg(long)]
     smoke: bool,
+    /// Start the measured servers with the cross-agent history off (`DIRIGENT_HISTORY=0`), to compare.
+    #[arg(long)]
+    no_history: bool,
     /// Exit 1 when a budget fails too. By default only regressions against an existing baseline exit 1.
     #[arg(long)]
     strict_budgets: bool,
@@ -115,7 +119,7 @@ async fn run_all(args: &Args, plan: Plan) -> anyhow::Result<Report> {
         Some(path) => path.clone(),
         None => default_server_bin(),
     };
-    let launch = ServerLaunch { bin, args: Vec::new() };
+    let launch = ServerLaunch { bin, args: Vec::new(), history: !args.no_history };
 
     let cold = cold_start::measure(&launch, plan.cold_warmup, plan.cold_runs, plan.first_runs, plan.rss_wait)
         .await?;

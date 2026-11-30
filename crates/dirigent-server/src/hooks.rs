@@ -87,7 +87,13 @@ impl TurnTracker {
 /// Every hook the server registers, in the order they run. Feature modules add one entry each.
 #[must_use]
 pub fn all_hooks() -> Vec<Arc<dyn SessionHook>> {
-    vec![crate::titles::hook(), crate::usage::hook(), crate::activity::hook(), crate::queue::hook()]
+    vec![
+        crate::titles::hook(),
+        crate::usage::hook(),
+        crate::activity::hook(),
+        crate::queue::hook(),
+        crate::history::hook(),
+    ]
 }
 
 /// A hook that does nothing. Placeholder for the feature hooks that later tasks fill in.

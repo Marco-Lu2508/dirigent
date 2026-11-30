@@ -74,6 +74,11 @@ Configuration (flag or environment variable):
 - `--agents` / `DIRIGENT_AGENTS`: agents file (TOML). Default `<data-dir>/agents.toml`; without that file the built-in
   entries are used. Each entry is `[[agent]]` with `id`, `name`, `protocol = "acp"`, `command`, optional `args`, `env`
   and `description`. An agent is available when its command resolves on `PATH`.
+- `--history` / `DIRIGENT_HISTORY`: read and index the other agents' session stores (default on; `0` turns it off, and
+  the history routes then answer empty). The catalog and search index live in `<data-dir>/index`, so keep the data
+  directory on a persistent volume. The server only reads the agents' own homes: in Docker mount them read-only, one
+  line per agent, for example `-v ~/.claude:/home/dirigent/.claude:ro` (see the commented lines in
+  `docker-compose.yml`).
 - `--secure-cookies`, `--trust-proxy`, `--default-cwd`: see `dirigent --help`.
 
 Operator commands:

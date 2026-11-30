@@ -6,18 +6,21 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dirigent_drivers::{AgentDriver, DriverError, SessionCommand, StartSession};
 use dirigent_protocol::api::ErrorCode;
 use dirigent_store::{Store, StoreError};
 use dirigent_types::{
-    AgentId, NoticeLevel, SessionEventKind, SessionId, SessionInfo, SessionState, TranscriptItem,
+    AgentBinding, AgentCapabilities, AgentId, NoticeLevel, SessionEventKind, SessionId, SessionInfo,
+    SessionState, TranscriptItem,
 };
 use tokio::sync::{Mutex, mpsc};
 
+use crate::app::AppState;
 use crate::error::HttpError;
+use crate::hooks::{SessionHook, TurnTracker, run_after, run_filters};
 use crate::hub::EventHub;
 
 /// Largest number of events appended to the store in one call.
@@ -57,28 +60,85 @@ pub(crate) struct Live {
     pub(crate) lock: Arc<Mutex<()>>,
     /// Command channel into the driver. `None` until the driver has started.
     pub(crate) commands: Option<mpsc::Sender<SessionCommand>>,
+    /// What the agent supports, known once the driver started. `None` until then.
+    pub(crate) caps: Option<AgentCapabilities>,
+    /// The agent's own session id, when known. Read by CV-25 when resuming.
+    #[allow(dead_code)]
+    pub(crate) agent_session_id: Option<String>,
+    /// Turn tracking for the hooks; kept per session across batches.
+    pub(crate) turns: TurnTracker,
 }
 
-/// Owns every live session: the drivers, the store and the event hub.
+/// Owns every live session: the drivers, the store, the event hub and the session hooks.
 pub struct SessionManager {
     agents: HashMap<AgentId, Arc<dyn AgentDriver>>,
     store: Arc<Store>,
     hub: Arc<EventHub>,
     default_cwd: PathBuf,
+    hooks: Vec<Arc<dyn SessionHook>>,
     live: StdMutex<HashMap<SessionId, Live>>,
+    /// The server state the hooks receive. Set once by [`crate::app::AppState::new_with_hooks`]; the reference
+    /// cycle it forms lives as long as the process.
+    state: OnceLock<AppState>,
 }
 
 impl SessionManager {
-    /// A manager over the given drivers. `default_cwd` is used by sessions that do not name a directory.
+    /// A manager over the given drivers and hooks. `default_cwd` is used by sessions that do not name a directory.
     #[must_use]
     pub fn new(
         agents: Vec<Arc<dyn AgentDriver>>,
         store: Arc<Store>,
         hub: Arc<EventHub>,
         default_cwd: PathBuf,
+        hooks: Vec<Arc<dyn SessionHook>>,
     ) -> Self {
         let agents = agents.into_iter().map(|a| (a.info().id.clone(), a)).collect();
-        Self { agents, store, hub, default_cwd, live: StdMutex::new(HashMap::new()) }
+        Self {
+            agents,
+            store,
+            hub,
+            default_cwd,
+            hooks,
+            live: StdMutex::new(HashMap::new()),
+            state: OnceLock::new(),
+        }
+    }
+
+    /// Gives the manager the server state its hooks receive. Called once, while the state is assembled.
+    pub(crate) fn attach_state(&self, state: AppState) {
+        let _ = self.state.set(state);
+    }
+
+    /// Whether this process runs the session's driver (or is still starting it).
+    #[must_use]
+    pub fn is_live(&self, id: &SessionId) -> bool {
+        self.live_map().contains_key(id)
+    }
+
+    /// The command channel and capabilities of a running session. `None` while it is starting or unknown here.
+    #[must_use]
+    pub fn live_commands(&self, id: &SessionId) -> Option<(mpsc::Sender<SessionCommand>, AgentCapabilities)> {
+        let map = self.live_map();
+        let live = map.get(id)?;
+        Some((live.commands.clone()?, live.caps.unwrap_or_default()))
+    }
+
+    /// The session's lock, if this process runs it.
+    pub(crate) fn lock_of(&self, id: &SessionId) -> Option<Arc<Mutex<()>>> {
+        self.live_map().get(id).map(|live| Arc::clone(&live.lock))
+    }
+
+    /// Records server-originated events for a live session: persisted kinds are stored, the rest only published.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound` for an unknown session, `Internal` when the store append fails.
+    #[allow(dead_code)] // first called by the feature tasks (CV-12 on)
+    pub(crate) async fn emit(&self, id: &SessionId, kinds: Vec<SessionEventKind>) -> Result<(), HttpError> {
+        let lock =
+            self.lock_of(id).ok_or_else(|| HttpError::new(ErrorCode::NotFound, "session not found"))?;
+        let _guard = lock.lock().await;
+        self.persist_and_publish(id, kinds).await
     }
 
     /// The configured agents, in no particular order.
@@ -139,10 +199,13 @@ impl SessionManager {
             blocking(move || store.insert_session(&row)).await?;
             self.persist_and_publish(&info.id, vec![SessionEventKind::Created(info.clone())]).await?;
         }
-        self.live_map().insert(info.id.clone(), Live { lock, commands: None });
+        self.live_map().insert(
+            info.id.clone(),
+            Live { lock, commands: None, caps: None, agent_session_id: None, turns: TurnTracker::default() },
+        );
         let manager = Arc::clone(self);
         let id = info.id.clone();
-        tokio::spawn(async move { manager.start_driver(driver, id, cwd).await });
+        tokio::spawn(async move { manager.start_driver(driver, id, cwd, None).await });
         Ok(info)
     }
 
@@ -171,7 +234,7 @@ impl SessionManager {
         });
         let store = Arc::clone(&self.store);
         let log_id = id.clone();
-        let log = kinds.clone();
+        let log: Vec<SessionEventKind> = kinds.iter().filter(|k| k.persists_in_log()).cloned().collect();
         blocking(move || {
             store.append_events(&log_id, &log)?;
             if let Some(state) = last_state {
@@ -203,17 +266,21 @@ impl SessionManager {
                     Err(_) => break,
                 }
             }
+            run_filters(&self.hooks, &id, &mut batch).await;
             for kind in &batch {
                 if let SessionEventKind::StateChanged(state) = kind {
                     last_state = Some(state.clone());
                 }
             }
             let ended = batch.iter().any(|k| matches!(k, SessionEventKind::Closed));
+            let turn_end = self.live_map().get_mut(&id).and_then(|live| live.turns.observe(&batch));
+            let stored = batch.clone();
             let guard = lock.lock().await;
             if let Err(err) = self.persist_and_publish(&id, batch).await {
                 tracing::error!(session = %id, error = %err.0.message, "failed to record session events");
             }
             drop(guard);
+            run_after(&self.hooks, self.state.get(), &id, turn_end, &stored).await;
             if ended {
                 break;
             }
@@ -277,26 +344,118 @@ impl SessionManager {
     }
 
     /// Runs in a background task: starts the driver, installs its command channel and runs the forwarder.
-    async fn start_driver(self: Arc<Self>, driver: Arc<dyn AgentDriver>, id: SessionId, cwd: PathBuf) {
-        let started = driver.start_session(StartSession::new(cwd)).await;
-        let handle = match started {
+    /// `resume` re-attaches to an earlier agent session when set.
+    async fn start_driver(
+        self: Arc<Self>,
+        driver: Arc<dyn AgentDriver>,
+        id: SessionId,
+        cwd: PathBuf,
+        resume: Option<AgentBinding>,
+    ) {
+        let mut params = StartSession::new(cwd);
+        params.resume = resume;
+        let handle = match driver.start_session(params).await {
             Ok(handle) => handle,
             Err(err) => {
                 self.fail_session(&id, &err).await;
                 return;
             }
         };
-        let dirigent_drivers::SessionHandle { commands, events, .. } = handle;
+        let dirigent_drivers::SessionHandle { capabilities, agent_session_id, commands, events } = handle;
         let lock = {
             let mut map = self.live_map();
             match map.get_mut(&id) {
                 Some(live) => {
                     live.commands = Some(commands);
+                    live.caps = Some(capabilities);
+                    live.agent_session_id.clone_from(&agent_session_id);
                     Arc::clone(&live.lock)
                 }
                 None => return,
             }
         };
+        if let Some(state) = self.state.get() {
+            crate::lifecycle::on_driver_started(state, &id, capabilities, agent_session_id);
+        }
         self.forward(id, lock, events).await;
+    }
+}
+
+#[cfg(test)]
+mod emit_tests {
+    //! `emit` is crate-private, so its acceptance test (CV-07 test 7) lives next to it.
+    #![allow(clippy::expect_used, clippy::unwrap_used)]
+    use super::*;
+    use dirigent_types::{ContextUsage, SessionEventKind, SessionId, SessionState};
+
+    fn manager(store: Arc<Store>) -> Arc<SessionManager> {
+        Arc::new(SessionManager::new(vec![], store, Arc::new(EventHub::new()), PathBuf::from("/"), vec![]))
+    }
+
+    #[tokio::test]
+    async fn emit_stores_persisted_kinds_and_only_publishes_ephemeral_ones() {
+        let store = Arc::new(Store::open_in_memory().expect("store"));
+        let manager = manager(Arc::clone(&store));
+        let id = SessionId::new("emit-test");
+        let now = now_ms();
+        store
+            .insert_session(&SessionInfo {
+                id: id.clone(),
+                agent_id: AgentId::new("script"),
+                title: "t".to_owned(),
+                cwd: "/".to_owned(),
+                state: SessionState::Idle,
+                created_at_ms: now,
+                updated_at_ms: now,
+                project_id: None,
+                archived_at_ms: None,
+                forked_from: None,
+                activity: None,
+                agent_session_id: None,
+                profile: None,
+            })
+            .expect("insert");
+        manager.live_map().insert(
+            id.clone(),
+            Live {
+                lock: Arc::new(Mutex::new(())),
+                commands: None,
+                caps: None,
+                agent_session_id: None,
+                turns: TurnTracker::default(),
+            },
+        );
+        let mut live = manager.hub().subscribe(None).live;
+
+        let usage = ContextUsage { used: 1, size: 10, cost: None, last_turn: None };
+        manager
+            .emit(
+                &id,
+                vec![
+                    SessionEventKind::StateChanged(SessionState::Idle),
+                    SessionEventKind::UsageUpdated(usage),
+                ],
+            )
+            .await
+            .expect("emit");
+
+        let stored = store.load_events(&id).expect("events");
+        assert!(stored.iter().any(|k| matches!(k, SessionEventKind::StateChanged(SessionState::Idle))));
+        assert!(!stored.iter().any(|k| matches!(k, SessionEventKind::UsageUpdated(_))));
+        let mut published = Vec::new();
+        while let Ok((_, event)) = live.try_recv() {
+            published.push(event.kind);
+        }
+        assert!(published.iter().any(|k| matches!(k, SessionEventKind::UsageUpdated(_))));
+        assert!(published.iter().any(|k| matches!(k, SessionEventKind::StateChanged(SessionState::Idle))));
+    }
+
+    #[tokio::test]
+    async fn emit_on_unknown_session_is_not_found() {
+        let store = Arc::new(Store::open_in_memory().expect("store"));
+        let manager = manager(store);
+        let err =
+            manager.emit(&SessionId::new("nope"), vec![SessionEventKind::Closed]).await.expect_err("unknown");
+        assert_eq!(err.0.code, ErrorCode::NotFound);
     }
 }

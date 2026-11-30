@@ -13,7 +13,6 @@ use dirigent_protocol::api::{
 };
 use dirigent_protocol::{PROTOCOL_VERSION, SESSION_COOKIE};
 use dirigent_store::AuthSession;
-use dirigent_types::Settings;
 
 use crate::app::AppState;
 use crate::auth::{TOKEN_HASH_SETTING, random_token, sha256_hex, verify_token};
@@ -125,10 +124,10 @@ pub async fn bootstrap(
         agents: state.sessions.agents(),
         sessions,
         event_seq: state.hub.server_seq(),
-        // Projects, settings and script runs are served by CV-15 and CV-16; P0 has none of them.
-        projects: Vec::new(),
-        settings: Settings::default(),
-        runs: Vec::new(),
+        // Projects, settings and script runs come from their services; CV-15 and CV-16 fill those in.
+        projects: crate::projects::snapshot(&state),
+        settings: (*state.settings.get()).clone(),
+        runs: crate::scripts::snapshot(&state),
     }))
 }
 
@@ -185,7 +184,7 @@ pub async fn prompt(
     State(state): State<AppState>,
     Json(req): Json<PromptRequest>,
 ) -> Result<Json<Ack>, HttpError> {
-    state.sessions.prompt(&req.session_id, req.text).await?;
+    crate::commands::prompt(&state, &req.session_id, req.text, req.attachments).await?;
     Ok(Json(Ack::OK))
 }
 

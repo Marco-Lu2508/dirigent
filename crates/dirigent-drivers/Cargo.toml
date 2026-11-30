@@ -17,11 +17,13 @@ sandbox = ["dep:bollard"]
 bollard = { workspace = true, optional = true }
 dirigent-types.workspace = true
 dirigent-acp.workspace = true
+dirigent-hermes.workspace = true
 futures.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 uuid.workspace = true
 
 [lints]

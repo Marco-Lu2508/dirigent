@@ -12,6 +12,10 @@ use dirigent_drivers::acp::{AcpAgentConfig, AcpDriver};
 use dirigent_types::{AgentId, AgentInfo, AgentProtocol};
 use serde::Deserialize;
 
+mod hermes;
+
+pub use hermes::{HermesSpec, build_hermes_drivers};
+
 /// File name of the demo agent binary. The server expects it next to its own executable.
 pub const FAKE_AGENT_BINARY: &str = "dirigent-fake-agent";
 
@@ -59,54 +63,121 @@ struct RawFile {
 #[serde(deny_unknown_fields)]
 struct RawEntry {
     id: String,
-    name: String,
+    name: Option<String>,
     protocol: String,
-    command: String,
+    command: Option<String>,
     #[serde(default)]
     args: Vec<String>,
     #[serde(default)]
     env: BTreeMap<String, String>,
     #[serde(default)]
     description: Option<String>,
+    // The keys below are for `protocol = "hermes"` only.
+    program: Option<String>,
+    home: Option<PathBuf>,
+    profiles: Option<hermes::RawProfiles>,
+    warm_spare: Option<bool>,
+    container: Option<String>,
+    remote: Option<hermes::RawRemote>,
 }
 
-/// Parses and validates the text of an agents file.
+impl RawEntry {
+    /// The Hermes-only keys, moved out of the entry.
+    fn take_hermes(&mut self) -> hermes::RawHermes {
+        hermes::RawHermes {
+            program: self.program.take(),
+            home: self.home.take(),
+            profiles: self.profiles.take(),
+            warm_spare: self.warm_spare.take(),
+            container: self.container.take(),
+            remote: self.remote.take(),
+        }
+    }
+}
+
+/// Parses and validates the text of an agents file and returns its `acp` entries; the `hermes` entries are checked
+/// too and come from [`parse_hermes_agents`].
 ///
 /// # Errors
 ///
 /// Fails on TOML syntax errors, unknown keys, an unsupported `protocol`, an empty or malformed `id`, an empty
-/// `name` or `command`, or a duplicate `id`.
+/// `name` or `command`, a duplicate `id`, or a Hermes-only key on an `acp` entry.
 pub fn parse_agents(text: &str) -> Result<Vec<AgentSpec>, AgentsConfigError> {
+    parse_entries(text).map(|(acp, _)| acp)
+}
+
+/// The `protocol = "hermes"` entries of an agents file: one Hermes installation each, with `program` (default
+/// `hermes`), `home`, `profiles` (`"all"` or a list), `warm_spare`, and either `container` or an `[agent.remote]`
+/// table with `ssh`, `program`, `known_hosts` and `control_dir`.
+///
+/// # Errors
+///
+/// Fails like [`parse_agents`], and on a `profiles` value that is neither `"all"` nor a list.
+pub fn parse_hermes_agents(text: &str) -> Result<Vec<HermesSpec>, AgentsConfigError> {
+    parse_entries(text).map(|(_, hermes)| hermes)
+}
+
+/// Reads the `hermes` entries of the agents file at `path`; a missing file has none.
+///
+/// # Errors
+///
+/// Fails if the file exists but cannot be read, or if its contents are invalid.
+pub fn load_hermes_agents(path: &Path) -> Result<Vec<HermesSpec>, AgentsConfigError> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => parse_hermes_agents(&text),
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(source) => Err(AgentsConfigError::Read { path: path.to_path_buf(), source }),
+    }
+}
+
+fn parse_entries(text: &str) -> Result<(Vec<AgentSpec>, Vec<HermesSpec>), AgentsConfigError> {
     let raw: RawFile = toml::from_str(text).map_err(|e| AgentsConfigError::Invalid(e.to_string()))?;
     let mut seen = HashSet::new();
     let mut specs = Vec::with_capacity(raw.agent.len());
-    for entry in raw.agent {
+    let mut hermes = Vec::new();
+    for mut entry in raw.agent {
         validate_id(&entry.id)?;
         if !seen.insert(entry.id.clone()) {
             return Err(AgentsConfigError::Invalid(format!("duplicate agent id `{}`", entry.id)));
         }
-        if entry.protocol != "acp" {
+        let hermes_keys = entry.take_hermes();
+        match entry.protocol.as_str() {
+            "acp" => {}
+            "hermes" => {
+                hermes.push(hermes::validate(&entry.id, entry.description, entry.command, hermes_keys)?);
+                continue;
+            }
+            other => {
+                return Err(AgentsConfigError::Invalid(format!(
+                    "agent `{}`: unsupported protocol `{other}` (only `acp` and `hermes` are supported)",
+                    entry.id
+                )));
+            }
+        }
+        if !hermes_keys.is_empty() {
             return Err(AgentsConfigError::Invalid(format!(
-                "agent `{}`: unsupported protocol `{}` (only `acp` is supported)",
-                entry.id, entry.protocol
+                "agent `{}`: program, home, profiles, warm_spare, container and remote are for protocol `hermes`",
+                entry.id
             )));
         }
-        if entry.name.trim().is_empty() {
+        let name = entry.name.unwrap_or_default();
+        let command = entry.command.unwrap_or_default();
+        if name.trim().is_empty() {
             return Err(AgentsConfigError::Invalid(format!("agent `{}`: name is empty", entry.id)));
         }
-        if entry.command.trim().is_empty() {
+        if command.trim().is_empty() {
             return Err(AgentsConfigError::Invalid(format!("agent `{}`: command is empty", entry.id)));
         }
         specs.push(AgentSpec {
             id: entry.id,
-            name: entry.name,
-            command: entry.command,
+            name,
+            command,
             args: entry.args,
             env: entry.env.into_iter().collect(),
             description: entry.description,
         });
     }
-    Ok(specs)
+    Ok((specs, hermes))
 }
 
 /// Ids are ASCII letters, digits, `-` and `_`, 1 to 64 characters.

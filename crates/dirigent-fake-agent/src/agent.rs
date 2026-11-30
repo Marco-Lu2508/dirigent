@@ -49,6 +49,12 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
         .name("dirigent-fake-agent")
         .on_receive_request(
             async move |req: InitializeRequest, responder, _cx| {
+                if init_shared.scenario.initialize_delay_ms > 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(
+                        init_shared.scenario.initialize_delay_ms,
+                    ))
+                    .await;
+                }
                 let form =
                     req.client_capabilities.elicitation.as_ref().and_then(|e| e.form.as_ref()).is_some();
                 init_shared.form_supported.store(form, Ordering::Relaxed);

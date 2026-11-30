@@ -29,6 +29,9 @@ pub struct Scenario {
     /// this text (its updates, before the response). `None`: `session/load` is not supported.
     #[serde(default)]
     pub load_replay: Option<String>,
+    /// Milliseconds the agent waits before it answers `initialize` (a slow start-up, as Hermes has).
+    #[serde(default)]
+    pub initialize_delay_ms: u64,
 }
 
 /// One prompt entry: an optional substring matcher and the steps to run.
@@ -173,6 +176,7 @@ impl Scenario {
         Self {
             chunk_delay_ms: DEFAULT_CHUNK_DELAY_MS,
             load_replay: None,
+            initialize_delay_ms: 0,
             prompts: vec![PromptEntry {
                 match_text: None,
                 steps: vec![Step::Message(String::from("{prompt}"))],

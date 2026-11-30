@@ -1,0 +1,3 @@
+{"method":"session/update","params":{"sessionId":"s6","update":{"sessionUpdate":"user_message_chunk","content":{"type":"text","text":"Explore the docs"},"_meta":{"promptIndex":0,"modelId":"grok-4.5"}}},"timestamp":1775121000}
+{"method":"session/update","params":{"sessionId":"s6","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Docs live in docs/."}}},"timestamp":1775121001}
+{"method":"session/update","params":{"sessionId":"s6","update":{"sessionUpdate":"turn_completed","stop_reason":"end_turn"}},"timestamp":1775121002}

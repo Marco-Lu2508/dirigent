@@ -88,6 +88,8 @@ rustix = { version = "1.1.6", features = ["process", "termios"] }
 flate2 = "1.1.11"
 # P1-CAT3 (catalog): reads tar archives of registry agents (tar.gz, tar.bz2) entry by entry.
 tar = "0.4.46"
+# P1-PRT2 (prime) dev-dependency: pinned oracle for wire conformance tests only; never linked into the product.
+pa-types = { git = "https://github.com/PrimeIntellect-ai/prime-agent", tag = "v0.10.5" }
 # P1-CAT3 (catalog): bzip2 decoder for tar.bz2 agent archives.
 bzip2 = "0.6.1"
 # P1-CAT3 (catalog): reads zip archives of registry agents; deflate only.

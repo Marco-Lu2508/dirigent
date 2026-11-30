@@ -4,6 +4,8 @@
 //! types, endpoint and client arrive in later tasks. Dirigent mirrors the wire types instead of linking Prime's
 //! crates; see `docs/plans/P1-prime.md`.
 
+pub mod wire;
+
 /// Protocol name that a `daemon_hello` must carry.
 pub const DAEMON_PROTOCOL_NAME: &str = "prime-agent.daemon";
 

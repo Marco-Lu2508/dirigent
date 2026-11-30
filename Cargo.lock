@@ -1270,8 +1270,11 @@ dependencies = [
 name = "dirigent-prime"
 version = "0.0.1"
 dependencies = [
+ "pa-types",
+ "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
 ]
 
@@ -2837,6 +2840,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2fbd56f7631767e61784dc43f8580f403f4475bd4aaa4da003e6295e1bab4a7e"
 dependencies = [
  "stable_deref_trait",
+]
+
+[[package]]
+name = "pa-types"
+version = "0.10.5"
+source = "git+https://github.com/PrimeIntellect-ai/prime-agent?tag=v0.10.5#033eea1705c5ae953fe7cd7a5e7e7c45317e0dfe"
+dependencies = [
+ "anyhow",
+ "libc",
+ "regex",
+ "serde",
+ "serde_json",
+ "socket2",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

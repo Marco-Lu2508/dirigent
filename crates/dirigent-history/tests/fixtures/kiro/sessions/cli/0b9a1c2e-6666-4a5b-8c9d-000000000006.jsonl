@@ -1,0 +1,5 @@
+{"version":"v1","kind":"Prompt","data":{"message_id":"k-01","content":[{"kind":"text","data":"List the files."}],"meta":{"timestamp":1772373600}}}
+{"version":"v1","kind":"AssistantMessage","data":{"message_id":"k-02","content":[{"kind":"text","data":"Listing now."},{"kind":"toolUse","data":{"toolUseId":"tu-9","name":"shell","input":{"command":"ls"}}}]}}
+{"version":"v1","kind":"ToolResults","data":{"message_id":"k-03","content":[{"kind":"toolResult","data":{"toolUseId":"tu-9","content":[{"kind":"text","data":"README.md\nsrc"}],"status":"success"}}]}}
+{"version":"v1","kind":"CancelledPrompt","data":{"message_id":"k-01","content":[{"kind":"text","data":"List the files."}],"meta":{"timestamp":1772373600}}}
+{"version":"v1","kind":"ResetTo","data":{"message_id":"k-04","index":1}}

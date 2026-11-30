@@ -24,10 +24,12 @@ pub mod env;
 pub mod error;
 pub mod jsonl;
 pub mod meta;
+pub mod proto;
 pub mod registry;
 pub mod scan;
 pub mod source;
 pub mod sources;
+pub mod sqlite;
 pub mod text;
 pub mod timestamp;
 

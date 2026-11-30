@@ -1284,6 +1284,7 @@ dependencies = [
 name = "dirigent-prime"
 version = "0.0.1"
 dependencies = [
+ "dirigent-types",
  "pa-types",
  "serde",
  "serde_json",

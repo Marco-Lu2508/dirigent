@@ -101,6 +101,8 @@ pub struct Control {
     pub malformed_next: bool,
     /// Every command response waits this long before it is written.
     pub slow: Duration,
+    /// Events for the next attach: `(fresh, stale)`, see `Fault::AroundNextAttach`.
+    pub after_attach: Option<(Value, Value)>,
 }
 
 /// State shared by the accept loop, every connection and the test handle.

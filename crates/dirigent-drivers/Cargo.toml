@@ -12,24 +12,29 @@ authors.workspace = true
 [features]
 # Sandbox containers through the Docker Engine API (ADR 0002).
 sandbox = ["dep:bollard"]
+# Prime's scripted-engine seam (`create.config.script`) on `PrimeAgentConfig`; never in release builds.
+test-seams = []
 
 [dependencies]
 bollard = { workspace = true, optional = true }
 dirigent-types.workspace = true
 dirigent-acp.workspace = true
 dirigent-hermes.workspace = true
+dirigent-prime.workspace = true
 futures.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+time.workspace = true
 uuid.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
+dirigent-fake-prime.workspace = true
 # CAT-10 tests: self-signed certificates for the TLS client-configuration test; tests only.
 rcgen = "0.14.10"
 tempfile.workspace = true

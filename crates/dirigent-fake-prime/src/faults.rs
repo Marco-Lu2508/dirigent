@@ -37,6 +37,15 @@ pub enum Fault {
     MalformedNextMessage,
     /// Every command response waits this long before it is written.
     SlowReplies(Duration),
+    /// Right after the next successful `attach`, sends `stale` numbered with the session's current last sequence
+    /// (at or below the snapshot's `lastEventSequence`), then `fresh` with the next sequence. Both are event
+    /// objects (`{"type": ...}`); a client must drop the first and map the second.
+    AroundNextAttach {
+        /// Event sent with the next sequence.
+        fresh: Value,
+        /// Event sent again with the snapshot's last sequence.
+        stale: Value,
+    },
 }
 
 impl Fault {
@@ -65,6 +74,9 @@ impl Fault {
             }
             Fault::MalformedNextMessage => lock(&shared.control).malformed_next = true,
             Fault::SlowReplies(delay) => lock(&shared.control).slow = delay,
+            Fault::AroundNextAttach { fresh, stale } => {
+                lock(&shared.control).after_attach = Some((fresh, stale));
+            }
         }
         tokio::task::yield_now().await;
     }

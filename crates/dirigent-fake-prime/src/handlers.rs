@@ -73,6 +73,9 @@ pub async fn dispatch(shared: &Arc<Shared>, conn: &mut ConnState, id: &Value, co
         "set_model" => queries::set_model(shared, command),
         "set_thinking_level" => queries::set_thinking(shared, command),
         "compact" => queries::compact(shared, command),
+        "cancel_rlm_child" | "delete_rlm_subagent" | "abort_compaction" => {
+            queries::session_ack(shared, command)
+        }
         "refine" => queries::refine(shared, command),
         "export_jsonl" | "export_html" => queries::export(shared, command, &ty).await,
         "factory_activity" => queries::factory(shared, command),
@@ -83,6 +86,9 @@ pub async fn dispatch(shared: &Arc<Shared>, conn: &mut ConnState, id: &Value, co
         "heartbeat_manage" => heartbeat::manage(shared, command),
         _ => Err(err(&format!("Unknown daemon command: {ty}"))),
     };
+    if ty == "attach" && reply.is_ok() {
+        lifecycle::after_attach(shared, &crate::state::str_field(command, "activeSessionId"));
+    }
     let frame = match reply {
         Ok(data) => ok_response(id, &ty, data),
         Err(fields) => {

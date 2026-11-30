@@ -7,6 +7,7 @@ use tantivy::{IndexWriter, TantivyDocument};
 use super::HistoryIndex;
 use super::chunks::turn_chunks;
 use super::schema::{TITLE_ITEM, session_hash};
+use super::shingle::shingles;
 use crate::catalog::CatalogEntry;
 use crate::error::HistoryError;
 use crate::meta::SessionKey;
@@ -55,10 +56,14 @@ impl<'a> IndexBatch<'a> {
             doc.add_text(fields.title, title);
             self.add(doc)?;
         }
+        let mut analyzer = self.index.index.tokenizers().get("default");
         for chunk in turn_chunks(transcript) {
             let mut doc = base.clone();
             doc.add_u64(fields.item, u64::from(chunk.item_index) + 1);
             doc.add_text(fields.text, &chunk.text);
+            if let Some(analyzer) = analyzer.as_mut() {
+                doc.add_pre_tokenized_text(fields.pairs, shingles(&chunk.text, analyzer));
+            }
             self.add(doc)?;
         }
         Ok(())

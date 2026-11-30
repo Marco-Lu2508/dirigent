@@ -4,13 +4,15 @@ use std::collections::HashSet;
 use std::ops::Bound;
 
 use tantivy::query::{
-    BooleanQuery, BoostQuery, ConstScoreQuery, Occur, Query, QueryParser, RangeQuery, RegexQuery, TermQuery,
+    BooleanQuery, BoostQuery, ConstScoreQuery, Occur, PhraseQuery, Query, QueryParser, RangeQuery,
+    RegexQuery, TermQuery,
 };
 use tantivy::query_grammar::{Delimiter, UserInputAst, UserInputLeaf, UserInputLiteral};
 use tantivy::schema::{Field, IndexRecordOption, Term};
 use tantivy::tokenizer::TokenStream;
 
 use super::schema::Fields;
+use super::shingle;
 use super::{HistoryIndex, SearchFilter};
 use crate::project::normalise_dir;
 
@@ -54,7 +56,7 @@ pub(super) fn build(index: &HistoryIndex, text: &str, filter: &SearchFilter) -> 
     parser.set_field_boost(fields.title, TITLE_BOOST);
 
     let mut terms = MatchTerms::default();
-    let text_query: Box<dyn Query> = if text.contains('*') {
+    let text_query: Box<dyn Query> = if text.contains('*') || text.contains('"') {
         let (ast, _problems) = tantivy::query_grammar::parse_query_lenient(text);
         let mut wild = Wildcards { index, parser: &parser, prefixes: Vec::new() };
         let query = wild.convert(ast).ok()??;
@@ -135,6 +137,15 @@ impl Wildcards<'_> {
                 {
                     self.wildcard(literal)
                 }
+                UserInputLeaf::Literal(literal)
+                    if literal.delimiter == Delimiter::DoubleQuotes
+                        && !literal.prefix
+                        && literal.slop == 0
+                        && literal.field_name.is_none()
+                        && let Some(query) = self.phrase(&literal.phrase) =>
+                {
+                    Ok(Some(query))
+                }
                 other => Ok(Some(self.ordinary(other))),
             },
         }
@@ -170,6 +181,19 @@ impl Wildcards<'_> {
             prefix: true,
         };
         Ok(Some(self.ordinary(UserInputLeaf::Literal(phrase))))
+    }
+
+    /// A plain phrase of at least two words: the title phrase (boosted) or the phrase of word pairs in the text.
+    /// Matching the pairs avoids intersecting the position lists of very frequent words.
+    fn phrase(&self, phrase: &str) -> Option<Box<dyn Query>> {
+        let words = self.tokens(phrase);
+        let fields = self.index.fields;
+        let pairs = shingle::phrase_query(fields.pairs, &words)?;
+        let title_terms = words.iter().map(|word| Term::from_field_text(fields.title, word)).collect();
+        let title = BoostQuery::new(Box::new(PhraseQuery::new(title_terms)), TITLE_BOOST);
+        let either: Vec<(Occur, Box<dyn Query>)> =
+            vec![(Occur::Should, Box::new(title)), (Occur::Should, pairs)];
+        Some(Box::new(BooleanQuery::new(either)))
     }
 
     /// Every word that begins with `prefix`, in the title or in the text.

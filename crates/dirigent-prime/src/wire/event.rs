@@ -38,11 +38,15 @@ pub enum EventWire {
         tool_call_id: String,
         /// Tool name.
         tool_name: String,
+        /// Arguments the model passed, raw (`null` when absent).
+        args: Value,
     },
     /// `tool_execution_update`.
     ToolExecutionUpdate {
         /// Tool call id.
         tool_call_id: String,
+        /// Partial result so far, raw (`null` when absent).
+        partial_result: Value,
     },
     /// `tool_execution_end`.
     ToolExecutionEnd {
@@ -50,11 +54,15 @@ pub enum EventWire {
         tool_call_id: String,
         /// Whether the tool failed.
         is_error: bool,
+        /// The result, raw (`null` when absent).
+        result: Value,
     },
     /// `bash_start` of a user bash command.
     BashStart {
         /// Run id.
         run_id: String,
+        /// The command line, when the daemon reports it.
+        command: Option<String>,
     },
     /// `bash_output` chunk.
     BashOutput {
@@ -159,14 +167,21 @@ pub fn parse_event(event: &Value) -> EventWire {
             Some(tool_call_id) => EventWire::ToolExecutionStart {
                 tool_call_id,
                 tool_name: str_field(event, "toolName").unwrap_or_default(),
+                args: event.get("args").cloned().unwrap_or(Value::Null),
             },
             None => other(),
         },
         "tool_execution_update" => match str_field(event, "toolCallId") {
-            Some(tool_call_id) => EventWire::ToolExecutionUpdate { tool_call_id },
+            Some(tool_call_id) => EventWire::ToolExecutionUpdate {
+                tool_call_id,
+                partial_result: event.get("partialResult").cloned().unwrap_or(Value::Null),
+            },
             None => other(),
         },
-        "bash_start" => EventWire::BashStart { run_id: str_field(event, "runId").unwrap_or_default() },
+        "bash_start" => EventWire::BashStart {
+            run_id: str_field(event, "runId").unwrap_or_default(),
+            command: str_field(event, "command"),
+        },
         "bash_output" => EventWire::BashOutput { chunk: str_field(event, "chunk").unwrap_or_default() },
         "bash_end" => EventWire::BashEnd {
             run_id: str_field(event, "runId").unwrap_or_default(),
@@ -187,6 +202,7 @@ pub fn parse_event(event: &Value) -> EventWire {
             Some(tool_call_id) => EventWire::ToolExecutionEnd {
                 tool_call_id,
                 is_error: event.get("isError").and_then(Value::as_bool).unwrap_or(false),
+                result: event.get("result").cloned().unwrap_or(Value::Null),
             },
             None => other(),
         },

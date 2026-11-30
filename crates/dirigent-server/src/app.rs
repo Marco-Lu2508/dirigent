@@ -1,6 +1,7 @@
 //! Application state and router assembly. Tests build the same app as `main.rs` through [`build_app`].
 
-use std::sync::Arc;
+use std::ops::Deref;
+use std::sync::{Arc, Weak};
 
 use axum::Router;
 use axum::routing::{get, post};
@@ -11,12 +12,29 @@ use dirigent_store::Store;
 use crate::auth::PairLimiter;
 use crate::config::ServerConfig;
 use crate::guard::require_session;
+use crate::hooks::{SessionHook, all_hooks};
 use crate::hub::EventHub;
+use crate::scripts::ScriptRunner;
 use crate::sessions::SessionManager;
+use crate::settings::SettingsService;
 
-/// Shared state of the server, cloned into every handler and middleware.
+/// Shared state of the server, cloned into every handler and middleware: a cheap handle to [`AppParts`].
 #[derive(Clone)]
 pub struct AppState {
+    inner: Arc<AppParts>,
+}
+
+impl Deref for AppState {
+    type Target = AppParts;
+
+    fn deref(&self) -> &AppParts {
+        &self.inner
+    }
+}
+
+/// The parts of the server state. The session manager refers back to them through a `Weak`, so dropping the last
+/// [`AppState`] frees the stores, the hub and the session tasks.
+pub struct AppParts {
     /// Runtime configuration.
     pub config: Arc<ServerConfig>,
     /// Durable state.
@@ -27,12 +45,38 @@ pub struct AppState {
     pub sessions: Arc<SessionManager>,
     /// Pairing rate limiter.
     pub pair_limiter: Arc<PairLimiter>,
+    /// The settings document.
+    pub settings: Arc<SettingsService>,
+    /// Runner of project scripts.
+    pub scripts: Arc<ScriptRunner>,
 }
 
 impl AppState {
+    /// A weak reference to the parts; upgrading it returns `None` once every handle is dropped.
+    #[must_use]
+    pub fn downgrade(&self) -> Weak<AppParts> {
+        Arc::downgrade(&self.inner)
+    }
+
+    /// Wraps parts that a hook upgraded from the session manager's weak reference.
+    pub(crate) fn from_parts(inner: Arc<AppParts>) -> Self {
+        Self { inner }
+    }
+
     /// Assembles the state from its parts. Session-facing drivers are given once, here.
     #[must_use]
     pub fn new(config: ServerConfig, store: Store, agents: Vec<Arc<dyn AgentDriver>>) -> Self {
+        Self::new_with_hooks(config, store, agents, Vec::new())
+    }
+
+    /// Like [`AppState::new`], with extra session hooks that run after the built-in ones. A test seam.
+    #[must_use]
+    pub fn new_with_hooks(
+        config: ServerConfig,
+        store: Store,
+        agents: Vec<Arc<dyn AgentDriver>>,
+        extra_hooks: Vec<Arc<dyn SessionHook>>,
+    ) -> Self {
         // Sessions left busy by a previous process cannot continue; mark them failed before serving anything.
         // A failure here is logged, not fatal: the server still starts and the affected sessions stay visible.
         if let Err(err) = crate::startup::recover_sessions(&store) {
@@ -40,24 +84,31 @@ impl AppState {
         }
         let store = Arc::new(store);
         let hub = Arc::new(EventHub::new());
-        let sessions = Arc::new(SessionManager::new(
-            agents,
-            Arc::clone(&store),
-            Arc::clone(&hub),
-            config.default_cwd.clone(),
-        ));
-        Self {
+        let settings = Arc::new(SettingsService::new(Arc::clone(&store), Arc::clone(&hub)));
+        let scripts = Arc::new(ScriptRunner::new(Arc::clone(&store), Arc::clone(&hub)));
+        let mut hooks = all_hooks();
+        hooks.extend(extra_hooks);
+        let default_cwd = config.default_cwd.clone();
+        let sessions =
+            Arc::new(SessionManager::new(agents, Arc::clone(&store), Arc::clone(&hub), default_cwd, hooks));
+        let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,
             hub,
-            sessions,
+            sessions: Arc::clone(&sessions),
             pair_limiter: Arc::new(PairLimiter::default()),
-        }
+            settings,
+            scripts,
+        });
+        // The session manager keeps only a weak reference to the parts, so no cycle forms.
+        sessions.attach_state(Arc::downgrade(&parts));
+        Self { inner: parts }
     }
 }
 
 /// Builds the HTTP router. Every `/api/v1` route except pairing goes through [`require_session`].
 pub fn build_app(state: AppState) -> Router {
+    crate::attachments::spawn_background(&state);
     let guarded = Router::new()
         .route(routes::LOGOUT, post(crate::api::logout))
         .route(routes::BOOTSTRAP, post(crate::api::bootstrap))
@@ -72,6 +123,16 @@ pub fn build_app(state: AppState) -> Router {
         .route(routes::CLOSE_SESSION, post(crate::api::close_session))
         .route(routes::HIGHLIGHT, post(crate::highlight::handle))
         .route(routes::EVENTS, get(crate::ws::upgrade))
+        .merge(crate::activity::router())
+        .merge(crate::attachments::router())
+        .merge(crate::fork::router())
+        .merge(crate::lifecycle::router())
+        .merge(crate::projects::router())
+        .merge(crate::queue::router())
+        .merge(crate::resume::router())
+        .merge(crate::scripts::router())
+        .merge(crate::titles::router())
+        .merge(crate::usage::router())
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), require_session));
 
     // Anything that is not an API route is the embedded browser UI (with SPA fallback for client-side routes).

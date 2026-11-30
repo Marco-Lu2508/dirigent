@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
+pub mod hermes_db;
+
 use dirigent_history::timestamp::parse_rfc3339_ms;
 
 /// The synthetic Claude Code `projects` directory checked into the repository.

@@ -1288,6 +1288,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "shell-words",
  "tar",
  "tempfile",
  "thiserror 2.0.21",
@@ -1353,6 +1354,7 @@ name = "dirigent-fake-prime"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "dirigent-prime",
  "serde",
  "serde_json",
  "tempfile",
@@ -1399,12 +1401,16 @@ dependencies = [
 name = "dirigent-prime"
 version = "0.0.1"
 dependencies = [
+ "dirigent-fake-prime",
+ "dirigent-types",
  "pa-types",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1437,6 +1443,7 @@ dependencies = [
  "rand 0.10.4",
  "reqwest",
  "rust-embed",
+ "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -1467,6 +1474,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "uuid",
  "zeroize",
 ]
 
@@ -4311,6 +4319,12 @@ checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
 dependencies = [
  "lazy_static",
 ]
+
+[[package]]
+name = "shell-words"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc6fe69c597f9c37bfeeeeeb33da3530379845f10be461a66d16d03eca2ded77"
 
 [[package]]
 name = "shlex"

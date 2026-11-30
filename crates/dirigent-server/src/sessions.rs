@@ -69,6 +69,21 @@ pub(crate) struct Live {
     pub(crate) turns: TurnTracker,
 }
 
+/// What a client asks for when it creates a session.
+#[derive(Debug, Clone)]
+pub struct NewSession {
+    /// Agent to run.
+    pub agent_id: AgentId,
+    /// Working directory; the project folder, else the default workspace, when `None`.
+    pub cwd: Option<String>,
+    /// Project the session belongs to.
+    pub project_id: Option<dirigent_types::ProjectId>,
+    /// Agent profile to run under; `None` is the agent's default.
+    pub profile: Option<String>,
+    /// Agent session to continue instead of starting fresh.
+    pub resume: Option<AgentBinding>,
+}
+
 /// Owns every live session: the drivers, the store, the event hub and the session hooks.
 pub struct SessionManager {
     agents: HashMap<AgentId, Arc<dyn AgentDriver>>,
@@ -173,6 +188,16 @@ impl SessionManager {
         agent_id: AgentId,
         cwd: Option<String>,
     ) -> Result<SessionInfo, HttpError> {
+        self.create_with(NewSession { agent_id, cwd, project_id: None, profile: None, resume: None }).await
+    }
+
+    /// Creates a session with every option: project, profile and resume. Same steps as [`SessionManager::create`].
+    ///
+    /// # Errors
+    ///
+    /// As [`SessionManager::create`], plus `NotFound` for an unknown project and `BadRequest` for a folder outside it.
+    pub async fn create_with(self: &Arc<Self>, request: NewSession) -> Result<SessionInfo, HttpError> {
+        let NewSession { agent_id, cwd, project_id, profile, resume } = request;
         let driver = self
             .agents
             .get(&agent_id)
@@ -181,7 +206,7 @@ impl SessionManager {
         if !driver.info().available {
             return Err(HttpError::new(ErrorCode::AgentUnavailable, "agent is not available"));
         }
-        let cwd = cwd.map_or_else(|| self.default_cwd.clone(), PathBuf::from);
+        let (cwd, project_id) = self.resolve_location(cwd, project_id).await?;
         let now = now_ms();
         let info = SessionInfo {
             id: SessionId::new(uuid::Uuid::now_v7().to_string()),
@@ -191,21 +216,28 @@ impl SessionManager {
             state: SessionState::Starting,
             created_at_ms: now,
             updated_at_ms: now,
-            // Projects, archive, forks, activity, agent ids and profiles are stored by the P1 tasks (CV-09 and on).
-            project_id: None,
+            project_id,
             archived_at_ms: None,
             forked_from: None,
             activity: None,
-            agent_session_id: None,
-            profile: None,
+            agent_session_id: resume.as_ref().map(|binding| binding.agent_session_id.clone()),
+            profile: profile.clone(),
         };
         let lock = Arc::new(Mutex::new(()));
         {
             // Hold the session lock across insert and publish so no other event can be numbered before `Created`.
             let _guard = lock.lock().await;
             let row = info.clone();
+            let binding = resume.clone();
             let store = Arc::clone(&self.store);
-            blocking(move || store.insert_session(&row)).await?;
+            blocking(move || {
+                store.insert_session(&row)?;
+                if let Some(binding) = binding {
+                    store.set_agent_binding(&row.id, Some(&binding))?;
+                }
+                Ok(())
+            })
+            .await?;
             self.persist_and_publish(&info.id, vec![SessionEventKind::Created(info.clone())]).await?;
         }
         self.live_map().insert(
@@ -214,8 +246,40 @@ impl SessionManager {
         );
         let manager = Arc::clone(self);
         let id = info.id.clone();
-        tokio::spawn(async move { manager.start_driver(driver, id, cwd, None).await });
+        tokio::spawn(async move { manager.start_driver(driver, id, cwd, resume, profile).await });
         Ok(info)
+    }
+
+    /// Works out where a session runs. A project supplies the default folder; an explicit folder must lie inside
+    /// the project's. Without a project the folder is the requested one or the server's default workspace.
+    async fn resolve_location(
+        &self,
+        cwd: Option<String>,
+        project_id: Option<dirigent_types::ProjectId>,
+    ) -> Result<(PathBuf, Option<dirigent_types::ProjectId>), HttpError> {
+        let Some(project_id) = project_id else {
+            return Ok((cwd.map_or_else(|| self.default_cwd.clone(), PathBuf::from), None));
+        };
+        let store = Arc::clone(&self.store);
+        let pid = project_id.clone();
+        let project = blocking(move || store.get_project(&pid))
+            .await?
+            .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "project not found"))?;
+        let folder = PathBuf::from(&project.path);
+        let cwd = match cwd {
+            None => folder,
+            Some(requested) => {
+                let requested = PathBuf::from(requested);
+                if !requested.starts_with(&folder) {
+                    return Err(HttpError::new(
+                        ErrorCode::BadRequest,
+                        "the working directory must lie inside the project folder",
+                    ));
+                }
+                requested
+            }
+        };
+        Ok((cwd, Some(project_id)))
     }
 
     /// The store shared by every session.
@@ -275,6 +339,7 @@ impl SessionManager {
                     Err(_) => break,
                 }
             }
+            crate::titles::gate_agent_titles(&self.store, &id, &mut batch).await;
             run_filters(&self.hooks, &id, &mut batch).await;
             for kind in &batch {
                 if let SessionEventKind::StateChanged(state) = kind {
@@ -361,9 +426,11 @@ impl SessionManager {
         id: SessionId,
         cwd: PathBuf,
         resume: Option<AgentBinding>,
+        profile: Option<String>,
     ) {
         let mut params = StartSession::new(cwd);
         params.resume = resume;
+        params.profile = profile;
         let handle = match driver.start_session(params).await {
             Ok(handle) => handle,
             Err(err) => {
@@ -385,7 +452,7 @@ impl SessionManager {
             }
         };
         if let Some(state) = self.server_state() {
-            crate::lifecycle::on_driver_started(&state, &id, capabilities, agent_session_id);
+            crate::lifecycle::on_driver_started(&state, &id, capabilities, agent_session_id).await;
         }
         self.forward(id, lock, events).await;
     }

@@ -34,12 +34,15 @@ async fn next_json(ws: &mut Ws) -> Value {
     }
 }
 
-/// Reads frames until `count` event messages were seen; returns the full event frames.
-async fn collect_events(ws: &mut Ws, count: usize) -> Vec<Value> {
+/// Reads frames until `count` event messages were seen, skipping the auto-title, capabilities and activity events
+/// that other tasks own; returns the remaining event frames.
+async fn collect_turn_events(ws: &mut Ws, count: usize) -> Vec<Value> {
     let mut out = Vec::new();
     while out.len() < count {
         let msg = next_json(ws).await;
-        if msg["type"] == "event" {
+        if msg["type"] == "event"
+            && !matches!(kind(&msg), "title_changed" | "capabilities_changed" | "activity_changed")
+        {
             out.push(msg);
         }
     }
@@ -61,15 +64,16 @@ async fn t06_create_publishes_lifecycle_in_order() {
         let mut ws = open_events(&server, &client).await;
         let (status, _) = client.post_json(routes::CREATE_SESSION, &json!({ "agent_id": "mock" })).await;
         assert_eq!(status, 200);
-        let events = collect_events(&mut ws, 3).await;
+        let events = collect_turn_events(&mut ws, 3).await;
         assert_eq!(kind(&events[0]), "created");
         assert_eq!(kind(&events[1]), "state_changed");
         assert_eq!(events[1]["event"]["kind"]["data"]["state"], "starting");
         assert_eq!(kind(&events[2]), "state_changed");
         assert_eq!(events[2]["event"]["kind"]["data"]["state"], "idle");
         let seqs: Vec<u64> = events.iter().map(|e| e["seq"].as_u64().expect("seq")).collect();
-        assert_eq!(seqs[1], seqs[0] + 1, "sequence numbers are consecutive");
-        assert_eq!(seqs[2], seqs[1] + 1, "sequence numbers are consecutive");
+        // A filtered capabilities event takes a sequence number between starting and idle, so the numbers increase.
+        assert!(seqs[1] > seqs[0], "sequence numbers increase");
+        assert!(seqs[2] > seqs[1], "sequence numbers increase");
     })
     .await
     .expect("timeout");
@@ -85,13 +89,13 @@ async fn t07_prompt_streams_and_transcript_matches() {
         let mut ws = open_events(&server, &client).await;
         let (_, created) = client.post_json(routes::CREATE_SESSION, &json!({ "agent_id": "mock" })).await;
         let session_id = created["id"].as_str().expect("id").to_owned();
-        let _ = collect_events(&mut ws, 3).await;
+        let _ = collect_turn_events(&mut ws, 3).await;
 
         let (status, _) =
             client.post_json(routes::PROMPT, &json!({ "session_id": session_id, "text": "hello" })).await;
         assert_eq!(status, 200);
         // user message item, Running, two chunks, TurnEnded, Idle
-        let events = collect_events(&mut ws, 6).await;
+        let events = collect_turn_events(&mut ws, 6).await;
         let kinds: Vec<&str> = events.iter().map(kind).collect();
         assert_eq!(
             kinds,

@@ -139,8 +139,13 @@ async fn mock_keyword_table_gives_the_listed_events() {
 
     // `long` answers after a delay and otherwise behaves like the plain turn.
     let turn = run_turn(&client, &mut events, &id, "long hi").await;
+    // Auto title, capabilities and activity events are other tasks' concerns; compare only the turn's own kinds.
+    let turn_kinds: Vec<String> = kinds(&turn)
+        .into_iter()
+        .filter(|k| !matches!(k.as_str(), "title_changed" | "capabilities_changed" | "activity_changed"))
+        .collect();
     assert_eq!(
-        kinds(&turn),
+        turn_kinds,
         [
             "item_added",
             "state_changed",
@@ -150,7 +155,8 @@ async fn mock_keyword_table_gives_the_listed_events() {
             "state_changed"
         ]
     );
-    assert_eq!(turn[4]["event"]["kind"]["data"]["stop_reason"], "end_turn");
+    let end = turn.iter().find(|m| is_kind(m, "turn_ended")).expect("turn_ended");
+    assert_eq!(end["event"]["kind"]["data"]["stop_reason"], "end_turn");
 
     let turn = run_turn(&client, &mut events, &id, "usage").await;
     assert_eq!(kinds(&turn).last().map(String::as_str), Some("state_changed"));

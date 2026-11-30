@@ -99,6 +99,23 @@ pub struct RenameSessionRequest {
     pub title: String,
 }
 
+/// Body of [`crate::routes::HIGHLIGHT`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HighlightRequest {
+    /// The source code, at most 256 KiB.
+    pub code: String,
+    /// Language token or file extension, for example `rust` or `py`. Unknown values are not an error.
+    pub language: String,
+}
+
+/// Response of [`crate::routes::HIGHLIGHT`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HighlightResponse {
+    /// HTML of the code's contents (no `<pre>` wrapper). Every source character is HTML-escaped; token colours
+    /// are CSS classes, never inline styles.
+    pub html: String,
+}
+
 /// Success without a payload.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ack {

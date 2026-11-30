@@ -26,5 +26,7 @@ pub const ANSWER_PERMISSION: &str = "/api/v1/sessions/permission";
 pub const RENAME_SESSION: &str = "/api/v1/sessions/rename";
 /// Close a session and stop its agent. Body: [`crate::api::SessionRef`]. Response: [`crate::api::Ack`].
 pub const CLOSE_SESSION: &str = "/api/v1/sessions/close";
+/// Syntax-highlight a code block. Body: [`crate::api::HighlightRequest`]. Response: [`crate::api::HighlightResponse`].
+pub const HIGHLIGHT: &str = "/api/v1/highlight";
 /// `GET`, upgrades to the event WebSocket.
 pub const EVENTS: &str = "/api/v1/events";

@@ -15,7 +15,7 @@ dirigent-protocol.workspace = true
 leptos.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["WebSocket", "MessageEvent", "CloseEvent", "Window", "Location", "Storage", "Element", "HtmlDivElement", "RequestCredentials"] }
+web-sys = { workspace = true, features = ["WebSocket", "MessageEvent", "CloseEvent", "Window", "Location", "Storage", "Element", "HtmlDivElement", "HtmlElement", "HtmlCollection", "DomRect", "RequestCredentials", "Navigator", "Clipboard"] }
 gloo-net = { workspace = true, features = ["http", "json"] }
 pulldown-cmark.workspace = true
 similar.workspace = true

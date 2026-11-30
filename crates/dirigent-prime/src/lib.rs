@@ -1,10 +1,14 @@
 //! Support for the Prime Agent daemon protocol.
 //!
-//! This is the P1-PT1 skeleton. It holds the protocol constants that every later part of the driver checks. The wire
-//! types, endpoint and client arrive in later tasks. Dirigent mirrors the wire types instead of linking Prime's
+//! It holds the protocol constants, the wire types, the endpoint handling and the daemon client. Dirigent mirrors the wire types instead of linking Prime's
 //! crates; see `docs/plans/P1-prime.md`.
 
+pub mod client;
+pub mod endpoint;
 pub mod wire;
+
+pub use client::{AgentFrame, ClientError, ClientOptions, ConnState, PeerCheck, PrimeClient, SessionFrame};
+pub use endpoint::{Endpoint, SpawnPolicy};
 
 /// Protocol name that a `daemon_hello` must carry.
 pub const DAEMON_PROTOCOL_NAME: &str = "prime-agent.daemon";

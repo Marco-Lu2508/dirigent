@@ -1353,6 +1353,7 @@ name = "dirigent-fake-prime"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "dirigent-prime",
  "serde",
  "serde_json",
  "tempfile",
@@ -1399,12 +1400,15 @@ dependencies = [
 name = "dirigent-prime"
 version = "0.0.1"
 dependencies = [
+ "dirigent-fake-prime",
  "pa-types",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

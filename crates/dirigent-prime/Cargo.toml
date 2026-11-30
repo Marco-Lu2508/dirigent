@@ -1,6 +1,6 @@
 [package]
 name = "dirigent-prime"
-description = "Native driver support for Prime Agent's daemon protocol (wire types, endpoint and client land in later tasks)."
+description = "Native driver support for Prime Agent's daemon protocol (wire types, endpoint and client)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,15 +11,17 @@ authors.workspace = true
 publish = false
 
 [dependencies]
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
+dirigent-fake-prime.workspace = true
 pa-types.workspace = true
-serde_json.workspace = true
 tempfile.workspace = true
-tokio.workspace = true
 
 [lints]
 workspace = true

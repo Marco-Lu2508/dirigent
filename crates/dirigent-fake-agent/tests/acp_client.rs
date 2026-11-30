@@ -257,15 +257,13 @@ async fn t8_crash_reports_exit_and_closes_session() {
 async fn t11_handshake_failure_includes_stderr() {
     within(async {
         let dir = tempfile::tempdir().unwrap();
-        let config = dirigent_acp::AcpSessionConfig {
-            command: dirigent_acp::AgentCommand {
-                program: "sh".to_owned(),
-                args: vec!["-c".to_owned(), "echo auth token missing >&2; exit 4".to_owned()],
-                env: Vec::new(),
-                env_remove_prefixes: Vec::new(),
-            },
-            cwd: dir.path().to_path_buf(),
+        let command = dirigent_acp::AgentCommand {
+            program: "sh".to_owned(),
+            args: vec!["-c".to_owned(), "echo auth token missing >&2; exit 4".to_owned()],
+            env: Vec::new(),
+            env_remove_prefixes: Vec::new(),
         };
+        let config = dirigent_acp::AcpSessionConfig::new(command, dir.path());
         let Err(error) = AcpSession::start(config).await else {
             panic!("a non-ACP command must not start a session");
         };

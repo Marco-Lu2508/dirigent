@@ -1,13 +1,13 @@
 //! Permission requests from the agent: they are stored until answered, cancelled or the session ends.
 
 use agent_client_protocol::v1::schema::{
-    PermissionOptionId, RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse,
-    SelectedPermissionOutcome,
+    PermissionOptionId, PermissionOptionKind as AcpOptionKind, RequestPermissionOutcome,
+    RequestPermissionRequest, RequestPermissionResponse, SelectedPermissionOutcome,
 };
 use agent_client_protocol::{Responder, V1};
 use dirigent_types::{
     PermissionOption, PermissionRequest, PermissionRequestId, PermissionResolution, SessionEventKind,
-    ToolCallId, TranscriptItem,
+    ToolCall, ToolCallId, ToolCallStatus, ToolCallUpdate, ToolKind, TranscriptItem,
 };
 use uuid::Uuid;
 
@@ -19,8 +19,11 @@ use crate::tool_map;
 pub(crate) struct Pending {
     /// Sends the outcome back to the agent. Consumed by the single answer.
     responder: Responder<RequestPermissionResponse, V1>,
-    /// Option ids the agent offered; only these may be selected.
-    options: Vec<PermissionOptionId>,
+    /// Option ids the agent offered, each with whether it rejects; only these may be selected.
+    options: Vec<(PermissionOptionId, bool)>,
+    /// The tool call card this request created because the agent never announced the call. The card is failed when
+    /// the request is rejected or cancelled; an approval is completed by the agent's own update.
+    materialised: Option<ToolCallId>,
 }
 
 /// Stores an incoming permission request and announces it to the consumer.
@@ -33,9 +36,17 @@ pub(crate) fn register(
     let tool_call_id = ToolCallId::new(request.tool_call.tool_call_id.0.to_string());
     let title = request.tool_call.fields.title.clone().unwrap_or_default();
     let options: Vec<PermissionOption> = request.options.iter().map(tool_map::permission_option).collect();
-    let offered = request.options.iter().map(|option| option.option_id.clone()).collect();
+    let offered =
+        request.options.iter().map(|option| (option.option_id.clone(), is_reject(option.kind))).collect();
+    // A request about a call the agent never announced (Hermes: `perm-check-N`, `edit-approval-N`, `clarify-*`)
+    // gets its card first; otherwise the agent's later update for the call would create a bare "Tool call" card.
+    let unannounced = lock(&shared.mapper).first_sight_of_tool(&request.tool_call.tool_call_id.0);
+    let materialised = unannounced.then(|| tool_call_id.clone());
+    if unannounced {
+        shared.emit(SessionEventKind::ItemAdded(TranscriptItem::ToolCall(card(request, &tool_call_id))));
+    }
     // Store before announcing, so an answer that arrives right away always finds the request.
-    lock(&shared.pending).insert(id.clone(), Pending { responder, options: offered });
+    lock(&shared.pending).insert(id.clone(), Pending { responder, options: offered, materialised });
     shared.emit(SessionEventKind::ItemAdded(TranscriptItem::PermissionRequest(PermissionRequest {
         id,
         tool_call_id: Some(tool_call_id),
@@ -43,6 +54,37 @@ pub(crate) fn register(
         options,
         resolution: None,
     })));
+}
+
+/// The card for a call that only a permission request mentions: what the request says, pending.
+fn card(request: &RequestPermissionRequest, id: &ToolCallId) -> ToolCall {
+    let update = tool_map::tool_call_update(request.tool_call.clone());
+    ToolCall {
+        id: id.clone(),
+        title: update.title.unwrap_or_else(|| "Tool call".to_owned()),
+        kind: update.kind.unwrap_or(ToolKind::Other),
+        status: update.status.unwrap_or(ToolCallStatus::Pending),
+        content: update.content.unwrap_or_default(),
+        locations: update.locations.unwrap_or_default(),
+        raw_input: update.raw_input,
+    }
+}
+
+fn is_reject(kind: AcpOptionKind) -> bool {
+    matches!(kind, AcpOptionKind::RejectOnce | AcpOptionKind::RejectAlways)
+}
+
+/// Marks the card a request created as failed: nobody ran the call.
+fn fail_card(shared: &Shared, id: ToolCallId) {
+    shared.emit(SessionEventKind::ToolCallUpdated(ToolCallUpdate {
+        id,
+        title: None,
+        kind: None,
+        status: Some(ToolCallStatus::Failed),
+        content: None,
+        locations: None,
+        raw_input: None,
+    }));
 }
 
 /// Answers a pending request with an offered option, or with "cancelled" for `None`.
@@ -64,7 +106,7 @@ pub(crate) fn answer(
             entry
                 .options
                 .iter()
-                .find(|offered| &*offered.0 == option)
+                .find(|(offered, _)| &*offered.0 == option)
                 .cloned()
                 .ok_or_else(|| AcpError::UnknownPermission(format!("option {option} was not offered")))?,
         ),
@@ -74,7 +116,8 @@ pub(crate) fn answer(
         return Err(AcpError::UnknownPermission(id.to_string()));
     };
     drop(pending);
-    let (response, resolution) = match selected {
+    let rejected = selected.as_ref().is_some_and(|(_, rejects)| *rejects);
+    let (response, resolution) = match selected.map(|(option, _)| option) {
         Some(option) => (
             RequestPermissionResponse::new(RequestPermissionOutcome::Selected(
                 SelectedPermissionOutcome::new(option.clone()),
@@ -86,8 +129,12 @@ pub(crate) fn answer(
             PermissionResolution::Cancelled,
         ),
     };
-    entry.responder.respond(response).map_err(|error| AcpError::Protocol(error.to_string()))?;
+    let Pending { responder, materialised, .. } = entry;
+    responder.respond(response).map_err(|error| AcpError::Protocol(error.to_string()))?;
     shared.emit(SessionEventKind::PermissionResolved { id: id.clone(), resolution });
+    if let Some(card) = materialised.filter(|_| rejected || option_id.is_none()) {
+        fail_card(shared, card);
+    }
     Ok(())
 }
 
@@ -102,5 +149,8 @@ pub(crate) fn cancel_all(shared: &Shared) {
             tracing::debug!(%error, "could not send cancelled permission outcome; the agent is gone");
         }
         shared.emit(SessionEventKind::PermissionResolved { id, resolution: PermissionResolution::Cancelled });
+        if let Some(card) = entry.materialised {
+            fail_card(shared, card);
+        }
     }
 }

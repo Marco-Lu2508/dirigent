@@ -4,6 +4,7 @@
 //! `pub const AGENT_ID`, add it to [`builtin`], and give it fixture tests under `tests/` (see
 //! `docs/plans/P1-history-parsers.md`, "Rules for every parser task"). [`claude`] is the reference implementation.
 
+pub mod antigravity;
 pub mod claude;
 pub mod cline;
 pub mod codebuddy;
@@ -29,6 +30,7 @@ use crate::source::HistorySource;
 #[must_use]
 pub fn builtin(env: &SourceEnv) -> Vec<Arc<dyn HistorySource>> {
     vec![
+        Arc::new(antigravity::AntigravitySource::new(env)),
         Arc::new(claude::ClaudeCodeSource::new(env)),
         Arc::new(cline::ClineSource::new(env)),
         Arc::new(codebuddy::CodeBuddySource::new(env)),

@@ -1,6 +1,8 @@
 //! Helpers shared by the integration tests.
 #![allow(dead_code, missing_docs, clippy::unwrap_used, clippy::expect_used)]
 
+pub mod antigravity_db;
+
 use std::path::{Path, PathBuf};
 
 use dirigent_history::timestamp::parse_rfc3339_ms;

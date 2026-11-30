@@ -171,7 +171,11 @@ impl Corpus {
                 user = format!("uniq{n} {user}");
             }
             let path = format!("{project}/src/{}.rs", self.vocabulary.sample(&mut rng));
-            items.push(TranscriptItem::UserMessage { id: MessageId::new(format!("u{turn}")), text: user });
+            items.push(TranscriptItem::UserMessage {
+                id: MessageId::new(format!("u{turn}")),
+                text: user,
+                attachments: Vec::new(),
+            });
             items.push(TranscriptItem::ToolCall(ToolCall {
                 id: ToolCallId::new(format!("t{turn}")),
                 title: format!("Read {path}"),

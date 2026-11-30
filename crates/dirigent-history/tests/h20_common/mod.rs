@@ -131,6 +131,7 @@ pub fn chat(turns: &[(&str, &str)]) -> Transcript {
         items.push(TranscriptItem::UserMessage {
             id: MessageId::new(format!("u{index}")),
             text: (*user).into(),
+            attachments: Vec::new(),
         });
         items.push(TranscriptItem::AgentMessage {
             id: MessageId::new(format!("a{index}")),

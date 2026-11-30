@@ -43,8 +43,13 @@ fn h20_1_turn_chunks_of_the_basic_fixture() {
 
     // A chunk over 32 KiB is cut on a character boundary: 'é' has two bytes, the leading 'x' shifts them.
     let long = format!("x{}", "é".repeat(40_000));
-    let transcript =
-        Transcript { items: vec![TranscriptItem::UserMessage { id: MessageId::new("u"), text: long }] };
+    let transcript = Transcript {
+        items: vec![TranscriptItem::UserMessage {
+            id: MessageId::new("u"),
+            text: long,
+            attachments: Vec::new(),
+        }],
+    };
     let chunks = turn_chunks(&transcript);
     assert_eq!(chunks.len(), 1);
     assert_eq!(chunks[0].text.len(), 32 * 1024 - 1, "the last whole character that fits");

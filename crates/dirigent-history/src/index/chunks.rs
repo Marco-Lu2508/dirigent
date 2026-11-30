@@ -34,12 +34,21 @@ pub fn turn_chunks(transcript: &Transcript) -> Vec<TurnChunk> {
         match item {
             TranscriptItem::AgentMessage { text, .. } => open.push(text),
             TranscriptItem::ToolCall(call) => open.push_tool_call(call),
+            // Agent-written text that is neither a reply nor a tool call is searchable as well.
+            TranscriptItem::AgentNote { text, .. } => open.push(text),
+            TranscriptItem::Question(question) => open.push(&question.message),
+            TranscriptItem::Compaction(compaction) => {
+                if let Some(summary) = &compaction.summary {
+                    open.push(summary);
+                }
+            }
             TranscriptItem::UserMessage { .. }
             | TranscriptItem::Thought { .. }
             | TranscriptItem::Plan { .. }
             | TranscriptItem::PermissionRequest(_)
             | TranscriptItem::TurnEnded { .. }
-            | TranscriptItem::Notice { .. } => {}
+            | TranscriptItem::Notice { .. }
+            | TranscriptItem::Unknown => {}
         }
     }
     open.finish_into(&mut chunks);
@@ -103,7 +112,7 @@ mod tests {
     use super::*;
 
     fn user(text: &str) -> TranscriptItem {
-        TranscriptItem::UserMessage { id: MessageId::new("u"), text: text.into() }
+        TranscriptItem::UserMessage { id: MessageId::new("u"), text: text.into(), attachments: Vec::new() }
     }
 
     fn agent(text: &str) -> TranscriptItem {

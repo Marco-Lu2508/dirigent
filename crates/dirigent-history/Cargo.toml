@@ -19,7 +19,6 @@ tantivy.workspace = true
 thiserror.workspace = true
 time.workspace = true
 # SQLite readers for database stores (H1): the workspace's bundled build, opened read-only.
-rusqlite.workspace = true
 # Logs the stale-data fallback of the read-only SQLite open.
 tracing.workspace = true
 

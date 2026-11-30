@@ -27,6 +27,7 @@ async fn run_with_inherited(
                 .to_owned(),
         ],
         env: agent_env,
+        env_remove_prefixes: Vec::new(),
     };
     let child = spawn_agent_with(&command, Path::new("."), inherited).expect("sh must spawn");
     let output = child.wait_with_output().await.expect("sh must finish");
@@ -52,7 +53,12 @@ async fn agent_does_not_inherit_dirigent_variables_but_gets_explicit_ones() {
 
 #[test]
 fn filter_removes_only_dirigent_prefixed_keys() {
-    let command = AgentCommand { program: "sh".to_owned(), args: Vec::new(), env: Vec::new() };
+    let command = AgentCommand {
+        program: "sh".to_owned(),
+        args: Vec::new(),
+        env: Vec::new(),
+        env_remove_prefixes: Vec::new(),
+    };
     let inherited = vec![
         pair("PATH", "/usr/bin"),
         pair("HOME", "/home/agent"),

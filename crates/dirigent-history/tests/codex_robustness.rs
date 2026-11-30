@@ -43,7 +43,11 @@ fn h2_4_the_edge_rollout_loads_what_it_can_and_counts_the_rest() {
     assert_eq!(loaded.meta.git_branch, None, "a string git field is not a branch");
     assert_eq!(loaded.meta.message_count, 2);
     let expected = vec![
-        TranscriptItem::UserMessage { id: MessageId::new("user-4"), text: "Edge prompt".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("user-4"),
+            text: "Edge prompt".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::AgentMessage { id: MessageId::new("agent-5"), text: "Edge reply".into() },
         TranscriptItem::ToolCall(ToolCall {
             id: ToolCallId::new("c9"),

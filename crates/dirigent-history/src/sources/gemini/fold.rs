@@ -52,6 +52,7 @@ pub(super) fn fold(metadata: &Map<String, Value>, messages: &[Value], collect: b
                         SessionEventKind::ItemAdded(TranscriptItem::UserMessage {
                             id: MessageId::new(id),
                             text,
+                            attachments: Vec::new(),
                         })
                     });
                 }

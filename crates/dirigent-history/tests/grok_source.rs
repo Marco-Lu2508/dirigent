@@ -106,6 +106,7 @@ fn grok_3_load_builds_the_expected_transcript() {
         TranscriptItem::UserMessage {
             id: MessageId::new("grok-0"),
             text: "Please fix the typo in README.md".into(),
+            attachments: Vec::new(),
         },
         // The completed update replaces the cumulative output and sets the status.
         TranscriptItem::ToolCall(ToolCall {
@@ -151,7 +152,8 @@ fn grok_4_tolerates_bad_and_truncated_lines() {
         vec![
             TranscriptItem::UserMessage {
                 id: MessageId::new("grok-0"),
-                text: "Check the build\nand report".into()
+                text: "Check the build\nand report".into(),
+                attachments: Vec::new()
             },
             // A non-text chunk is ignored; the next text starts a new message.
             TranscriptItem::AgentMessage { id: MessageId::new("grok-4"), text: "Build passes.".into() },

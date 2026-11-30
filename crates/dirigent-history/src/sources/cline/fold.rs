@@ -94,7 +94,11 @@ fn fold_user(out: &mut Folded, index: usize, msg: &Msg) {
     }
     out.message_count = out.message_count.saturating_add(1);
     let id = MessageId::new(format!("user-{index}"));
-    out.emit(&SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text: prompt }));
+    out.emit(&SessionEventKind::ItemAdded(TranscriptItem::UserMessage {
+        id,
+        text: prompt,
+        attachments: Vec::new(),
+    }));
 }
 
 /// `(tool call id, failed, output text)` of every `tool_result` block of a user message.

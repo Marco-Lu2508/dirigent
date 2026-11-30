@@ -85,6 +85,7 @@ fn main_items() -> Vec<TranscriptItem> {
         TranscriptItem::UserMessage {
             id: MessageId::new("p02"),
             text: "Read the README and fix the typo".into(),
+            attachments: Vec::new(),
         },
         TranscriptItem::Thought { id: MessageId::new("p03#thought"), text: "Plan: read README".into() },
         call(
@@ -186,7 +187,11 @@ fn h4_4_edge_fixture_loads_what_it_can() {
     assert_eq!(
         loaded.transcript.items,
         [
-            TranscriptItem::UserMessage { id: MessageId::new("u1"), text: "Hello edge".into() },
+            TranscriptItem::UserMessage {
+                id: MessageId::new("u1"),
+                text: "Hello edge".into(),
+                attachments: Vec::new()
+            },
             TranscriptItem::AgentMessage { id: MessageId::new("a1#text"), text: "Reply one".into() },
             TranscriptItem::Notice { level: NoticeLevel::Error, text: "rate limited".into() },
         ]

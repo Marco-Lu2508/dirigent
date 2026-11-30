@@ -55,7 +55,11 @@ fn h7_c4_the_edge_fixture_loads_what_it_can_and_counts_the_rest() {
     let loaded = source().load(&entry(EDGE).location).unwrap();
     assert_eq!(loaded.skipped_lines, 2, "the invalid line and the truncated last record");
     let expected = vec![
-        TranscriptItem::UserMessage { id: MessageId::new("e-1"), text: "Hello edge".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("e-1"),
+            text: "Hello edge".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::AgentMessage {
             id: MessageId::new("e-2#1"),
             text: "Answer with bad block before.".into(),

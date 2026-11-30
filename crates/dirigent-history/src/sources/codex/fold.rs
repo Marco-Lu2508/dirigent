@@ -118,7 +118,9 @@ impl Folder {
         }
         self.out.message_count = self.out.message_count.saturating_add(1);
         let id = MessageId::new(id);
-        self.emit(move || SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text }));
+        self.emit(move || {
+            SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text, attachments: Vec::new() })
+        });
     }
 
     /// Counts a message and shows it as agent text.

@@ -61,7 +61,11 @@ fn at(path: &str) -> Vec<ToolLocation> {
 
 fn main_session_items() -> Vec<TranscriptItem> {
     vec![
-        TranscriptItem::UserMessage { id: msg("user-0"), text: "Add a unit test for parse_port".into() },
+        TranscriptItem::UserMessage {
+            id: msg("user-0"),
+            text: "Add a unit test for parse_port".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::Thought { id: msg("msg-1#thought"), text: "Look at parse_port first.".into() },
         TranscriptItem::AgentMessage { id: msg("msg-1"), text: "I'll read the source.".into() },
         TranscriptItem::ToolCall(ToolCall {
@@ -86,7 +90,11 @@ fn main_session_items() -> Vec<TranscriptItem> {
             raw_input: Some(json!({ "path": LIB, "content": "#[test] fn parses() {}" })),
         }),
         TranscriptItem::AgentMessage { id: msg("msg-6"), text: "The write failed. Trying again.".into() },
-        TranscriptItem::UserMessage { id: msg("user-7"), text: "Thanks, also run the tests".into() },
+        TranscriptItem::UserMessage {
+            id: msg("user-7"),
+            text: "Thanks, also run the tests".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::Notice { level: NoticeLevel::Info, text: "Context compacted".into() },
         TranscriptItem::Notice { level: NoticeLevel::Error, text: "API key expired.".into() },
         TranscriptItem::AgentMessage { id: msg("msg-10"), text: "Tests pass.".into() },
@@ -148,7 +156,7 @@ fn c4_edge_file_skips_what_it_cannot_read() {
     assert_eq!(
         loaded.transcript.items,
         vec![
-            TranscriptItem::UserMessage { id: msg("user-2"), text: "Hello".into() },
+            TranscriptItem::UserMessage { id: msg("user-2"), text: "Hello".into(), attachments: Vec::new() },
             TranscriptItem::AgentMessage { id: msg("msg-3"), text: "Hi".into() },
         ]
     );
@@ -268,7 +276,11 @@ fn c11_legacy_task_takes_its_title_from_task_history() {
     assert_eq!(
         loaded.transcript.items,
         vec![
-            TranscriptItem::UserMessage { id: msg("user-0"), text: "Explain the build script".into() },
+            TranscriptItem::UserMessage {
+                id: msg("user-0"),
+                text: "Explain the build script".into(),
+                attachments: Vec::new()
+            },
             TranscriptItem::AgentMessage {
                 id: msg("msg-1"),
                 text: "The build script compiles the crate.".into()

@@ -248,8 +248,14 @@ pub fn build_drivers(specs: &[AgentSpec], path_var: Option<&OsStr>) -> Vec<Arc<d
                 protocol: AgentProtocol::Acp,
                 available,
                 description: spec.description.clone(),
+                runtime: None,
             };
-            let command = AgentCommand { program: spec.command.clone(), args: spec.args.clone(), env: spec.env.clone() };
+            let command = AgentCommand {
+                program: spec.command.clone(),
+                args: spec.args.clone(),
+                env: spec.env.clone(),
+                env_remove_prefixes: Vec::new(),
+            };
             Arc::new(AcpDriver::new(AcpAgentConfig { info, command })) as Arc<dyn AgentDriver>
         })
         .collect()

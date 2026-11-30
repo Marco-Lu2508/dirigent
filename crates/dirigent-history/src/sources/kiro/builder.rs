@@ -114,7 +114,11 @@ impl Builder {
         let id = message_id.unwrap_or_else(|| self.fresh_id("kiro-user"));
         self.out.message_count += 1;
         self.emit(move || {
-            SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id: MessageId::new(id), text })
+            SessionEventKind::ItemAdded(TranscriptItem::UserMessage {
+                id: MessageId::new(id),
+                text,
+                attachments: Vec::new(),
+            })
         });
     }
 

@@ -90,6 +90,7 @@ fn gemini_c3_transcript_of_the_main_json_session() {
         TranscriptItem::UserMessage {
             id: MessageId::new("m-1"),
             text: "Read the README and summarise it.".into(),
+            attachments: Vec::new(),
         },
         TranscriptItem::Thought {
             id: MessageId::new("m-2#thought"),
@@ -108,7 +109,11 @@ fn gemini_c3_transcript_of_the_main_json_session() {
             locations: vec![dirigent_types::ToolLocation { path: readme.into(), line: None }],
             raw_input: Some(serde_json::json!({ "file_path": readme })),
         }),
-        TranscriptItem::UserMessage { id: MessageId::new("m-3"), text: "Now fix the typo in main.rs".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("m-3"),
+            text: "Now fix the typo in main.rs".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::AgentMessage {
             id: MessageId::new("m-4#text"),
             text: "I could not apply the fix.".into(),
@@ -136,6 +141,7 @@ fn gemini_c4_jsonl_replay_skips_bad_lines_and_applies_set() {
     let expected = vec![TranscriptItem::UserMessage {
         id: MessageId::new("j-4"),
         text: "Prompt after the list was replaced".into(),
+        attachments: Vec::new(),
     }];
     assert_eq!(loaded.transcript.items, expected);
     assert_eq!(loaded.meta.title.as_deref(), Some("Summary of the replaced list"), "$set.summary wins");
@@ -188,7 +194,11 @@ fn gemini_9_rewind_drops_the_target_and_everything_after() {
     std::fs::write(&file, lines.join("\n")).unwrap();
     let source = GeminiCliSource::with_base_dir(dir.path());
     let loaded = source.load(&SourceLocation::file(&file)).unwrap();
-    let expected = vec![TranscriptItem::UserMessage { id: MessageId::new("r-1"), text: "kept".into() }];
+    let expected = vec![TranscriptItem::UserMessage {
+        id: MessageId::new("r-1"),
+        text: "kept".into(),
+        attachments: Vec::new(),
+    }];
     assert_eq!(loaded.transcript.items, expected);
 }
 

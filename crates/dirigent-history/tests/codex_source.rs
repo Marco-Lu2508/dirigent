@@ -94,6 +94,7 @@ fn h2_3_transcript_of_the_main_session() {
         TranscriptItem::UserMessage {
             id: MessageId::new("user-3"),
             text: "List the files and fix the typo in README.md".into(),
+            attachments: Vec::new(),
         },
         TranscriptItem::Thought {
             id: MessageId::new("reasoning-5"),
@@ -135,7 +136,11 @@ fn h2_3_transcript_of_the_main_session() {
             id: MessageId::new("agent-13"),
             text: "I listed the files and fixed the typo in README.md.".into(),
         },
-        TranscriptItem::UserMessage { id: MessageId::new("user-15"), text: "Now show the git status".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("user-15"),
+            text: "Now show the git status".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::ToolCall(ToolCall {
             id: ToolCallId::new("call_04"),
             title: "git status --short".into(),
@@ -239,7 +244,11 @@ fn h2_12_usage_is_the_last_cumulative_count_with_cache_split_out() {
 fn h2_14_an_older_file_without_event_messages_keeps_its_prompts_and_replies() {
     let items = source().load(&entry_for(&rollout(SECOND)).location).unwrap().transcript.items;
     let expected = vec![
-        TranscriptItem::UserMessage { id: MessageId::new("user-4"), text: "Explain the build script".into() },
+        TranscriptItem::UserMessage {
+            id: MessageId::new("user-4"),
+            text: "Explain the build script".into(),
+            attachments: Vec::new(),
+        },
         TranscriptItem::AgentMessage {
             id: MessageId::new("agent-6"),
             text: "The build script compiles the Rust crates.".into(),
@@ -247,6 +256,7 @@ fn h2_14_an_older_file_without_event_messages_keeps_its_prompts_and_replies() {
         TranscriptItem::UserMessage {
             id: MessageId::new("user-7"),
             text: "Thanks, which crate is first?".into(),
+            attachments: Vec::new(),
         },
         TranscriptItem::AgentMessage {
             id: MessageId::new("agent-8"),

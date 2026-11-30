@@ -65,7 +65,9 @@ fn fold_user(acc: &mut Acc, id: &str, message: &Value) {
     }
     acc.message_count += 1;
     let id = MessageId::new(id);
-    acc.emit(move || SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text }));
+    acc.emit(move || {
+        SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text, attachments: Vec::new() })
+    });
 }
 
 /// One assistant message: its thoughts, its text (joined, one item), its tool calls, then its stop reason and

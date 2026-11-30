@@ -72,7 +72,7 @@ fn call(
 }
 
 fn user(id: &str, text: &str) -> TranscriptItem {
-    TranscriptItem::UserMessage { id: MessageId::new(id), text: text.into() }
+    TranscriptItem::UserMessage { id: MessageId::new(id), text: text.into(), attachments: Vec::new() }
 }
 
 fn agent_text(id: &str, text: &str) -> TranscriptItem {

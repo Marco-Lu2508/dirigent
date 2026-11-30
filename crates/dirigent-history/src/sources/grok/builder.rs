@@ -104,7 +104,11 @@ impl Builder {
         }
         self.out.message_count = self.out.message_count.saturating_add(1);
         let id = MessageId::new(format!("grok-{index}"));
-        self.emit(&SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text: text.to_owned() }));
+        self.emit(&SessionEventKind::ItemAdded(TranscriptItem::UserMessage {
+            id,
+            text: text.to_owned(),
+            attachments: Vec::new(),
+        }));
     }
 
     fn chunk(&mut self, index: u32, open: Open, update: &Value) {

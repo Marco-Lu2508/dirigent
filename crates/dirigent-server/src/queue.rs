@@ -11,15 +11,15 @@ use axum::routing::post;
 use axum::{Json, Router};
 use dirigent_drivers::{DriverError, SessionCommand};
 use dirigent_protocol::api::{
-    ErrorCode, QueueAddRequest, QueueItemRef, QueueReorderRequest, QueueResponse, QueueUpdateRequest, SessionRef,
-    SteerRequest, SteerResponse,
+    ErrorCode, QueueAddRequest, QueueItemRef, QueueReorderRequest, QueueResponse, QueueUpdateRequest,
+    SessionRef, SteerRequest, SteerResponse,
 };
 use dirigent_protocol::routes;
 use dirigent_store::StoreError;
 use dirigent_types::{
     AgentCapabilities, AttachmentId, AttachmentKind, AttachmentMeta, NoticeLevel, PromptInput, QueueItemId,
-    QueueState, QueuedMessage, SessionEvent, SessionEventKind, SessionId, SessionInfo, SessionState, SteerMode,
-    StopReason, TranscriptItem,
+    QueueState, QueuedMessage, SessionEvent, SessionEventKind, SessionId, SessionInfo, SessionState,
+    SteerMode, StopReason, TranscriptItem,
 };
 use futures::future::BoxFuture;
 use tokio::sync::{Mutex, oneshot};
@@ -85,7 +85,10 @@ pub(crate) fn router() -> Router<AppState> {
 /// # Errors
 ///
 /// See [`add_message`].
-async fn add(State(state): State<AppState>, Json(req): Json<QueueAddRequest>) -> Result<Json<QueueResponse>, HttpError> {
+async fn add(
+    State(state): State<AppState>,
+    Json(req): Json<QueueAddRequest>,
+) -> Result<Json<QueueResponse>, HttpError> {
     let queue = add_message(&state, req).await?;
     Ok(Json(QueueResponse { queue }))
 }
@@ -200,7 +203,10 @@ async fn check_attachments(
 /// # Errors
 ///
 /// See [`steer_message`].
-async fn steer(State(state): State<AppState>, Json(req): Json<SteerRequest>) -> Result<Json<SteerResponse>, HttpError> {
+async fn steer(
+    State(state): State<AppState>,
+    Json(req): Json<SteerRequest>,
+) -> Result<Json<SteerResponse>, HttpError> {
     let mode = steer_message(&state, req).await?;
     Ok(Json(SteerResponse { mode }))
 }
@@ -232,7 +238,8 @@ async fn steer_message(state: &AppState, req: SteerRequest) -> Result<SteerMode,
     match outcome.await {
         Ok(Ok(mode)) => Ok(mode),
         Ok(Err(DriverError::NoActiveTurn)) => {
-            let call = PromptCall { text: req.text, attachments: req.attachments, origin: PromptOrigin::User };
+            let call =
+                PromptCall { text: req.text, attachments: req.attachments, origin: PromptOrigin::User };
             send_prompt(state, &id, call).await?;
             Ok(SteerMode::SentAsPrompt)
         }
@@ -274,7 +281,10 @@ async fn update(
 /// # Errors
 ///
 /// `NotFound` for an unknown item.
-async fn remove(State(state): State<AppState>, Json(req): Json<QueueItemRef>) -> Result<Json<QueueResponse>, HttpError> {
+async fn remove(
+    State(state): State<AppState>,
+    Json(req): Json<QueueItemRef>,
+) -> Result<Json<QueueResponse>, HttpError> {
     let queue = load_queue(&state, &req.session_id).await?;
     find_item(&queue, &req.item_id)?;
     let store = Arc::clone(&state.store);
@@ -305,7 +315,10 @@ async fn reorder(
 /// # Errors
 ///
 /// `Internal` when the store fails.
-async fn clear(State(state): State<AppState>, Json(req): Json<SessionRef>) -> Result<Json<QueueResponse>, HttpError> {
+async fn clear(
+    State(state): State<AppState>,
+    Json(req): Json<SessionRef>,
+) -> Result<Json<QueueResponse>, HttpError> {
     let store = Arc::clone(&state.store);
     let target = req.session_id.clone();
     run(move || store.queue_clear(&target)).await?;
@@ -318,13 +331,17 @@ async fn clear(State(state): State<AppState>, Json(req): Json<SessionRef>) -> Re
 /// # Errors
 ///
 /// `NotFound` for an unknown session.
-async fn resume(State(state): State<AppState>, Json(req): Json<SessionRef>) -> Result<Json<QueueResponse>, HttpError> {
-    load_session(&state, &req.session_id).await?;
+async fn resume(
+    State(state): State<AppState>,
+    Json(req): Json<SessionRef>,
+) -> Result<Json<QueueResponse>, HttpError> {
+    let info = load_session(&state, &req.session_id).await?;
     let store = Arc::clone(&state.store);
     let target = req.session_id.clone();
     run(move || store.queue_set_paused(&target, false)).await?;
     changed(&state, &req.session_id).await?;
-    if state.sessions.is_live(&req.session_id) {
+    // A running turn flushes the queue itself when it ends; sending now would only be refused as busy.
+    if info.state == SessionState::Idle && state.sessions.is_live(&req.session_id) {
         flush(state.clone(), req.session_id.clone()).await;
     }
     let queue = changed(&state, &req.session_id).await?;
@@ -395,7 +412,10 @@ impl SessionHook for QueueHook {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let lost = batch.iter().any(|k| {
-                matches!(k, SessionEventKind::StateChanged(SessionState::Failed { .. } | SessionState::Closed))
+                matches!(
+                    k,
+                    SessionEventKind::StateChanged(SessionState::Failed { .. } | SessionState::Closed)
+                )
             });
             if lost {
                 pause(ctx.state, id).await;

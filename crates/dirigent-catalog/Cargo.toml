@@ -15,6 +15,7 @@ testkit = []
 
 [dependencies]
 bzip2.workspace = true
+dirigent-types.workspace = true
 flate2.workspace = true
 futures.workspace = true
 # rustls with its default crypto provider (aws-lc-rs), so every reqwest client in the workspace works unchanged.
@@ -24,11 +25,18 @@ sha2.workspace = true
 tar.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 zip.workspace = true
+
+# Terminal sign-ins (the login runner) need a Unix PTY.
+[target.'cfg(unix)'.dependencies]
+pty-process.workspace = true
+rustix.workspace = true
 
 [dev-dependencies]
 dirigent-catalog = { path = ".", features = ["testkit"] }
 tempfile.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

@@ -8,9 +8,15 @@
 pub mod archive;
 pub mod error;
 pub mod fetch;
+#[cfg(unix)]
+pub mod login;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 
 pub use archive::{ArchiveFormat, UnpackLimits, UnpackReport, unpack};
 pub use error::{ArchiveError, FetchError};
 pub use fetch::{DownloadPolicy, Downloader, FetchRequest, FetchSource, Fetched, Mirror, Progress};
+#[cfg(unix)]
+pub use login::{
+    LoginCommand, LoginError, LoginHandle, LoginLimits, LoginRunner, LoginStatus, find_urls, strip_ansi,
+};

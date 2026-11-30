@@ -105,7 +105,7 @@ async fn requests_carry_distinct_single_use_tickets_against_the_fake() {
     let http = Arc::new(NativeHttp::new(&base, tickets.clone()).expect("client"));
     for _ in 0..5 {
         let body: Value = http.get("/api/skills", "default").await.expect("get");
-        assert_eq!(body, json!({"skills": []}));
+        assert_eq!(body, json!([]));
     }
     let concurrent: Vec<_> = (0..10)
         .map(|_| {

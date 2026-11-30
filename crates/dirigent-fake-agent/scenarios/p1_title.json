@@ -1,0 +1,13 @@
+{
+  "chunk_delay_ms": 0,
+  "title": "Fix login bug",
+  "prompts": [
+    {
+      "steps": [
+        { "title": "Renamed run" },
+        { "user_chunk": "hi" },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

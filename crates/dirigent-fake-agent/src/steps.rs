@@ -11,7 +11,68 @@ use agent_client_protocol::v1::schema::{
 use serde_json::json;
 
 use crate::runner::{Flow, Stream, Turn, bare_tool_update, wait_for_cancel};
-use crate::scenario::{ElicitationSpec, PermissionSpec, ToolUpdateSpec};
+use crate::scenario::{
+    CommandSpec, CompactionSpec, CompactionState, ElicitationSpec, PermissionSpec, ToolUpdateSpec, UsageSpec,
+};
+
+/// Builds a `usage_update` from scripted numbers; the cost key is left out when the scenario has no cost.
+#[must_use]
+pub fn usage_update(spec: &UsageSpec) -> agent_client_protocol::v1::schema::SessionUpdate {
+    use agent_client_protocol::v1::schema::{Cost, SessionUpdate, UsageUpdate};
+    let mut update = UsageUpdate::new(spec.used, spec.size);
+    if let Some(cost) = &spec.cost {
+        update = update.cost(Cost::new(cost.amount, cost.currency.clone()));
+    }
+    SessionUpdate::UsageUpdate(update)
+}
+
+/// Builds an `available_commands_update` from scripted commands.
+#[must_use]
+pub fn commands_update(commands: &[CommandSpec]) -> agent_client_protocol::v1::schema::SessionUpdate {
+    use agent_client_protocol::v1::schema::{
+        AvailableCommand, AvailableCommandInput, AvailableCommandsUpdate, SessionUpdate,
+        UnstructuredCommandInput,
+    };
+    let list = commands
+        .iter()
+        .map(|c| {
+            let mut command = AvailableCommand::new(c.name.clone(), c.description.clone());
+            if let Some(hint) = &c.input_hint {
+                command = command
+                    .input(AvailableCommandInput::Unstructured(UnstructuredCommandInput::new(hint.clone())));
+            }
+            command
+        })
+        .collect();
+    SessionUpdate::AvailableCommandsUpdate(AvailableCommandsUpdate::new(list))
+}
+
+/// Builds a `session_info_update` that sets the session title.
+#[must_use]
+pub fn title_update(title: &str) -> agent_client_protocol::v1::schema::SessionUpdate {
+    use agent_client_protocol::v1::schema::{SessionInfoUpdate, SessionUpdate};
+    SessionUpdate::SessionInfoUpdate(SessionInfoUpdate::new().title(title.to_owned()))
+}
+
+/// Sends the `compaction_update` frames of one compaction step, in order.
+///
+/// # Errors
+/// Returns an error if the connection to the client fails.
+pub fn compaction(turn: &Turn, spec: &CompactionSpec) -> Result<(), Error> {
+    use agent_client_protocol::v1::schema::{
+        CompactionStatus, CompactionUpdate, ContentBlock, SessionUpdate, TextContent,
+    };
+    let status = match spec.status {
+        CompactionState::InProgress => CompactionStatus::InProgress,
+        CompactionState::Completed => CompactionStatus::Completed,
+        CompactionState::Failed => CompactionStatus::Failed,
+    };
+    let mut update = CompactionUpdate::new(spec.id.clone(), status);
+    if let Some(summary) = &spec.summary {
+        update = update.summary(vec![ContentBlock::Text(TextContent::new(summary.clone()))]);
+    }
+    turn.notify(SessionUpdate::CompactionUpdate(update))
+}
 
 /// Builds the field changes of a `tool_update` step.
 #[must_use]
@@ -112,4 +173,55 @@ pub async fn read_file(turn: &mut Turn, path: &Path) -> Result<(), Error> {
         Err(error) => format!("read error: {error}"),
     };
     turn.stream_text(&text, Stream::Message).await
+}
+
+/// Values substituted into a message step for one turn.
+#[derive(Debug, Clone, Default)]
+pub struct Vars {
+    /// Comma list describing the prompt blocks, for example `text,image:image/png:8,resource:text/plain`.
+    pub blocks: String,
+    /// Session id of the turn.
+    pub session: String,
+    /// How the session started: `new`, `resume:<id>` or `load:<id>`.
+    pub resumed: String,
+    /// Working directory the session was created with.
+    pub cwd: String,
+}
+
+impl Vars {
+    /// Replaces every known placeholder in `text`.
+    #[must_use]
+    pub fn apply(&self, text: &str) -> String {
+        text.replace("{blocks}", &self.blocks)
+            .replace("{session}", &self.session)
+            .replace("{resumed}", &self.resumed)
+            .replace("{cwd}", &self.cwd)
+    }
+}
+
+/// Describes each prompt block as `text`, `image:<mime>:<base64 length>`, `resource:<mime>` or `link`.
+#[must_use]
+pub fn describe_blocks(blocks: &[ContentBlock]) -> String {
+    blocks
+        .iter()
+        .map(|block| match block {
+            ContentBlock::Text(_) => "text".to_owned(),
+            ContentBlock::Image(image) => format!("image:{}:{}", image.mime_type, image.data.len()),
+            ContentBlock::Resource(resource) => {
+                let mime = match &resource.resource {
+                    agent_client_protocol::v1::schema::EmbeddedResourceResource::TextResourceContents(t) => {
+                        t.mime_type.clone().unwrap_or_default()
+                    }
+                    agent_client_protocol::v1::schema::EmbeddedResourceResource::BlobResourceContents(b) => {
+                        b.mime_type.clone().unwrap_or_default()
+                    }
+                    _ => String::new(),
+                };
+                format!("resource:{mime}")
+            }
+            ContentBlock::ResourceLink(_) => "link".to_owned(),
+            _ => "other".to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
 }

@@ -5,6 +5,7 @@
 
 pub mod client;
 pub mod endpoint;
+pub mod map;
 pub mod wire;
 
 pub use client::{AgentFrame, ClientError, ClientOptions, ConnState, PeerCheck, PrimeClient, SessionFrame};

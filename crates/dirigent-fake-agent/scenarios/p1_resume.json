@@ -1,0 +1,16 @@
+{
+  "chunk_delay_ms": 0,
+  "capabilities": { "load_session": true, "resume": true },
+  "history": [
+    { "role": "user", "text": "earlier question" },
+    { "role": "agent", "text": "earlier answer" }
+  ],
+  "prompts": [
+    {
+      "steps": [
+        { "message": "{resumed}" },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

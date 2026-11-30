@@ -7,7 +7,9 @@ use std::process::ExitCode;
 
 use anyhow::Context;
 use clap::{Args, Parser, Subcommand};
-use dirigent_server::agents_config::{FAKE_AGENT_BINARY, build_drivers, configured_specs};
+use dirigent_server::agents_config::{
+    FAKE_AGENT_BINARY, build_drivers, build_hermes_drivers, configured_specs, load_hermes_agents,
+};
 use dirigent_server::app::{AppState, build_app};
 use dirigent_server::cli::{healthcheck, rotate_token};
 use dirigent_server::config::ServerConfig;
@@ -161,7 +163,10 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let specs =
         configured_specs(&agents_path, fake_agent.as_deref()).context("cannot load the agents file")?;
     let path_var = std::env::var_os("PATH");
-    let drivers = build_drivers(&specs, path_var.as_deref());
+    let mut drivers = build_drivers(&specs, path_var.as_deref());
+    let hermes =
+        load_hermes_agents(&agents_path).context("cannot load the Hermes entries of the agents file")?;
+    drivers.extend(build_hermes_drivers(&hermes, path_var.as_deref()));
     tracing::info!(agents = drivers.len(), "agents configured");
 
     // Recovery of stranded sessions runs in `AppState::new`, so a rebuilt app recovers them too.

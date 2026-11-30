@@ -54,6 +54,11 @@ fn fail(text: &str, code: u8) -> ExitCode {
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    // The real CLI takes `-p <profile>` before any command; the gateway commands do not depend on it.
+    let args = match args.as_slice() {
+        ["-p", _, rest @ ..] if rest.first() == Some(&"gateway") => rest.to_vec(),
+        _ => args,
+    };
     match args.as_slice() {
         ["--version"] => {
             say(&format!("Hermes Agent v{VERSION} (fake)"));

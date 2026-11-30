@@ -1,8 +1,13 @@
 //! `dirigent-fake-agent`: a scripted ACP v1 agent over stdio, used by tests. Never calls a model.
 
 mod agent;
+mod controls;
+mod handlers;
+mod legacy;
+mod login;
 mod runner;
 mod scenario;
+mod session;
 mod steps;
 
 use std::path::PathBuf;
@@ -28,10 +33,25 @@ fn script_path(args: &[String]) -> anyhow::Result<Option<PathBuf>> {
     Ok(std::env::var_os(SCRIPT_ENV).map(PathBuf::from))
 }
 
+/// Runs `--login`: reads the code from stdin and exits with the login result.
+fn run_login(args: &[String]) -> anyhow::Result<i32> {
+    let state_file = match script_path(args)? {
+        Some(path) => Scenario::load(&path)?.auth.and_then(|a| a.state_file),
+        None => None,
+    };
+    let stdin = std::io::stdin();
+    let mut input = stdin.lock();
+    let mut out = std::io::stdout().lock();
+    Ok(login::run(state_file.as_deref(), &mut input, &mut out)?)
+}
+
 /// Starts the agent: loads the scenario (or the echo default) and serves ACP on stdio.
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--login") {
+        std::process::exit(run_login(&args)?);
+    }
     let scenario = match script_path(&args)? {
         Some(path) => Scenario::load(&path)?,
         None => Scenario::echo(),

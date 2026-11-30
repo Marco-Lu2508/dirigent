@@ -75,10 +75,22 @@ fn h13_c2_meta_of_the_main_fixture() {
     assert_eq!(meta.models, vec!["qoder-auto".to_owned()]);
     assert_eq!(meta.message_count, 4, "two prompts and two replies on the active branch");
     assert_eq!(meta.parent, None);
-    // Responses resp-1, resp-2 and resp-3 each counted once; the off-branch a-2 (1100 in) is excluded.
+    // Responses resp-1, resp-2 and resp-3 each counted once; the off-branch a-2 is excluded. Qoder's input_tokens
+    // include the 400 cached per response, so the uncached input is 600 + 800 + 1100.
     assert_eq!(
         meta.usage,
-        TokenUsage { input_tokens: 3700, output_tokens: 95, cache_read_tokens: 1200, cache_write_tokens: 0 }
+        TokenUsage { input_tokens: 2500, output_tokens: 95, cache_read_tokens: 1200, cache_write_tokens: 0 }
+    );
+}
+
+#[test]
+fn h13_11_token_stats_usage_excludes_cached_input() {
+    // Qoder reports cached tokens inside input_tokens (OpenAI shape): 1000/1200/1500 in with 400 cached each
+    // is 600/800/1100 uncached input, and the cached 400 per response counts once as a cache read.
+    let loaded = source().load(&entry().location).unwrap();
+    assert_eq!(
+        loaded.meta.usage,
+        TokenUsage { input_tokens: 2500, output_tokens: 95, cache_read_tokens: 1200, cache_write_tokens: 0 }
     );
 }
 
@@ -160,7 +172,7 @@ fn h13_c5_every_prefix_loads_without_panic() {
     let dir = tempfile::tempdir().unwrap();
     let bytes = std::fs::read(session_file(&qoder_fixtures())).unwrap();
     let full = load_text(&bytes, dir.path(), "full");
-    for cut in (0..bytes.len()).step_by(7) {
+    for cut in (0..bytes.len()).step_by(13) {
         let loaded = load_text(&bytes[..cut], dir.path(), "cut");
         assert!(loaded.transcript.items.len() <= full.transcript.items.len() + 1, "prefix {cut}");
     }

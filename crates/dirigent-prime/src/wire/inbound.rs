@@ -9,6 +9,8 @@ use super::event::{EventWire, parse_event};
 use super::payload::{ErrorInfo, EventMeta, Hello, RosterEntryWire};
 
 /// A server frame.
+// `SessionEvent` carries a whole message by value; boxing it would change the public field types.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Inbound {

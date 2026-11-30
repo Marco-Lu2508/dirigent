@@ -1,0 +1,43 @@
+{
+  "chunk_delay_ms": 0,
+  "capabilities": { "image": true, "embedded_context": true, "load_session": true, "resume": true },
+  "commands": [ { "name": "init", "description": "Create an agents file", "input_hint": "path" } ],
+  "title": "Context run",
+  "prompts": [
+    {
+      "match": "usage-cost",
+      "steps": [
+        { "usage": { "used": 10, "size": 100, "cost": { "amount": 0.5, "currency": "USD" } } },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "usage",
+      "steps": [
+        { "usage": { "used": 1234, "size": 200000 } },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "compact",
+      "steps": [
+        { "compaction": { "id": "c1", "status": "in_progress" } },
+        { "compaction": { "id": "c1", "status": "completed", "summary": "Summary." } },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "step-commands",
+      "steps": [
+        { "commands": [ { "name": "help", "description": "Show help" } ] },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "steps": [
+        { "message": "{session} {resumed} {cwd}" },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

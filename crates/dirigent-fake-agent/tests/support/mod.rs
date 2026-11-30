@@ -165,6 +165,17 @@ pub fn call_with(
     }
 }
 
+/// Sends a request and returns the whole response message, `result` or `error`, ignoring updates before it.
+pub fn call_raw(agent: &mut FakeAgent, method: &str, params: Value) -> Value {
+    let id = agent.send_request(method, params);
+    loop {
+        let msg = agent.next_message();
+        if is_response_to(&msg, id) {
+            return msg;
+        }
+    }
+}
+
 /// Like [`call_with`], but fails the test if the agent sends a request it did not expect.
 pub fn call(agent: &mut FakeAgent, method: &str, params: Value) -> (Value, Vec<Value>) {
     call_with(agent, method, params, |_, req| panic!("unexpected agent request: {req}"))

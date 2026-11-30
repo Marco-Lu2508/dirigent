@@ -218,6 +218,8 @@ pub struct ConnectionStateWire {
     pub session_file: Option<String>,
     /// Session id.
     pub session_id: Option<String>,
+    /// Thinking levels the model offers, in order.
+    pub available_thinking_levels: Vec<String>,
     /// Number of messages.
     pub message_count: u64,
     /// Context usage, kept raw.
@@ -240,6 +242,8 @@ pub struct GoalWire {
     pub token_budget: Option<u64>,
     /// Tokens used so far.
     pub tokens_used: u64,
+    /// Elapsed goal time in seconds.
+    pub time_used_seconds: u64,
     /// Continuations used so far.
     pub continuations_used: u64,
     /// Reason for the last transition.
@@ -262,20 +266,32 @@ pub struct AutonomyStatusWire {
     pub tokens_used: u64,
     /// Limits, as raw numbers. Apply [`limit`] to each.
     pub limits: AutonomyLimitsWire,
+    /// Gate commands that must pass before a continuation counts.
+    pub gates: AutonomyGatesWire,
+    /// Output of the last failed gate.
+    pub last_gate_failure: Option<String>,
 }
 
-/// The raw autonomy limits. `9007199254740991` means unlimited.
+/// The gates of an autonomy status. Only the command list is read.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AutonomyGatesWire {
+    /// Gate commands.
+    pub commands: Vec<String>,
+}
+
+/// The raw autonomy limits. `9007199254740991` or an absent field means unlimited.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AutonomyLimitsWire {
     /// Maximum continuations.
-    pub max_continuations: u64,
+    pub max_continuations: Option<u64>,
     /// Maximum turns.
-    pub max_turns: u64,
+    pub max_turns: Option<u64>,
     /// Maximum tokens.
-    pub max_tokens: u64,
+    pub max_tokens: Option<u64>,
     /// Timeout in milliseconds.
-    pub timeout_ms: u64,
+    pub timeout_ms: Option<u64>,
 }
 
 /// A roster row (`AgentRosterEntry`).

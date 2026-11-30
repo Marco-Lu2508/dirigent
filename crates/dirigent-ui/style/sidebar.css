@@ -1,1 +1,30 @@
-/* sidebar styles. Filled in by the P1 tasks that draw this slot. */
+/* sidebar styles: session groups, the row menu, inline rename and the delete dialog (CV-22). */
+
+.sessions-archived-toggle { margin: 6px 0; font-size: 12px; }
+.sidebar section h3 { font-size: 11px; color: var(--muted); margin: 10px 0 4px; font-weight: 600; }
+
+.session-row { display: flex; align-items: stretch; gap: 4px; }
+.session-row .session { flex: 1 1 auto; min-width: 0; }
+.session-menu-button { flex: 0 0 auto; min-width: 32px; }
+
+.session-menu {
+  list-style: none; margin: 4px 0 0; padding: 4px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+}
+.session-menu button { width: 100%; text-align: left; }
+.session-menu button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.rename { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+.rename input { width: 100%; box-sizing: border-box; }
+.field-error { margin: 0; font-size: 12px; color: var(--danger); }
+
+.dialog {
+  margin-top: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+}
+.dialog p { margin: 0; font-size: 13px; }
+.dialog .danger { color: var(--danger); }
+
+/* Keyboard focus stays visible on every control in the sidebar. */
+.sidebar button:focus-visible,
+.sidebar input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

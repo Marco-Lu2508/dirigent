@@ -1,31 +1,25 @@
-//! Script runs of projects. CV-16 fills in the runner and the routes.
+//! Script runs of projects: the runner, its supervisor and output buffer, and the script routes.
 
-use std::sync::Arc;
+mod command;
+mod output;
+mod pump;
+mod routes;
+mod runner;
 
-use dirigent_store::Store;
+pub use runner::ScriptRunner;
+
 use dirigent_types::ScriptRun;
 
 use crate::app::AppState;
-use crate::hub::EventHub;
 
-/// Runs project scripts and keeps their output. Holds nothing yet.
-pub struct ScriptRunner;
-
-impl ScriptRunner {
-    /// A runner over the shared store and hub. Nothing runs yet.
-    #[must_use]
-    pub fn new(_store: Arc<Store>, _hub: Arc<EventHub>) -> Self {
-        Self
-    }
-}
-
-/// The script runs the server still holds, for the bootstrap response. Empty until a runner starts scripts.
+/// The script runs the server still holds, for the bootstrap response: running ones and the last ended ones of each
+/// project.
 #[must_use]
-pub fn snapshot(_state: &AppState) -> Vec<ScriptRun> {
-    Vec::new()
+pub fn snapshot(state: &AppState) -> Vec<ScriptRun> {
+    state.scripts.runs()
 }
 
-/// The script routes. None yet.
+/// The script routes: save, delete, run, stop and output.
 pub(crate) fn router() -> axum::Router<AppState> {
-    axum::Router::new()
+    routes::router()
 }

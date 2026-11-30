@@ -33,6 +33,8 @@ dirigent-types = { path = "crates/dirigent-types", version = "0.0.1" }
 dirigent-protocol = { path = "crates/dirigent-protocol", version = "0.0.1" }
 dirigent-acp = { path = "crates/dirigent-acp", version = "0.0.1" }
 dirigent-drivers = { path = "crates/dirigent-drivers", version = "0.0.1" }
+dirigent-fake-prime = { path = "crates/dirigent-fake-prime", version = "0.0.1" }
+dirigent-prime = { path = "crates/dirigent-prime", version = "0.0.1" }
 dirigent-store = { path = "crates/dirigent-store", version = "0.0.1" }
 dirigent-hermes = { path = "crates/dirigent-hermes", version = "0.0.1" }
 

@@ -121,16 +121,16 @@ fn next_queued(shared: &Shared, active: &str, token: u64) -> Option<String> {
 /// Plays one scripted turn. Returns `false` when the turn was superseded.
 async fn play(shared: &Arc<Shared>, active: &str, token: u64, index: usize, message: &str) -> bool {
     push_roster(shared, active);
-    for event in script(shared, index, message) {
+    for mut event in script(shared, index, message) {
+        // A scripted `delayMs` holds the turn open, so tests can act while it runs.
+        let delay = event.as_object_mut().and_then(|e| e.remove("delayMs")).and_then(|d| d.as_u64());
+        if let Some(ms) = delay {
+            tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+        }
         if !is_current(shared, active, token) {
             return false;
         }
-        if event["type"] == "message_end" {
-            let msg = event["message"].clone();
-            if let Some(s) = lock(&shared.state).sessions.get_mut(active) {
-                s.messages.push(msg);
-            }
-        }
+        record(shared, active, &event);
         shared.emit_session(active, event);
         tokio::task::yield_now().await;
     }
@@ -138,6 +138,71 @@ async fn play(shared: &Arc<Shared>, active: &str, token: u64, index: usize, mess
         emit_family(shared, active);
     }
     true
+}
+
+/// Keeps the session state in step with a played event: finished messages join the transcript, and goal
+/// updates become the session's goal.
+fn record(shared: &Shared, active: &str, event: &Value) {
+    let mut st = lock(&shared.state);
+    let Some(s) = st.sessions.get_mut(active) else {
+        return;
+    };
+    if event["type"] == "message_end" {
+        s.messages.push(event["message"].clone());
+    } else if event["type"] == "goal_update" {
+        s.goal = event.get("goal").cloned();
+    }
+}
+
+/// Starts the turn Prime runs by itself after a compaction while a goal is active: no user message, one
+/// assistant reply. Does nothing when no goal is active or a turn already runs.
+pub fn goal_continuation(shared: &Arc<Shared>, active: &str) {
+    let token = {
+        let mut st = lock(&shared.state);
+        let Some(s) = st.sessions.get_mut(active) else {
+            return;
+        };
+        let active_goal =
+            s.goal.as_ref().and_then(|g| g.get("status")).and_then(Value::as_str) == Some("active");
+        if !active_goal || s.running {
+            return;
+        }
+        s.running = true;
+        s.turn_token += 1;
+        s.turn_token
+    };
+    let shared = Arc::clone(shared);
+    let active = active.to_owned();
+    tokio::spawn(async move {
+        let reply = json!({"role": "assistant", "content": "continuing the goal", "timestamp": now_ms()});
+        let events = [
+            json!({"type": "agent_start"}),
+            json!({"type": "message_start", "message": {"role": "assistant", "content": ""}}),
+            json!({"type": "message_end", "message": reply}),
+            json!({"type": "agent_end", "messages": []}),
+        ];
+        for event in events {
+            if !is_current(&shared, &active, token) {
+                return;
+            }
+            record(&shared, &active, &event);
+            shared.emit_session(&active, event);
+            tokio::task::yield_now().await;
+        }
+        if let Some(s) = lock(&shared.state).sessions.get_mut(&active)
+            && s.turn_token == token
+        {
+            s.running = false;
+        }
+        push_roster(&shared, &active);
+    });
+}
+
+/// Milliseconds since the Unix epoch, the unit of Prime message timestamps.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// Emits the scripted sub-agent family once per session, on the first turn.

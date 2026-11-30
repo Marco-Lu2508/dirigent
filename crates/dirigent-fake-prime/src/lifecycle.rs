@@ -59,8 +59,22 @@ fn roster_status(s: &Session) -> &'static str {
     }
 }
 
-/// `create`: starts a session with a new active id and session id.
+/// `create`: starts a session with a new active id and session id. Reopening a file that a live session holds
+/// is refused with `session_already_active`, naming that session.
 pub fn create(shared: &Shared, command: &Value) -> Reply {
+    if let Some(path) = command.get("sessionPath").and_then(Value::as_str) {
+        let st = lock(&shared.state);
+        let holder = st
+            .sessions
+            .values()
+            .find(|s| s.lifecycle != "archived" && format!("/agent/sessions/{}.jsonl", s.session_id) == path);
+        if let Some(s) = holder {
+            return Err(json!({
+                "error": "Session is already active",
+                "errorInfo": {"code": "session_already_active", "sessionPath": path, "activeSessionId": s.active_id},
+            }));
+        }
+    }
     let cwd = command.pointer("/config/cwd").and_then(Value::as_str).unwrap_or("/work").to_string();
     let name = command.get("name").and_then(Value::as_str).map(str::to_string);
     let lifecycle = command.get("lifecycle").and_then(Value::as_str).unwrap_or("resident");
@@ -162,6 +176,30 @@ pub fn attach(shared: &Shared, conn: &mut ConnState, command: &Value) -> Reply {
         "protocol": {"name": "prime-agent.daemon", "version": 7},
         "snapshot": snapshot, "state": state, "messages": messages,
     }))
+}
+
+/// Plays the events a test queued with `Fault::AroundNextAttach`: the stale one numbered with the current last
+/// sequence, then the fresh one with the next. They reach the client after the attach response.
+pub fn after_attach(shared: &Shared, active: &str) {
+    let Some((fresh, stale)) = lock(&shared.control).after_attach.take() else {
+        return;
+    };
+    let frame = {
+        let st = lock(&shared.state);
+        let Some(s) = st.sessions.get(active) else {
+            return;
+        };
+        json!({
+            "type": "session_event", "activeSessionId": active, "event": stale,
+            "meta": {
+                "activeSessionId": active, "id": format!("{active}:{}", s.sequence), "sequence": s.sequence,
+                "cursor": {"generation": s.generation, "sequence": s.sequence}, "emittedAt": now_rfc3339(),
+                "protocol": {"name": "prime-agent.daemon", "version": 7},
+            },
+        })
+    };
+    shared.broadcast(ConnEvent::Session(active.to_owned(), frame));
+    shared.emit_session(active, fresh);
 }
 
 /// `detach`: stops pushes for a session; the session keeps running.

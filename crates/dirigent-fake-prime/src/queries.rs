@@ -113,8 +113,9 @@ pub fn set_thinking(shared: &Shared, command: &Value) -> Reply {
     Ok(Value::Null)
 }
 
-/// `compact`: emits `compaction_start` and `compaction_end`, then suspends queued input.
-pub fn compact(shared: &Shared, command: &Value) -> Reply {
+/// `compact`: emits `compaction_start` and `compaction_end`, then suspends queued input. With an active goal the
+/// goal-continuation turn follows, as in Prime.
+pub fn compact(shared: &std::sync::Arc<Shared>, command: &Value) -> Reply {
     let active = str_field(command, "activeSessionId");
     {
         let mut st = lock(&shared.state);
@@ -128,10 +129,16 @@ pub fn compact(shared: &Shared, command: &Value) -> Reply {
         &active,
         json!({"type": "compaction_end", "reason": "manual", "aborted": false, "willRetry": false}),
     );
+    crate::turns::goal_continuation(shared, &active);
     Ok(json!({
         "summary": "fake summary", "firstKeptEntryId": "entry-0",
         "tokensBefore": 0, "details": null,
     }))
+}
+
+/// `cancel_rlm_child`, `delete_rlm_subagent` and `abort_compaction`: accepted for a known session.
+pub fn session_ack(shared: &Shared, command: &Value) -> Reply {
+    with_session(shared, &str_field(command, "activeSessionId"), |_| Value::Null)
 }
 
 /// `refine`: emits the refinement child row, then `refine_complete`.

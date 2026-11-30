@@ -35,6 +35,7 @@
 pub mod acp;
 mod command;
 mod error;
+pub mod prime;
 mod request;
 pub mod sandbox;
 

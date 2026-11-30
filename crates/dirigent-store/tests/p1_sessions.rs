@@ -326,7 +326,9 @@ fn delete_full_reports_only_unused_hashes() {
     let conn = raw(&dir);
     for table in ["queue_items", "attachment_refs", "events"] {
         let left: i64 = conn
-            .query_row(&format!("SELECT COUNT(*) FROM {table} WHERE session_id = 'one'"), [], |row| row.get(0))
+            .query_row(&format!("SELECT COUNT(*) FROM {table} WHERE session_id = 'one'"), [], |row| {
+                row.get(0)
+            })
             .expect("count");
         assert_eq!(left, 0, "{table} kept rows of the deleted session");
     }

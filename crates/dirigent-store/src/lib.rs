@@ -8,10 +8,12 @@ mod auth;
 mod error;
 mod events;
 mod migrations;
+mod secrets;
 mod sessions;
 mod settings;
 mod store;
 
 pub use auth::AuthSession;
 pub use error::StoreError;
+pub use secrets::{SecretError, SecretStore};
 pub use store::Store;

@@ -16,6 +16,10 @@ clippy:
 test:
     cargo test --workspace
 
+# Regenerate THIRD_PARTY_LICENSES.html from the dependency graph (cargo-about, see about.toml).
+licenses:
+    cargo about generate about.hbs > THIRD_PARTY_LICENSES.html
+
 # Build the browser UI into crates/dirigent-ui/dist (embedded by the server at compile time).
 ui-build:
     cd crates/dirigent-ui && trunk build --release

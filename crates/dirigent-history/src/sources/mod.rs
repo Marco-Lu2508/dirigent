@@ -17,6 +17,7 @@ pub mod kiro;
 pub mod oh_my_pi;
 pub mod openclaw;
 pub mod pi;
+pub mod prime_agent;
 pub mod qoder;
 
 pub(crate) mod pi_family;
@@ -43,6 +44,7 @@ pub fn builtin(env: &SourceEnv) -> Vec<Arc<dyn HistorySource>> {
         Arc::new(oh_my_pi::OhMyPiSource::new(env)),
         Arc::new(openclaw::OpenClawSource::new(env)),
         Arc::new(pi::PiSource::new(env)),
+        Arc::new(prime_agent::PrimeAgentSource::new(env)),
         Arc::new(qoder::QoderSource::new(env)),
     ]
 }

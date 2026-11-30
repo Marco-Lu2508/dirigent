@@ -99,7 +99,10 @@ impl Turn {
                     return Ok(Flow::Stop(StopReason::Cancelled));
                 }
             }
-            Step::Crash(code) => std::process::exit(*code),
+            Step::Crash(code) => {
+                eprintln!("fake agent crashing with code {code}");
+                std::process::exit(*code)
+            }
             Step::End(reason) => return Ok(Flow::Stop(*reason)),
         }
         Ok(Flow::Continue)

@@ -3,6 +3,8 @@
 // Test-only helper: `expect` is acceptable here, and JSON values are passed by value for call-site brevity.
 #![allow(clippy::expect_used, clippy::needless_pass_by_value)]
 
+pub mod acp;
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};

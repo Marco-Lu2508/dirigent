@@ -3,6 +3,8 @@
 
 pub mod antigravity_db;
 pub mod cursor_db;
+pub mod opencode_db;
+pub mod opencode_v2_db;
 
 use std::path::{Path, PathBuf};
 

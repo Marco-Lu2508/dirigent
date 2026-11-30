@@ -37,7 +37,7 @@ catalogs. Desktop notifications become Web Push.
 |---|---|---|---|---|
 | CHAT-01 | **Streaming conversation**: Markdown, highlighted code, reasoning summaries, tool-call cards (running, done, failed), live diffs, plans, retries, interactive replies (questions, forms, permission prompts) | C, G | P0 | All ACP `session/update` kinds render; a 2,000-token reply streams within the latency budget |
 | CHAT-02 | **Queue and steer** while an agent works, with configurable shortcuts | C, G | P1 | A queued message runs after the turn; a steer message reaches a running turn on agents that support it |
-| CHAT-03 | **Fork and rewind**: fork a conversation from any finished reply, edit from a message | C | P1 | A fork opens as its own session with the history up to the chosen reply |
+| CHAT-03 | **Fork and rewind**: fork a conversation from any finished reply, edit from a message; the agent of the fork receives the earlier history as replayed context, the source session stays untouched | C | P1 | A fork opens as its own session with the history up to the chosen reply |
 | CHAT-04 | **Attachments**: pasted or dropped images (PNG, JPEG, GIF, WebP) for vision models, files, selected terminal output | C, G | P1 | An image reaches a vision model; non-vision models get a clear refusal instead of a silent drop |
 | CHAT-05 | **Context meter and compaction** controls | C, G | P1 | The meter matches the agent's own usage report; manual compaction works on agents that offer it |
 | CHAT-06 | **Quick messages** (saved prompt snippets) | C | P2 | Snippets are insertable from the composer and the command palette |

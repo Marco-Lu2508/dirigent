@@ -1,0 +1,46 @@
+{
+  "agent_id": "fake",
+  "availability": "needs_runtime",
+  "auth": "unauthenticated",
+  "origin": "managed",
+  "installed_version": null,
+  "pinned_version": "1.0.0",
+  "update": {
+    "version": "1.1.0",
+    "reviewed": true,
+    "channel": null
+  },
+  "methods": [
+    {
+      "method": "npm",
+      "version": "1.0.0",
+      "size_bytes": 2048,
+      "checksum": "recorded",
+      "confirm": null
+    }
+  ],
+  "checks": [
+    {
+      "id": "node",
+      "status": "fail",
+      "message": "needs node >=20",
+      "fix": {
+        "type": "install_runtime",
+        "runtime": "node"
+      }
+    }
+  ],
+  "login": [
+    {
+      "id": "env",
+      "label": "API key",
+      "kind": {
+        "type": "env",
+        "name": "FAKE_API_KEY"
+      },
+      "description": null,
+      "tui": false
+    }
+  ],
+  "checked_at_ms": 1700000000000
+}

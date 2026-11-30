@@ -1,0 +1,16 @@
+{
+  "registry_id": "fake-agent",
+  "name": "Fake agent",
+  "description": "A scripted agent for tests.",
+  "version": "1.0.0",
+  "license": "MIT",
+  "website": null,
+  "methods": [
+    "npm",
+    "binary"
+  ],
+  "runs_here": true,
+  "built_in_as": "fake",
+  "added": false,
+  "has_checksums": true
+}

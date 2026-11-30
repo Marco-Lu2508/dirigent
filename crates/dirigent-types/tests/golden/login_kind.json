@@ -1,0 +1,19 @@
+[
+  {
+    "type": "acp_agent"
+  },
+  {
+    "type": "acp_terminal"
+  },
+  {
+    "type": "terminal"
+  },
+  {
+    "type": "env",
+    "name": "FAKE_API_KEY"
+  },
+  {
+    "type": "docs",
+    "url": "https://example.com/login"
+  }
+]

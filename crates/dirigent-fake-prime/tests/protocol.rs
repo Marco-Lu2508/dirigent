@@ -7,7 +7,7 @@ mod support;
 
 use dirigent_fake_prime::Scenario;
 use serde_json::json;
-use support::{Client, attach, create_session, prompt, setup};
+use support::{Client, attach, create_session, prompt, recorded_s1_events, setup, with_prompt_placeholder};
 
 /// 1. The hello arrives within 100 ms with protocol 7 and the Prime fields.
 #[tokio::test]
@@ -56,27 +56,38 @@ async fn unknown_command_uses_prime_message() {
     fake.stop();
 }
 
-/// 3. create, attach and prompt play the S1 turn with sequences 1..n and no gap.
+/// 3. create, attach and prompt play the recorded S1 turn: the same event kinds in the
+///    same order as the T1 fixture, with sequences 1..n and no gap.
 #[tokio::test]
-async fn prompt_turn_has_gap_free_sequences() {
+async fn prompt_plays_recorded_s1_turn() {
+    let recorded = recorded_s1_events();
+    let expected_kinds: Vec<String> =
+        recorded.iter().map(|e| e["type"].as_str().expect("event kind").to_string()).collect();
+    let templated: Vec<serde_json::Value> = recorded.iter().map(with_prompt_placeholder).collect();
+    assert_eq!(
+        Scenario::default().turns,
+        vec![templated],
+        "bundled scenario must be the recorded S1 turn with {{text}}"
+    );
+
     let (fake, mut client) = setup(Scenario::default()).await;
     let active = create_session(&mut client).await;
     attach(&mut client, &active).await;
-    let r = prompt(&mut client, &active, "hello").await;
-    assert_eq!(r["success"], true);
+    prompt(&mut client, &active, "hello").await;
 
+    let mut kinds = Vec::new();
     let mut seqs = Vec::new();
     loop {
         let ev = client.until(|v| v["type"] == "session_event").await;
-        let seq = ev["meta"]["sequence"].as_u64().expect("sequence");
-        seqs.push(seq);
+        kinds.push(ev["event"]["type"].as_str().expect("kind").to_string());
+        seqs.push(ev["meta"]["sequence"].as_u64().expect("sequence"));
         if ev["event"]["type"] == "agent_end" {
             break;
         }
     }
-    let expected: Vec<u64> = (1..=seqs.len() as u64).collect();
-    assert_eq!(seqs, expected, "sequences must be 1..n with no gap");
-    assert!(seqs.len() >= 5, "a turn has several events");
+    assert_eq!(kinds, expected_kinds, "played kinds and order must equal the fixture");
+    let gap_free: Vec<u64> = (1..=kinds.len() as u64).collect();
+    assert_eq!(seqs, gap_free, "sequences must be 1..n with no gap");
     fake.stop();
 }
 

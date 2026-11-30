@@ -138,3 +138,41 @@ pub async fn prompt(client: &mut Client, active: &str, message: &str) -> Value {
         }))
         .await
 }
+
+/// Replaces every string equal to `hello` (the S1 prompt) with the `{text}` placeholder.
+pub fn with_prompt_placeholder(v: &Value) -> Value {
+    match v {
+        Value::String(s) if s == "hello" => json!("{text}"),
+        Value::Array(items) => Value::Array(items.iter().map(with_prompt_placeholder).collect()),
+        Value::Object(map) => {
+            Value::Object(map.iter().map(|(k, x)| (k.clone(), with_prompt_placeholder(x))).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+/// The `session_event` payloads of the recorded S1 turn, read from the T1 fixture,
+/// from the prompt's response up to and including `agent_end`.
+pub fn recorded_s1_events() -> Vec<Value> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../dirigent-prime/tests/fixtures/s1-basics.jsonl");
+    let text = std::fs::read_to_string(path).expect("read T1 fixture s1-basics.jsonl");
+    let frames: Vec<Value> =
+        text.lines().map(|line| serde_json::from_str(line).expect("fixture line is JSON")).collect();
+    let start = frames
+        .iter()
+        .position(|o| o["dir"] == "out" && o["frame"]["command"]["type"] == "prompt")
+        .expect("prompt frame in fixture");
+    let mut events = Vec::new();
+    for o in &frames[start + 1..] {
+        if o["dir"] != "in" || o["frame"]["type"] != "session_event" {
+            continue;
+        }
+        let event = o["frame"]["event"].clone();
+        let done = event["type"] == "agent_end";
+        events.push(event);
+        if done {
+            break;
+        }
+    }
+    events
+}

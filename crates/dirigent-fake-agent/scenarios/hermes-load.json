@@ -1,5 +1,6 @@
 {
   "chunk_delay_ms": 0,
+  "load_replay": "replay",
   "prompts": [
     {
       "match": "replay",

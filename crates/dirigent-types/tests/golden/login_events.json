@@ -1,0 +1,18 @@
+[
+  {
+    "type": "output",
+    "login_id": "l1",
+    "text": "Opening browser"
+  },
+  {
+    "type": "link",
+    "login_id": "l1",
+    "url": "https://example.com/device"
+  },
+  {
+    "type": "finished",
+    "login_id": "l1",
+    "ok": true,
+    "message": "signed in"
+  }
+]

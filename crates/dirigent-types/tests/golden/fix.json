@@ -1,0 +1,23 @@
+[
+  {
+    "type": "install"
+  },
+  {
+    "type": "install_runtime",
+    "runtime": "node"
+  },
+  {
+    "type": "open_url",
+    "url": "https://example.com/install"
+  },
+  {
+    "type": "sign_in"
+  },
+  {
+    "type": "set_env",
+    "name": "FAKE_API_KEY"
+  },
+  {
+    "type": "refresh"
+  }
+]

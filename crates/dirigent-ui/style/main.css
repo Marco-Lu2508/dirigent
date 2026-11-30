@@ -54,6 +54,9 @@ code, pre { font-family: var(--mono); }
 
 /* Layout */
 .layout { display: grid; grid-template-columns: 260px 1fr; height: 100%; }
+/* The left column stacks the session list (sidebar.css) and the roster (prime.css) below it. */
+.left-column { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.left-column > :first-child { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .sidebar {
   border-right: 1px solid var(--border); background: var(--surface); padding: 12px; overflow-y: auto;
 }

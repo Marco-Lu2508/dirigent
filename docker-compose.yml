@@ -16,8 +16,14 @@ services:
       DIRIGENT_TOKEN: ${DIRIGENT_TOKEN:-}
       # Set to true behind HTTPS so the session cookie carries the Secure attribute.
       DIRIGENT_SECURE_COOKIES: ${DIRIGENT_SECURE_COOKIES:-false}
+      # Cross-agent history reads the agents' session stores below. Set to 0 to switch it off.
+      DIRIGENT_HISTORY: ${DIRIGENT_HISTORY:-1}
     volumes:
       - dirigent-data:/data
+      # History data directory: the catalog and search index are kept in /data/index (the volume above).
+      # Mount each agent's home read-only to make its sessions searchable; uncomment the ones you use:
+      # - ~/.claude:/home/dirigent/.claude:ro
+      # - ~/.codex:/home/dirigent/.codex:ro
 
 volumes:
   dirigent-data:

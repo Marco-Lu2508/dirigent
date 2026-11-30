@@ -443,8 +443,10 @@ mod emit_tests {
         assert!(stored.iter().any(|k| matches!(k, SessionEventKind::StateChanged(SessionState::Idle))));
         assert!(!stored.iter().any(|k| matches!(k, SessionEventKind::UsageUpdated(_))));
         let mut published = Vec::new();
-        while let Ok((_, event)) = live.try_recv() {
-            published.push(event.kind);
+        while let Ok((_, envelope)) = live.try_recv() {
+            if let crate::hub::Envelope::Session(event) = envelope {
+                published.push(event.kind);
+            }
         }
         assert!(published.iter().any(|k| matches!(k, SessionEventKind::UsageUpdated(_))));
         assert!(published.iter().any(|k| matches!(k, SessionEventKind::StateChanged(SessionState::Idle))));

@@ -13,6 +13,7 @@ use dirigent_protocol::routes;
 use dirigent_server::app::AppState;
 use dirigent_server::config::ServerConfig;
 use dirigent_server::hooks::{HookCtx, SessionHook, TurnEnd, TurnTracker};
+use dirigent_server::hub::Envelope;
 use dirigent_server::prompt::{PromptCall, PromptOrigin, send_prompt};
 use dirigent_server::settings::{SETTINGS_KEY, SettingsService};
 use dirigent_store::Store;
@@ -205,6 +206,32 @@ async fn wait_until(what: &str, mut ready: impl FnMut() -> bool) {
     }
 }
 
+/// Receives the published events of `id` until `idles` `StateChanged(Idle)` events were seen. The store is written
+/// before the hub publishes a batch, so a test that saw the stored events must still wait for the published ones.
+async fn published_until_idles(
+    live: &mut tokio::sync::broadcast::Receiver<(u64, Envelope)>,
+    id: &SessionId,
+    idles: usize,
+) -> Vec<SessionEventKind> {
+    let mut published = Vec::new();
+    let mut seen = 0;
+    while seen < idles {
+        let (_, envelope) = tokio::time::timeout(Duration::from_secs(10), live.recv())
+            .await
+            .unwrap_or_else(|_| panic!("timed out after {seen} of {idles} published Idle events"))
+            .expect("hub stream");
+        if let Envelope::Session(event) = envelope
+            && &event.session_id == id
+        {
+            if matches!(event.kind, SessionEventKind::StateChanged(SessionState::Idle)) {
+                seen += 1;
+            }
+            published.push(event.kind);
+        }
+    }
+    published
+}
+
 /// Test 1: a filtered event is neither stored nor published; the rest of the turn still is.
 #[tokio::test]
 async fn filtered_event_is_neither_stored_nor_published() {
@@ -224,12 +251,7 @@ async fn filtered_event_is_neither_stored_nor_published() {
 
     let stored = state.store.load_events(&info.id).expect("events");
     assert!(!stored.iter().any(|k| matches!(k, SessionEventKind::AgentMessageChunk { .. })));
-    let mut published = Vec::new();
-    while let Ok((_, event)) = live.try_recv() {
-        if event.session_id == info.id {
-            published.push(event.kind);
-        }
-    }
+    let published = published_until_idles(&mut live, &info.id, 2).await;
     assert!(!published.iter().any(|k| matches!(k, SessionEventKind::AgentMessageChunk { .. })));
     assert!(published.iter().any(|k| matches!(k, SessionEventKind::StateChanged(SessionState::Idle))));
 }
@@ -253,12 +275,7 @@ async fn ephemeral_event_is_published_but_not_stored() {
 
     let stored = state.store.load_events(&info.id).expect("events");
     assert!(!stored.iter().any(|k| matches!(k, SessionEventKind::UsageUpdated(_))));
-    let mut published = Vec::new();
-    while let Ok((_, event)) = live.try_recv() {
-        if event.session_id == info.id {
-            published.push(event.kind);
-        }
-    }
+    let published = published_until_idles(&mut live, &info.id, 2).await;
     assert!(published.iter().any(|k| matches!(k, SessionEventKind::UsageUpdated(_))));
 }
 

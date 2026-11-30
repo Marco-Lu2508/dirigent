@@ -1,0 +1,23 @@
+{
+  "prompts": [
+    {
+      "match": "permit",
+      "steps": [
+        { "tool_call": { "id": "c1", "title": "Run rm", "kind": "execute", "status": "pending" } },
+        {
+          "permission": {
+            "tool_call_id": "c1",
+            "title": "Run rm?",
+            "options": [
+              { "id": "allow", "name": "Allow", "kind": "allow_once" },
+              { "id": "reject", "name": "Reject", "kind": "reject_once" }
+            ],
+            "on_reject": "end_turn"
+          }
+        },
+        { "message": "continued" },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

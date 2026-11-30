@@ -1,0 +1,7 @@
+{
+  "prompts": [
+    { "match": "apple", "steps": [ { "message": "A" } ] },
+    { "match": "banana", "steps": [ { "message": "B" } ] },
+    { "steps": [ { "message": "default" } ] }
+  ]
+}

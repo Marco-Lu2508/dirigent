@@ -1,0 +1,8 @@
+{
+  "prompts": [
+    {
+      "match": "read",
+      "steps": [ { "read_file": "/fake/notes.txt" } ]
+    }
+  ]
+}

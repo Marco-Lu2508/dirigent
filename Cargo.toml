@@ -45,7 +45,7 @@ tower = "0.5"
 tower-http = { version = "0.7.1", features = ["compression-br", "compression-gzip", "trace", "set-header", "limit"] }
 rust-embed = "8.14"
 rusqlite = { version = "0.43", features = ["bundled"] }
-agent-client-protocol = "5.6.1"
+agent-client-protocol = { version = "5.6.1", features = ["stdio"] }
 clap = { version = "4", features = ["derive", "env"] }
 uuid = { version = "1.29.3", features = ["v4", "v7"] }
 rand = "0.10.4"

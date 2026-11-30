@@ -1,0 +1,15 @@
+{
+  "chunk_delay_ms": 1,
+  "prompts": [
+    {
+      "match": "stream",
+      "steps": [
+        { "thought": "thinking hard" },
+        { "tool_call": { "id": "c1", "title": "Read file", "kind": "read", "status": "pending" } },
+        { "tool_update": { "id": "c1", "status": "completed", "text": "done" } },
+        { "plan": [ { "content": "step one", "priority": "high", "status": "pending" } ] },
+        { "message": "final answer" }
+      ]
+    }
+  ]
+}

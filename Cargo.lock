@@ -997,6 +997,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirigent-prime"
+version = "0.0.1"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "dirigent-protocol"
 version = "0.0.1"
 dependencies = [

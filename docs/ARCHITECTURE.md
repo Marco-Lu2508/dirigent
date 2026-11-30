@@ -59,9 +59,10 @@ Rules: no source file above 2,500 lines; the UI never imports server crates; dri
 ### 3.2 Server and agents
 - **ACP v1** over stdio for every ACP agent. Use `docker exec -i`, never `-t`, when wrapping an agent in a container:
   a TTY breaks newline-delimited JSON.
-- **Prime Agent:** the daemon protocol through Prime's own `pa-types` and `pa-daemon` crates, pinned as a git
-  dependency, so message types are correct by construction. Gives what ACP cannot carry: sub-agent tree, roster,
-  goals, heartbeats, refinement, attach and detach with snapshots, session resume.
+- **Prime Agent:** the daemon protocol over its supervisor socket. Dirigent mirrors the wire types in
+  `dirigent-prime::wire`; Prime's `pa-types`, pinned as a git dependency, is a dev-dependency used only by
+  conformance tests, so production code never links Prime's crates. Gives what ACP cannot carry: sub-agent tree,
+  roster, goals, heartbeats, refinement, attach and detach with snapshots, session resume.
 - **Hermes Agent:** `hermes acp` for conversations plus Hermes' own interfaces for skills, memory, cron jobs,
   profiles and the provider catalog; history from its session database; remote instances through its API server.
 - **Pi and oh-my-pi:** their JSONL RPC mode, which carries more than their ACP adapters (child-agent history, plugins,

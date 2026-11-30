@@ -11,6 +11,7 @@ members = [
     "crates/dirigent-ui",
     "crates/dirigent-fake-agent",
     "crates/dirigent-bench",
+    "crates/dirigent-prime",
 ]
 
 [workspace.package]

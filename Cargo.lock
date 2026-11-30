@@ -1181,6 +1181,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirigent-fake-hermes"
+version = "0.0.1"
+dependencies = [
+ "futures",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "uuid",
+]
+
+[[package]]
 name = "dirigent-hermes"
 version = "0.0.1"
 dependencies = [

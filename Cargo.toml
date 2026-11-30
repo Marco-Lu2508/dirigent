@@ -75,6 +75,13 @@ reqwest = { version = "0.13.5", default-features = false, features = ["cookies",
 tokio-tungstenite = "0.30.0"
 # P1-H14 (DeepSeek history): decoder for the zstd-compressed session logs; decode only, capped in dirigent-history.
 zstd = "0.14.5"
+# P1-CAT9 (catalog): PTY for terminal sign-ins (login CLIs refuse to run without a TTY). Async on tokio's reactor, the child
+# becomes a session leader (own process group), and its only dependency is rustix. Chosen over portable-pty (blocking reads
+# need a thread, `kill` signals one pid, nix 0.28 and serial2 in the tree).
+pty-process = { version = "0.5.4", features = ["async"] }
+# P1-CAT9 (catalog): kills a sign-in's whole process group and switches terminal echo off, both without unsafe code. Already
+# in Cargo.lock through tempfile; `process` is the feature other P1 tasks add as well.
+rustix = { version = "1.1.6", features = ["process", "termios"] }
 # P0-T8 (bench): gzip level 9 of the WebAssembly bundle, to measure its compressed size like the browser receives it.
 flate2 = "1.1.11"
 # P1-CAT3 (catalog): reads tar archives of registry agents (tar.gz, tar.bz2) entry by entry.

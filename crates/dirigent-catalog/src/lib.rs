@@ -10,9 +10,12 @@ pub mod builtin;
 pub mod error;
 pub mod fetch;
 pub mod import;
+pub mod install_error;
 #[cfg(unix)]
 pub mod login;
+pub mod npm;
 pub mod platform;
+pub mod range;
 pub mod runtime;
 #[cfg(feature = "testkit")]
 pub mod testkit;
@@ -22,10 +25,13 @@ pub use archive::{ArchiveFormat, UnpackLimits, UnpackReport, unpack};
 pub use builtin::{Catalog, parse_jsonl};
 pub use error::{ArchiveError, FetchError};
 pub use fetch::{DownloadPolicy, Downloader, FetchRequest, FetchSource, Fetched, Mirror, Progress};
+pub use install_error::InstallError;
 #[cfg(unix)]
 pub use login::{
     LoginCommand, LoginError, LoginHandle, LoginLimits, LoginRunner, LoginStatus, find_urls, strip_ansi,
 };
+pub use npm::{InstallEnv, NpmInstalled, install_npm, reinstall_offline};
 pub use platform::PlatformKey;
-pub use runtime::{RuntimeId, RuntimeSpec, RuntimeTarget};
+pub use range::{RangeError, node_range_satisfied};
+pub use runtime::{RuntimeHandle, RuntimeId, RuntimeMode, RuntimeSpec, RuntimeTarget, Runtimes};
 pub use validate::{Rules, SpecError, SpecIssue, validate_spec};

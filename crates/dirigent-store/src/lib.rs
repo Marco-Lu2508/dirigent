@@ -4,10 +4,14 @@
 //! [`dirigent_types::Transcript::apply`], the same reducer the browser uses. Every operation goes through one
 //! connection guarded by a mutex, so a [`Store`] can be shared across threads.
 
+pub mod attachments;
 mod auth;
 mod error;
 mod events;
 mod migrations;
+pub mod projects;
+pub mod queue;
+pub mod scripts;
 mod sessions;
 mod settings;
 mod store;

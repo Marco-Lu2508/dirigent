@@ -9,12 +9,16 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::actions::{bootstrap, reload};
+use crate::admin::AdminPage;
+use crate::agents::view::AgentsPage;
 use crate::api::post_empty;
 use crate::composer::Composer;
 use crate::fork_banner::ForkBanner;
+use crate::history::view::HistoryPage;
 use crate::panel_activity::ActivityPanel;
 use crate::panel_projects::ProjectsPanel;
 use crate::panel_settings::SettingsPanel;
+use crate::roster::Roster;
 use crate::sidebar::Sidebar;
 use crate::socket::{self, SocketEvent};
 use crate::state::{Action, AppState, Panel};
@@ -146,6 +150,7 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
     view! {
         <div class="layout">
             <Sidebar ctx=ctx />
+            <Roster ctx=ctx />
             <div class="main-column">
                 <Nav ctx=ctx />
                 <section class="main" aria-label="Session">
@@ -158,6 +163,9 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                         .into_any(),
                         Panel::Activity => view! { <ActivityPanel ctx=ctx /> }.into_any(),
                         Panel::Projects => view! { <ProjectsPanel ctx=ctx /> }.into_any(),
+                        Panel::Agents => view! { <AgentsPage ctx=ctx /> }.into_any(),
+                        Panel::History => view! { <HistoryPage /> }.into_any(),
+                        Panel::Admin => view! { <AdminPage /> }.into_any(),
                         Panel::Settings => view! { <SettingsPanel /> }.into_any(),
                     }}
                 </section>
@@ -193,6 +201,9 @@ fn Nav(ctx: Ctx) -> impl IntoView {
                 </span>
             </Show>
             {tab(Panel::Projects, "Projects")}
+            {tab(Panel::Agents, "Agents")}
+            {tab(Panel::History, "History")}
+            {tab(Panel::Admin, "Admin")}
             {tab(Panel::Settings, "Settings")}
         </nav>
     }

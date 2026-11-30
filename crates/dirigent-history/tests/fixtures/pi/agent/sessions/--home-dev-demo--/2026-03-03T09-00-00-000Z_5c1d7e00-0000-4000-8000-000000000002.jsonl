@@ -1,0 +1,7 @@
+{"type":"session","version":3,"id":"5c1d7e00-0000-4000-8000-000000000002","timestamp":"2026-03-03T09:00:00.000Z","cwd":"/home/dev/demo","extra":"ignored"}
+{"type":"thinking_level_change","id":"t1","parentId":null,"timestamp":"2026-03-03T09:00:01.000Z","thinkingLevel":"high"}
+{"type":"message","id":"u1","parentId":"t1","timestamp":"2026-03-03T09:00:02.000Z","unknownField":{"a":1},"message":{"role":"user","content":"Hello edge"}}
+{"type":"message","id":"u2","parentId":"u1","timestamp":"2026-03-03T09:00:02.500Z","message":{"role":"user","content":42}}
+{not json
+{"type":"message","id":"a1","parentId":"u2","timestamp":"2026-03-03T09:00:03.000Z","message":{"role":"assistant","model":"gpt-test","provider":"openai","content":[{"type":"text","text":"Reply one"}],"usage":{"input":"x","output":5},"stopReason":"error","errorMessage":"rate limited"}}
+{"type":"message","id":"z9","parentId":"a1","timestamp":"2026-03-03T09:00:04.000Z","message":{"role":"user","content":"cut

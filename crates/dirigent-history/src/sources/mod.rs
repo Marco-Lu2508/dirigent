@@ -7,6 +7,9 @@
 pub mod claude;
 pub mod codex;
 pub mod gemini;
+pub mod pi;
+
+pub(crate) mod pi_family;
 
 use std::sync::Arc;
 
@@ -18,4 +21,5 @@ use crate::source::HistorySource;
 pub fn builtin(env: &SourceEnv) -> Vec<Arc<dyn HistorySource>> {
     vec![Arc::new(claude::ClaudeCodeSource::new(env)), Arc::new(codex::CodexSource::new(env))]
     vec![Arc::new(claude::ClaudeCodeSource::new(env)), Arc::new(gemini::GeminiCliSource::new(env))]
+    vec![Arc::new(claude::ClaudeCodeSource::new(env)), Arc::new(pi::PiSource::new(env))]
 }

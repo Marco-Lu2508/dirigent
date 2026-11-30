@@ -7,7 +7,10 @@ use leptos::prelude::*;
 
 use crate::app::Ctx;
 use crate::code_block::MarkdownBody;
+use crate::compaction::CompactionItem;
 use crate::items::{notice, permission, plan, tool_card, turn_end};
+use crate::message_actions::MessageActions;
+use crate::user_message::UserMessageView;
 use crate::windowing::{self, ESTIMATED_HEIGHT, OVERSCAN, WINDOW_THRESHOLD};
 
 /// Scroll pane showing the open session.
@@ -139,14 +142,17 @@ pub fn Transcript(ctx: Ctx) -> impl IntoView {
 #[component]
 fn ItemView(item: TranscriptItem, ctx: Ctx, complete: bool) -> impl IntoView {
     match item {
-        TranscriptItem::UserMessage { text, .. } => view! {
-            <div class="msg msg-user"><MarkdownBody ctx=ctx text=text complete=true /></div>
+        TranscriptItem::UserMessage { text, .. } => {
+            view! { <UserMessageView ctx=ctx text=text /> }.into_any()
         }
-        .into_any(),
         TranscriptItem::AgentMessage { text, .. } => view! {
-            <div class="msg msg-agent"><MarkdownBody ctx=ctx text=text complete=complete /></div>
+            <div class="msg msg-agent">
+                <MarkdownBody ctx=ctx text=text complete=complete />
+                <MessageActions />
+            </div>
         }
         .into_any(),
+        TranscriptItem::Compaction(_) => view! { <CompactionItem /> }.into_any(),
         TranscriptItem::Thought { text, .. } => view! {
             <details class="thought">
                 <summary>"Thinking"</summary>
@@ -159,11 +165,9 @@ fn ItemView(item: TranscriptItem, ctx: Ctx, complete: bool) -> impl IntoView {
         TranscriptItem::PermissionRequest(request) => permission(&request, ctx).into_any(),
         TranscriptItem::TurnEnded { stop_reason } => turn_end(&stop_reason).into_any(),
         TranscriptItem::Notice { level, text } => notice(level, text).into_any(),
-        // Compactions are drawn by CV-21, agent notes by A2-T8 and questions by A3-H8b; no P0 driver produces
-        // them, and an item type from a newer server is skipped.
-        TranscriptItem::Compaction(_)
-        | TranscriptItem::AgentNote { .. }
-        | TranscriptItem::Question(_)
-        | TranscriptItem::Unknown => ().into_any(),
+        // Agent notes are drawn by A2-T8 and questions by A3-H8b; an item type from a newer server is skipped.
+        TranscriptItem::AgentNote { .. } | TranscriptItem::Question(_) | TranscriptItem::Unknown => {
+            ().into_any()
+        }
     }
 }

@@ -32,10 +32,11 @@ pub fn turn_chunks(transcript: &Transcript) -> Vec<TurnChunk> {
             continue;
         }
         match item {
-            TranscriptItem::AgentMessage { text, .. } => open.push(text),
+            // Agent-written text: replies and notes (neither reply nor tool call) are both searchable.
+            TranscriptItem::AgentMessage { text, .. } | TranscriptItem::AgentNote { text, .. } => {
+                open.push(text)
+            }
             TranscriptItem::ToolCall(call) => open.push_tool_call(call),
-            // Agent-written text that is neither a reply nor a tool call is searchable as well.
-            TranscriptItem::AgentNote { text, .. } => open.push(text),
             TranscriptItem::Question(question) => open.push(&question.message),
             TranscriptItem::Compaction(compaction) => {
                 if let Some(summary) = &compaction.summary {

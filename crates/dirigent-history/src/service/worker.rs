@@ -94,7 +94,12 @@ fn run(core: &Arc<Core>, rx: &Receiver<Job>, tx: &Sender<Job>) {
                 }
             }
         }
-        process(core, &work.paths, &work.agents, work.all, work.fed, &mut notifier);
+        // A wake-up for the notifier or a timer that brought no work must not flip the phase to Scanning: a caller
+        // that just saw Idle would see the service busy again with nothing to do.
+        let has_work = work.all || !work.paths.is_empty() || !work.agents.is_empty() || !work.fed.is_empty();
+        if has_work {
+            process(core, &work.paths, &work.agents, work.all, work.fed, &mut notifier);
+        }
         notifier.fire_if_due(core);
         core.shared.job_finished(work.jobs);
     }

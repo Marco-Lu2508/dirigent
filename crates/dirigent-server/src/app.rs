@@ -140,6 +140,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::queue::router())
         .merge(crate::resume::router())
         .merge(crate::scripts::router())
+        .merge(crate::settings::router())
         .merge(crate::titles::router())
         .merge(crate::usage::router())
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), require_session));

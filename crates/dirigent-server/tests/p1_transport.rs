@@ -180,10 +180,12 @@ async fn mock_keyword_table_gives_the_listed_events() {
         .collect();
     assert_eq!(names, ["compact", "review"]);
 
+    // The previous turn's `ActivityChanged` (CV-16) is published after its `Idle`, so it lands in this turn's frames.
     let turn = run_turn(&client, &mut events, &id, "/compact").await;
     assert_eq!(
         kinds(&turn),
         [
+            "activity_changed",
             "item_added",
             "state_changed",
             "item_added",
@@ -193,10 +195,10 @@ async fn mock_keyword_table_gives_the_listed_events() {
             "state_changed"
         ]
     );
-    assert_eq!(turn[2]["event"]["kind"]["data"]["status"], "in_progress");
-    assert_eq!(turn[3]["event"]["kind"]["data"]["used"], 800);
-    assert_eq!(turn[4]["event"]["kind"]["data"]["status"], "completed");
-    assert_eq!(turn[4]["event"]["kind"]["data"]["summary"], "mock summary");
+    assert_eq!(turn[3]["event"]["kind"]["data"]["status"], "in_progress");
+    assert_eq!(turn[4]["event"]["kind"]["data"]["used"], 800);
+    assert_eq!(turn[5]["event"]["kind"]["data"]["status"], "completed");
+    assert_eq!(turn[5]["event"]["kind"]["data"]["summary"], "mock summary");
 
     let turn = run_turn(&client, &mut events, &id, "title:Hello there").await;
     let title = turn.iter().find(|m| is_kind(m, "title_changed")).expect("title_changed");
@@ -204,9 +206,12 @@ async fn mock_keyword_table_gives_the_listed_events() {
 
     // `error`: a notice and Idle, with no `turn_ended` (the real driver's path when a prompt fails).
     let turn = run_turn(&client, &mut events, &id, "error").await;
-    assert_eq!(kinds(&turn), ["item_added", "state_changed", "item_added", "state_changed"]);
-    assert_eq!(turn[2]["event"]["kind"]["data"]["type"], "notice");
-    assert_eq!(turn[2]["event"]["kind"]["data"]["level"], "error");
+    assert_eq!(
+        kinds(&turn),
+        ["activity_changed", "item_added", "state_changed", "item_added", "state_changed"]
+    );
+    assert_eq!(turn[3]["event"]["kind"]["data"]["type"], "notice");
+    assert_eq!(turn[3]["event"]["kind"]["data"]["level"], "error");
     assert!(turn.iter().all(|m| !is_kind(m, "turn_ended")), "the error path must not end the turn");
 
     let turn = run_turn(&client, &mut events, &id, "echo hi").await;

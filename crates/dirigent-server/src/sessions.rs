@@ -1,0 +1,266 @@
+//! Session manager: creates agent sessions, persists and publishes their events, and routes commands to the drivers.
+//!
+//! Every event of a session goes through one path: under the session's lock, the batch is appended to the store and
+//! then published to the hub. A transcript read takes the same lock, so a transcript and the event stream never
+//! overlap or leave a gap.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use dirigent_drivers::{AgentDriver, DriverError, SessionCommand, StartSession};
+use dirigent_protocol::api::ErrorCode;
+use dirigent_store::{Store, StoreError};
+use dirigent_types::{
+    AgentId, NoticeLevel, SessionEventKind, SessionId, SessionInfo, SessionState, TranscriptItem,
+};
+use tokio::sync::{Mutex, mpsc};
+
+use crate::error::HttpError;
+use crate::hub::EventHub;
+
+/// Largest number of events appended to the store in one call.
+pub const BATCH_LIMIT: usize = 256;
+
+/// Milliseconds since the Unix epoch.
+#[must_use]
+pub fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+        .unwrap_or(0)
+}
+
+/// Runs a store call on the blocking pool and maps its errors to HTTP errors.
+pub(crate) async fn blocking<T, F>(f: F) -> Result<T, HttpError>
+where
+    F: FnOnce() -> Result<T, StoreError> + Send + 'static,
+    T: Send + 'static,
+{
+    match tokio::task::spawn_blocking(f).await {
+        Ok(result) => result.map_err(HttpError::from),
+        Err(err) => {
+            tracing::error!(error = %err, "blocking store task failed");
+            Err(HttpError::internal())
+        }
+    }
+}
+
+/// Per-session runtime state, held only while the session is known to this process.
+pub(crate) struct Live {
+    /// Serialises "append and publish" and "load transcript and read the sequence" for this session.
+    pub(crate) lock: Arc<Mutex<()>>,
+    /// Command channel into the driver. `None` until the driver has started.
+    pub(crate) commands: Option<mpsc::Sender<SessionCommand>>,
+}
+
+/// Owns every live session: the drivers, the store and the event hub.
+pub struct SessionManager {
+    agents: HashMap<AgentId, Arc<dyn AgentDriver>>,
+    store: Arc<Store>,
+    hub: Arc<EventHub>,
+    default_cwd: PathBuf,
+    live: StdMutex<HashMap<SessionId, Live>>,
+}
+
+impl SessionManager {
+    /// A manager over the given drivers. `default_cwd` is used by sessions that do not name a directory.
+    #[must_use]
+    pub fn new(
+        agents: Vec<Arc<dyn AgentDriver>>,
+        store: Arc<Store>,
+        hub: Arc<EventHub>,
+        default_cwd: PathBuf,
+    ) -> Self {
+        let agents = agents.into_iter().map(|a| (a.info().id.clone(), a)).collect();
+        Self { agents, store, hub, default_cwd, live: StdMutex::new(HashMap::new()) }
+    }
+
+    /// The configured agents, in no particular order.
+    #[must_use]
+    pub fn agents(&self) -> Vec<dirigent_types::AgentInfo> {
+        self.agents.values().map(|d| d.info().clone()).collect()
+    }
+
+    /// The event hub this manager publishes to.
+    #[must_use]
+    pub fn hub(&self) -> &Arc<EventHub> {
+        &self.hub
+    }
+
+    /// Creates a session: stores it in `Starting`, publishes `Created`, then starts the driver in a background task.
+    ///
+    /// # Errors
+    ///
+    /// `NotFound` for an unknown agent, `AgentUnavailable` for one that failed its preflight, `Internal` for store
+    /// failures.
+    pub async fn create(
+        self: &Arc<Self>,
+        agent_id: AgentId,
+        cwd: Option<String>,
+    ) -> Result<SessionInfo, HttpError> {
+        let driver = self
+            .agents
+            .get(&agent_id)
+            .cloned()
+            .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "agent not found"))?;
+        if !driver.info().available {
+            return Err(HttpError::new(ErrorCode::AgentUnavailable, "agent is not available"));
+        }
+        let cwd = cwd.map_or_else(|| self.default_cwd.clone(), PathBuf::from);
+        let now = now_ms();
+        let info = SessionInfo {
+            id: SessionId::new(uuid::Uuid::now_v7().to_string()),
+            agent_id,
+            title: driver.info().name.clone(),
+            cwd: cwd.display().to_string(),
+            state: SessionState::Starting,
+            created_at_ms: now,
+            updated_at_ms: now,
+        };
+        let lock = Arc::new(Mutex::new(()));
+        {
+            // Hold the session lock across insert and publish so no other event can be numbered before `Created`.
+            let _guard = lock.lock().await;
+            let row = info.clone();
+            let store = Arc::clone(&self.store);
+            blocking(move || store.insert_session(&row)).await?;
+            self.persist_and_publish(&info.id, vec![SessionEventKind::Created(info.clone())]).await?;
+        }
+        self.live_map().insert(info.id.clone(), Live { lock, commands: None });
+        let manager = Arc::clone(self);
+        let id = info.id.clone();
+        tokio::spawn(async move { manager.start_driver(driver, id, cwd).await });
+        Ok(info)
+    }
+
+    /// The store shared by every session.
+    pub(crate) fn store(&self) -> &Arc<Store> {
+        &self.store
+    }
+
+    /// Locks the live map. A poisoned lock only holds plain data, so the inner value is still usable.
+    pub(crate) fn live_map(&self) -> std::sync::MutexGuard<'_, HashMap<SessionId, Live>> {
+        self.live.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Persists a batch and publishes it, in order. Callers must hold the session's lock.
+    ///
+    /// The batch is appended with one store call; if it contains a `StateChanged`, the last one is also written
+    /// to the session row in the same blocking task. Nothing is published unless the append succeeded.
+    pub(crate) async fn persist_and_publish(
+        &self,
+        id: &SessionId,
+        kinds: Vec<SessionEventKind>,
+    ) -> Result<(), HttpError> {
+        let last_state = kinds.iter().rev().find_map(|k| match k {
+            SessionEventKind::StateChanged(state) => Some(state.clone()),
+            _ => None,
+        });
+        let store = Arc::clone(&self.store);
+        let log_id = id.clone();
+        let log = kinds.clone();
+        blocking(move || {
+            store.append_events(&log_id, &log)?;
+            if let Some(state) = last_state {
+                store.update_session_state(&log_id, &state, now_ms())?;
+            }
+            Ok(())
+        })
+        .await?;
+        for kind in kinds {
+            self.hub.publish(dirigent_types::SessionEvent { session_id: id.clone(), kind });
+        }
+        Ok(())
+    }
+
+    /// Forwards driver events until the channel closes. Drains whatever is ready (at most [`BATCH_LIMIT`]) and
+    /// commits it as one batch under the session lock.
+    async fn forward(
+        self: Arc<Self>,
+        id: SessionId,
+        lock: Arc<Mutex<()>>,
+        mut events: mpsc::Receiver<SessionEventKind>,
+    ) {
+        while let Some(first) = events.recv().await {
+            let mut batch = vec![first];
+            while batch.len() < BATCH_LIMIT {
+                match events.try_recv() {
+                    Ok(kind) => batch.push(kind),
+                    Err(_) => break,
+                }
+            }
+            let ended = batch.iter().any(|k| matches!(k, SessionEventKind::Closed));
+            let guard = lock.lock().await;
+            if let Err(err) = self.persist_and_publish(&id, batch).await {
+                tracing::error!(session = %id, error = %err.0.message, "failed to record session events");
+            }
+            drop(guard);
+            if ended {
+                break;
+            }
+        }
+        self.live_map().remove(&id);
+    }
+
+    /// Marks a session failed after its driver could not start or died: records a notice and `Failed` state.
+    pub(crate) async fn fail_session(&self, id: &SessionId, err: &DriverError) {
+        let lock = self.live_map().get(id).map(|live| Arc::clone(&live.lock));
+        let Some(lock) = lock else { return };
+        let _guard = lock.lock().await;
+        let reason = err.to_string();
+        let kinds = vec![
+            SessionEventKind::ItemAdded(TranscriptItem::Notice {
+                level: NoticeLevel::Error,
+                text: reason.clone(),
+            }),
+            SessionEventKind::StateChanged(SessionState::Failed { reason }),
+        ];
+        if let Err(store_err) = self.persist_and_publish(id, kinds).await {
+            tracing::error!(session = %id, error = %store_err.0.message, "failed to record failure");
+        }
+        if let Some(live) = self.live_map().get_mut(id) {
+            live.commands = None;
+        }
+    }
+
+    /// Looks up a session's command channel and lock; `NotFound` if it is unknown to this process.
+    pub(crate) fn handle_of(
+        &self,
+        id: &SessionId,
+    ) -> Result<(mpsc::Sender<SessionCommand>, Arc<Mutex<()>>), HttpError> {
+        let map = self.live_map();
+        let live = map.get(id).ok_or_else(|| HttpError::new(ErrorCode::NotFound, "session not found"))?;
+        let commands = live
+            .commands
+            .clone()
+            .ok_or_else(|| HttpError::new(ErrorCode::Conflict, "session is still starting"))?;
+        Ok((commands, Arc::clone(&live.lock)))
+    }
+
+    /// Runs in a background task: starts the driver, installs its command channel and runs the forwarder.
+    async fn start_driver(self: Arc<Self>, driver: Arc<dyn AgentDriver>, id: SessionId, cwd: PathBuf) {
+        let started = driver.start_session(StartSession { cwd, env: Vec::new() }).await;
+        let handle = match started {
+            Ok(handle) => handle,
+            Err(err) => {
+                self.fail_session(&id, &err).await;
+                return;
+            }
+        };
+        let dirigent_drivers::SessionHandle { commands, events, .. } = handle;
+        let lock = {
+            let mut map = self.live_map();
+            match map.get_mut(&id) {
+                Some(live) => {
+                    live.commands = Some(commands);
+                    Arc::clone(&live.lock)
+                }
+                None => return,
+            }
+        };
+        self.forward(id, lock, events).await;
+    }
+}

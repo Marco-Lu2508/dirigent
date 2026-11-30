@@ -52,6 +52,16 @@ rand = "0.10.4"
 argon2 = "0.6"
 time = { version = "0.3.55", features = ["formatting", "macros"] }
 tempfile = "3"
+# P0-T5 (server): SHA-256 of the browser session cookie before it is stored; the store keeps only the digest.
+sha2 = "0.10.9"
+# P0-T5 (server): base64url encoding of random tokens (access token, cookie value, CSRF token).
+base64 = "0.22.1"
+# P0-T5 (server): constant-time comparison of CSRF tokens and cookie digests.
+subtle = "2.6.1"
+# P0-T5 dev-dependency: HTTP client for acceptance tests (cookie jar, JSON bodies); tests only.
+reqwest = { version = "0.13.5", default-features = false, features = ["cookies", "json"] }
+# P0-T5 dev-dependency: WebSocket client for acceptance tests; tests only.
+tokio-tungstenite = "0.29.0"
 
 # Browser side
 leptos = { version = "0.8.23", features = ["csr"] }

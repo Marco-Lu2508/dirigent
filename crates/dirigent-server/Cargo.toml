@@ -19,18 +19,28 @@ dirigent-protocol.workspace = true
 dirigent-drivers.workspace = true
 dirigent-store.workspace = true
 anyhow.workspace = true
+argon2.workspace = true
 axum.workspace = true
+base64.workspace = true
 clap.workspace = true
 futures.workspace = true
-rust-embed.workspace = true
+rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+tempfile.workspace = true
+tokio-tungstenite.workspace = true
 
 [lints]
 workspace = true

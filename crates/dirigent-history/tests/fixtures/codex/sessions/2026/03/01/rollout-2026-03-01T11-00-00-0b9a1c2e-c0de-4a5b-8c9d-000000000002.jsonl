@@ -1,0 +1,8 @@
+{"timestamp":"2026-03-01T11:00:00.000Z","type":"session_meta","payload":{"id":"0b9a1c2e-c0de-4a5b-8c9d-000000000002","cwd":"/home/dev/demo","cli_version":"0.0.9"}}
+{"timestamp":"2026-03-01T11:00:00.100Z","type":"turn_context","payload":{"model":"gpt-5"}}
+{"timestamp":"2026-03-01T11:00:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>\n  <cwd>/home/dev/demo</cwd>\n</environment_context>"}]}}
+{"timestamp":"2026-03-01T11:00:01.500Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Explain the build script"}]}}
+{"timestamp":"2026-03-01T11:00:02.000Z","type":"response_item","payload":{"type":"reasoning","summary":[]}}
+{"timestamp":"2026-03-01T11:00:03.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"The build script compiles the Rust crates."}]}}
+{"timestamp":"2026-03-01T11:00:04.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Thanks, which crate is first?"}]}}
+{"timestamp":"2026-03-01T11:00:05.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"dirigent-types comes first."}]}}

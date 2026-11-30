@@ -1,0 +1,9 @@
+{"timestamp":"2026-03-03T08:00:00Z","type":"session_meta","payload":{"id":"0b9a1c2e-c0de-4a5b-8c9d-000000000004","cwd":7,"git":"nope"}}
+{"timestamp":"2026-03-03T08:00:00.500Z","type":"mystery","payload":{"x":1}}
+{"timestamp":"2026-03-03T08:00:01Z","type":"event_msg","payload":{"type":"user_message","message":["not","a","string"]}}
+{"timestamp":"2026-03-03T08:00:02Z","type":"event_msg","payload":{"type":"user_message","message":"Edge prompt","images":"oops"}}
+not json at all
+{"timestamp":"2026-03-03T08:00:03Z","type":"event_msg","payload":{"type":"agent_message","message":"Edge reply","extra":{"deep":true}}}
+{"timestamp":"2026-03-03T08:00:04Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{broken json","call_id":"c9"}}
+{"timestamp":"2026-03-03T08:00:04.500Z","type":"event_msg","payload":{"type":"turn_aborted"}}
+{"timestamp":"2026-03-03T08:00:05Z","type":"event_msg","payload":{"type":"agent_message","mess

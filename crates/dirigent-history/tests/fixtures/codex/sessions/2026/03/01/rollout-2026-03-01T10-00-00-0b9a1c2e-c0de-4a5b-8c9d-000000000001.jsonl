@@ -1,0 +1,19 @@
+{"timestamp":"2026-03-01T10:00:00.000Z","type":"session_meta","payload":{"id":"0b9a1c2e-c0de-4a5b-8c9d-000000000001","cwd":"/home/dev/demo","cli_version":"0.1.0","git":{"branch":"main"}}}
+{"timestamp":"2026-03-01T10:00:00.500Z","type":"turn_context","payload":{"model":"gpt-5-codex","cwd":"/home/dev/demo"}}
+{"timestamp":"2026-03-01T10:00:01.000Z","type":"event_msg","payload":{"type":"user_message","message":"List the files and fix the typo in README.md"}}
+{"timestamp":"2026-03-01T10:00:02.000Z","type":"response_item","payload":{"type":"reasoning","summary":[]}}
+{"timestamp":"2026-03-01T10:00:02.100Z","type":"event_msg","payload":{"type":"agent_reasoning","text":"I should list the directory first."}}
+{"timestamp":"2026-03-01T10:00:02.200Z","type":"event_msg","payload":{"type":"agent_reasoning","text":" Then open the README."}}
+{"timestamp":"2026-03-01T10:00:03.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"ls -la\"],\"workdir\":\"/home/dev/demo\"}","call_id":"call_01"}}
+{"timestamp":"2026-03-01T10:00:03.500Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_01","output":"{\"output\":\"README.md\\nsrc\\n\",\"metadata\":{\"exit_code\":0,\"duration_seconds\":0.1}}"}}
+{"timestamp":"2026-03-01T10:00:04.000Z","type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"*** Begin Patch\n*** Update File: README.md\n@@\n-Hllo world\n+Hello world\n*** End Patch","call_id":"call_02"}}
+{"timestamp":"2026-03-01T10:00:04.500Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_02","output":"{\"output\":\"Success. Updated the following files:\\nM README.md\\n\",\"metadata\":{\"exit_code\":0}}"}}
+{"timestamp":"2026-03-01T10:00:05.000Z","type":"response_item","payload":{"type":"function_call","name":"update_plan","arguments":"{\"explanation\":\"Two steps\",\"plan\":[{\"step\":\"List files\",\"status\":\"completed\"},{\"step\":\"Fix typo\",\"status\":\"in_progress\"}]}","call_id":"call_03"}}
+{"timestamp":"2026-03-01T10:00:05.200Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_03","output":"Plan updated"}}
+{"timestamp":"2026-03-01T10:00:06.000Z","type":"event_msg","payload":{"type":"agent_message","message":"I listed the files and fixed the typo in README.md."}}
+{"timestamp":"2026-03-01T10:00:06.500Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":900,"cached_input_tokens":200,"output_tokens":40,"reasoning_output_tokens":10,"total_tokens":940},"last_token_usage":{"input_tokens":900,"cached_input_tokens":200,"output_tokens":40,"reasoning_output_tokens":10,"total_tokens":940},"model_context_window":258400}}}
+{"timestamp":"2026-03-01T10:01:00.000Z","type":"event_msg","payload":{"type":"user_message","message":"Now show the git status"}}
+{"timestamp":"2026-03-01T10:01:01.000Z","type":"response_item","payload":{"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"git status --short\",\"workdir\":\"/home/dev/demo\"}","call_id":"call_04"}}
+{"timestamp":"2026-03-01T10:01:01.500Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call_04","output":"{\"output\":\" M README.md\\n\",\"metadata\":{\"exit_code\":0}}"}}
+{"timestamp":"2026-03-01T10:01:02.000Z","type":"event_msg","payload":{"type":"agent_message","message":"README.md is modified."}}
+{"timestamp":"2026-03-01T10:01:03.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1500,"cached_input_tokens":1100,"output_tokens":90,"reasoning_output_tokens":10,"total_tokens":1590},"last_token_usage":{"input_tokens":600,"cached_input_tokens":900,"output_tokens":50,"reasoning_output_tokens":0,"total_tokens":650},"model_context_window":258400}}}

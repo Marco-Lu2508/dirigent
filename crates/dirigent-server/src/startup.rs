@@ -67,7 +67,10 @@ pub fn ensure_access_token(store: &Store, config: &ServerConfig) -> Result<Optio
 ///
 /// Fails if the store cannot be written.
 pub fn recover_sessions(store: &Store) -> Result<usize, StartupError> {
-    Ok(store.recover_after_restart(now_ms())?)
+    let now = now_ms();
+    let busy = store.recover_after_restart(now)?;
+    store.detach_idle_sessions(now)?;
+    Ok(busy)
 }
 
 #[cfg(test)]

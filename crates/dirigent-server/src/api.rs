@@ -7,8 +7,8 @@ use axum::extract::{ConnectInfo, Extension, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use dirigent_protocol::api::{
-    Ack, AgentsResponse, BootstrapResponse, CreateSessionRequest, ErrorCode, PairRequest,
-    PermissionAnswerRequest, PromptRequest, RenameSessionRequest, SessionRef, SessionsResponse,
+    Ack, AgentsResponse, BootstrapResponse, CreateSessionRequest, ErrorCode, ListSessionsRequest,
+    PairRequest, PermissionAnswerRequest, PromptRequest, RenameSessionRequest, SessionRef, SessionsResponse,
     TranscriptResponse,
 };
 use dirigent_protocol::{PROTOCOL_VERSION, SESSION_COOKIE};
@@ -17,7 +17,7 @@ use dirigent_store::AuthSession;
 use crate::app::AppState;
 use crate::auth::{TOKEN_HASH_SETTING, random_token, sha256_hex, verify_token};
 use crate::error::HttpError;
-use crate::sessions::{blocking, now_ms};
+use crate::sessions::{NewSession, blocking, now_ms};
 
 /// The client address used for rate limiting: the peer, or the first `X-Forwarded-For` entry when proxies are trusted.
 fn client_addr(state: &AppState, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
@@ -141,13 +141,16 @@ pub async fn list_agents(State(state): State<AppState>) -> Json<AgentsResponse> 
 /// # Errors
 ///
 /// `Internal` if the sessions cannot be read.
-pub async fn list_sessions(State(state): State<AppState>) -> Result<Json<SessionsResponse>, HttpError> {
-    Ok(Json(SessionsResponse { sessions: list_sessions_blocking(&state).await? }))
+pub async fn list_sessions(
+    State(state): State<AppState>,
+    Json(req): Json<ListSessionsRequest>,
+) -> Result<Json<SessionsResponse>, HttpError> {
+    Ok(Json(SessionsResponse { sessions: state.sessions.list(req).await? }))
 }
 
-/// Reads the session list through the blocking pool.
+/// Reads the active session list (bootstrap shows active sessions only).
 async fn list_sessions_blocking(state: &AppState) -> Result<Vec<dirigent_types::SessionInfo>, HttpError> {
-    state.sessions.list().await
+    state.sessions.list(ListSessionsRequest::default()).await
 }
 
 /// `POST /api/v1/sessions/create`: starts a session on an agent.
@@ -159,7 +162,14 @@ pub async fn create_session(
     State(state): State<AppState>,
     Json(req): Json<CreateSessionRequest>,
 ) -> Result<Json<dirigent_types::SessionInfo>, HttpError> {
-    let info = state.sessions.create(req.agent_id, req.cwd).await?;
+    let request = NewSession {
+        agent_id: req.agent_id,
+        cwd: req.cwd,
+        project_id: req.project_id,
+        profile: req.profile,
+        resume: req.resume,
+    };
+    let info = state.sessions.create_with(request).await?;
     Ok(Json(info))
 }
 

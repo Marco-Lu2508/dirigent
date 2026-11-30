@@ -6,10 +6,8 @@
 use std::sync::Arc;
 
 use dirigent_drivers::{DriverError, SessionCommand};
-use dirigent_protocol::api::{ErrorCode, TranscriptResponse};
-use dirigent_types::{
-    PermissionRequestId, SessionDetail, SessionEventKind, SessionId, SessionInfo, SessionState,
-};
+use dirigent_protocol::api::{ErrorCode, ListSessionsRequest, TranscriptResponse};
+use dirigent_types::{PermissionRequestId, SessionEventKind, SessionId, SessionInfo, SessionState};
 
 use crate::app::AppState;
 use crate::error::HttpError;
@@ -90,6 +88,7 @@ impl SessionManager {
     ///
     /// `NotFound` for an unknown session, `Internal` for store failures.
     pub async fn rename(&self, id: &SessionId, title: String) -> Result<(), HttpError> {
+        let title = crate::titles::validate_title(&title)?;
         let lock = self.lock_of(id);
         let _guard = match &lock {
             Some(lock) => Some(lock.lock().await),
@@ -120,14 +119,14 @@ impl SessionManager {
         Ok(())
     }
 
-    /// Lists every session, most recently updated first.
+    /// Lists sessions: active ones by default, archived ones when the request asks for them. Most recently updated first.
     ///
     /// # Errors
     ///
     /// `Internal` for store failures.
-    pub async fn list(&self) -> Result<Vec<SessionInfo>, HttpError> {
+    pub async fn list(&self, request: ListSessionsRequest) -> Result<Vec<SessionInfo>, HttpError> {
         let store = Arc::clone(self.store());
-        blocking(move || store.list_sessions()).await
+        blocking(move || store.list_sessions_by(request.archived)).await
     }
 
     /// Returns a session's folded transcript together with the event sequence it reflects. Taken under the session
@@ -144,20 +143,20 @@ impl SessionManager {
         };
         let store = Arc::clone(self.store());
         let sid = id.clone();
-        let (session, transcript) = blocking(move || {
+        let (session, transcript, detail) = blocking(move || {
             let session = store
                 .get_session(&sid)?
                 .ok_or_else(|| dirigent_store::StoreError::SessionNotFound(sid.to_string()))?;
             let transcript = store.load_transcript(&sid)?;
-            Ok((session, transcript))
+            let detail = store.get_detail(&sid)?;
+            Ok((session, transcript, detail))
         })
         .await?;
-        // The session detail (capabilities, usage, queue, controls) is kept by CV-07; until then it is empty.
         Ok(TranscriptResponse {
             session,
             items: transcript.items,
             event_seq: self.hub().server_seq(),
-            detail: SessionDetail::default(),
+            detail,
         })
     }
 

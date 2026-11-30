@@ -144,8 +144,8 @@ pub fn Transcript(ctx: Ctx) -> impl IntoView {
 #[component]
 fn ItemView(item: TranscriptItem, ctx: Ctx, complete: bool) -> impl IntoView {
     match item {
-        TranscriptItem::UserMessage { text, .. } => {
-            view! { <UserMessageView ctx=ctx text=text /> }.into_any()
+        TranscriptItem::UserMessage { text, attachments, .. } => {
+            view! { <UserMessageView ctx=ctx text=text attachments=attachments /> }.into_any()
         }
         TranscriptItem::AgentMessage { text, .. } => view! {
             <div class="msg msg-agent">

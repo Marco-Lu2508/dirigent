@@ -41,14 +41,16 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
         send();
     };
     let on_send = Callback::new(move |(): ()| send());
+    let attachments = RwSignal::new(Vec::<crate::act_attach::Entry>::new());
+    let on_paste = crate::attach::paste_handler(ctx, attachments);
 
     view! {
-        <form class="composer" on:submit=on_submit>
+        <form class="composer" on:submit=on_submit on:paste=on_paste>
             <QueueView />
-            <AttachmentTray />
+            <AttachmentTray ctx=ctx entries=attachments />
             <ComposerInput text=text idle=Signal::derive(idle) on_send=on_send />
             <div class="composer-footer">
-                <AttachButton />
+                <AttachButton ctx=ctx entries=attachments />
                 <ControlsBar />
                 <ContextMeter />
                 <CompactButton />

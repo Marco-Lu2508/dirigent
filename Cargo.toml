@@ -55,6 +55,9 @@ argon2 = "0.6"
 # P1-A1 (history) adds `parsing`: agents write RFC 3339 timestamps that dirigent-history turns into epoch ms.
 time = { version = "0.3.55", features = ["formatting", "macros", "parsing"] }
 tempfile = "3"
+# P1-H20 (history): full-text index over every session's turns (50 ms p95 at 100,000 sessions); no default features:
+# memory-mapped directory and lz4 document store only, without the stemmer, stop-word tables and zstd.
+tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression"] }
 # P0-T5 (server): SHA-256 of the browser session cookie before it is stored; the store keeps only the digest.
 sha2 = "0.10.9"
 # P0-T5 (server): base64url encoding of random tokens (access token, cookie value, CSRF token).

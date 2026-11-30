@@ -12,6 +12,7 @@ pub mod pi;
 pub(crate) mod pi_family;
 pub mod kiro;
 pub mod grok;
+pub mod cline;
 
 use std::sync::Arc;
 
@@ -26,4 +27,5 @@ pub fn builtin(env: &SourceEnv) -> Vec<Arc<dyn HistorySource>> {
     vec![Arc::new(claude::ClaudeCodeSource::new(env)), Arc::new(pi::PiSource::new(env))]
     vec![Arc::new(claude::ClaudeCodeSource::new(env)), Arc::new(kiro::KiroSource::new(env))]
     vec![Arc::new(claude::ClaudeCodeSource::new(env)), Arc::new(grok::GrokSource::new(env))]
+    vec![Arc::new(claude::ClaudeCodeSource::new(env)), Arc::new(cline::ClineSource::new(env))]
 }

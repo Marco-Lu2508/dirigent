@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "messages": [
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "teammate text"
+        }
+      ],
+      "metrics": {
+        "inputTokens": 9999,
+        "outputTokens": 9999
+      },
+      "ts": 1772359201000
+    }
+  ]
+}

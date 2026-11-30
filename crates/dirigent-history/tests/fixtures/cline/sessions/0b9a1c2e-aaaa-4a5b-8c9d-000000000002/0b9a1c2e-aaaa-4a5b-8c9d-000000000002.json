@@ -1,0 +1,7 @@
+{
+  "session_id": "0b9a1c2e-aaaa-4a5b-8c9d-000000000002",
+  "started_at": "2026-03-01T11:00:00.000Z",
+  "model": "anthropic/claude-sonnet-4-6",
+  "cwd": "/home/dev/demo",
+  "prompt": "<user_input mode=\"act\">Fix the README</user_input>"
+}

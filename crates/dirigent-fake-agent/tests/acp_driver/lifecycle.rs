@@ -180,8 +180,7 @@ async fn t9_missing_executable_is_not_found() {
     within(async {
         let dir = tempfile::tempdir().unwrap();
         let driver = driver_for("/nonexistent/dirigent-agent-binary", Vec::new());
-        let result =
-            driver.start_session(StartSession { cwd: dir.path().to_path_buf(), env: Vec::new() }).await;
+        let result = driver.start_session(StartSession::new(dir.path())).await;
         assert!(matches!(result, Err(DriverError::NotFound(_))), "unexpected result: {result:?}");
     })
     .await;

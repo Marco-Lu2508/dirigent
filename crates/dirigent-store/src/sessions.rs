@@ -42,6 +42,13 @@ impl RawSession {
             state: serde_json::from_str(&self.state)?,
             created_at_ms: self.created_at_ms,
             updated_at_ms: self.updated_at_ms,
+            // The P0 schema has no columns for these; migration 0002 (CV-02) adds them.
+            project_id: None,
+            archived_at_ms: None,
+            forked_from: None,
+            activity: None,
+            agent_session_id: None,
+            profile: None,
         })
     }
 }
@@ -157,7 +164,8 @@ impl Store {
 
     /// Marks sessions that a previous process left busy as failed.
     ///
-    /// Sessions in `Starting`, `Running` or `AwaitingPermission` become `Failed { reason: "server restarted" }`
+    /// Sessions in `Starting`, `Running`, `AwaitingPermission` or `AwaitingInput` become
+    /// `Failed { reason: "server restarted" }`
     /// with `updated_at_ms = now_ms`. Other sessions are not touched. Returns how many changed.
     ///
     /// # Errors
@@ -171,7 +179,7 @@ impl Store {
         let changed = conn
             .prepare_cached(
                 "UPDATE sessions SET state = ?1, state_kind = ?2, updated_at_ms = ?3
-                 WHERE state_kind IN ('starting', 'running', 'awaiting_permission')",
+                 WHERE state_kind IN ('starting', 'running', 'awaiting_permission', 'awaiting_input')",
             )?
             .execute(params![json, kind, now_ms])?;
         Ok(changed)

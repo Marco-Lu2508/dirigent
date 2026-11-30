@@ -1,0 +1,37 @@
+//! Events that belong to no session. They share the event sequence with session events (one counter, one replay
+//! ring), so a client resumes or resyncs both the same way.
+
+use serde::{Deserialize, Serialize};
+
+use crate::agent_event::AgentEvent;
+use crate::catalog::CatalogEvent;
+use crate::ids::ProjectId;
+use crate::project::{ProjectInfo, ScriptRunEvent};
+use crate::settings::Settings;
+
+/// An event outside any session. JSON: `{"type": "<snake_case name>", "data": <payload>}`. Payloads stay small
+/// (a few KiB); bulk state is announced with a refetch hint, never pushed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "data", rename_all = "snake_case")]
+pub enum GlobalEvent {
+    /// A project was added or changed.
+    ProjectUpserted(ProjectInfo),
+    /// A project was removed.
+    ProjectRemoved {
+        /// The project.
+        id: ProjectId,
+    },
+    /// A project script run started, produced output or ended.
+    ScriptRun(ScriptRunEvent),
+    /// The settings changed; the full new document (boxed: it is the largest payload).
+    SettingsChanged(Box<Settings>),
+    /// The history index changed; clients refetch what they show when `revision` grew. At most one per second.
+    HistoryChanged {
+        /// The new revision.
+        revision: u64,
+    },
+    /// The agent catalog, an install job or a login changed.
+    Catalog(CatalogEvent),
+    /// Something happened in an agent's long-lived service.
+    Agent(AgentEvent),
+}

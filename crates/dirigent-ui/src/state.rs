@@ -85,6 +85,16 @@ impl AppState {
                 // Before any bootstrap, or after a gap: the event cannot be applied safely.
                 _ => Action::Resync,
             },
+            // Global events share the sequence. Applying them is the work of the P1 UI tasks (CV-08 and on);
+            // until then only the sequence advances, so the next session event is not taken for a gap.
+            ServerMessage::Global { seq, .. } => match self.last_seq {
+                Some(last) if seq <= last => Action::None,
+                Some(last) if seq == last + 1 => {
+                    self.last_seq = Some(seq);
+                    Action::None
+                }
+                _ => Action::Resync,
+            },
             ServerMessage::Resync { .. } => Action::Resync,
             ServerMessage::Pong => Action::None,
         }
@@ -140,6 +150,12 @@ mod tests {
             state: SessionState::Idle,
             created_at_ms: 0,
             updated_at_ms: 0,
+            project_id: None,
+            archived_at_ms: None,
+            forked_from: None,
+            activity: None,
+            agent_session_id: None,
+            profile: None,
         }
     }
 
@@ -152,6 +168,9 @@ mod tests {
             agents: vec![],
             sessions: vec![session("s1", "old")],
             event_seq: seq,
+            projects: vec![],
+            settings: dirigent_types::Settings::default(),
+            runs: vec![],
         });
         state
     }
@@ -178,8 +197,13 @@ mod tests {
         let mut state = bootstrapped(5);
         state.load_transcript(&TranscriptResponse {
             session: session("s1", "old"),
-            items: vec![TranscriptItem::UserMessage { id: MessageId::new("u1"), text: "hi".into() }],
+            items: vec![TranscriptItem::UserMessage {
+                id: MessageId::new("u1"),
+                text: "hi".into(),
+                attachments: vec![],
+            }],
             event_seq: 5,
+            detail: dirigent_types::SessionDetail::default(),
         });
         state.open = Some(SessionId::new("s1"));
         state.on_server_message(event(
@@ -207,6 +231,7 @@ mod tests {
                 text: "snap".into(),
             }],
             event_seq: 7,
+            detail: dirigent_types::SessionDetail::default(),
         });
         state.on_server_message(event(
             6,
@@ -218,6 +243,20 @@ mod tests {
         ));
         state.on_server_message(event(7, "s1", SessionEventKind::Closed));
         assert_eq!(state.transcripts[&SessionId::new("s1")].transcript.items.len(), 1);
+    }
+
+    #[test]
+    fn global_events_advance_the_sequence() {
+        let mut state = bootstrapped(5);
+        let global = |seq| ServerMessage::Global {
+            seq,
+            event: dirigent_types::GlobalEvent::HistoryChanged { revision: 1 },
+        };
+        assert_eq!(state.on_server_message(global(6)), Action::None);
+        assert_eq!(state.on_server_message(global(6)), Action::None, "duplicate");
+        assert_eq!(state.on_server_message(event(7, "s1", SessionEventKind::Closed)), Action::None);
+        assert_eq!(state.last_seq, Some(7));
+        assert_eq!(state.on_server_message(global(9)), Action::Resync, "gap");
     }
 
     #[test]

@@ -1,6 +1,26 @@
-//! Request and response bodies of the HTTP commands.
+//! Request and response bodies of the HTTP commands. Every body is also re-exported at this module's root.
+//!
+//! Compatibility: fields added after P0 are `#[serde(default)]`, so an older client's body still decodes and an
+//! older response still parses.
 
-use dirigent_types::{AgentId, AgentInfo, PermissionRequestId, SessionId, SessionInfo, TranscriptItem};
+mod admin;
+mod catalog;
+mod conversation;
+mod error;
+mod history;
+#[cfg(test)]
+mod tests;
+
+pub use admin::*;
+pub use catalog::*;
+pub use conversation::*;
+pub use error::{ApiError, ErrorCode};
+pub use history::*;
+
+use dirigent_types::{
+    AgentBinding, AgentId, AgentInfo, AttachmentId, PermissionRequestId, ProjectId, ProjectInfo, ScriptRun,
+    SessionDetail, SessionId, SessionInfo, Settings, TranscriptItem,
+};
 use serde::{Deserialize, Serialize};
 
 /// Body of [`crate::routes::PAIR`].
@@ -21,10 +41,19 @@ pub struct BootstrapResponse {
     pub csrf_token: String,
     /// Configured agents.
     pub agents: Vec<AgentInfo>,
-    /// Known sessions, most recently updated first.
+    /// Active (not archived) sessions, most recently updated first.
     pub sessions: Vec<SessionInfo>,
     /// Current event sequence number; subscribe to events from here.
     pub event_seq: u64,
+    /// Registered projects.
+    #[serde(default)]
+    pub projects: Vec<ProjectInfo>,
+    /// The settings document.
+    #[serde(default)]
+    pub settings: Settings,
+    /// Script runs the server still holds (running and recently ended).
+    #[serde(default)]
+    pub runs: Vec<ScriptRun>,
 }
 
 /// Response of [`crate::routes::LIST_AGENTS`].
@@ -32,6 +61,14 @@ pub struct BootstrapResponse {
 pub struct AgentsResponse {
     /// Configured agents.
     pub agents: Vec<AgentInfo>,
+}
+
+/// Body of [`crate::routes::LIST_SESSIONS`]; `{}` lists active sessions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ListSessionsRequest {
+    /// List archived sessions instead of active ones.
+    pub archived: bool,
 }
 
 /// Response of [`crate::routes::LIST_SESSIONS`].
@@ -46,9 +83,35 @@ pub struct SessionsResponse {
 pub struct CreateSessionRequest {
     /// Agent to run.
     pub agent_id: AgentId,
-    /// Working directory; the server's default workspace when omitted.
+    /// Working directory; the project's folder, else the server's default workspace, when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// Project the session belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<ProjectId>,
+    /// Run in a sandbox container (`true`) or on the host (`false`); `None` follows the settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<bool>,
+    /// Agent profile to run under; `None` is the agent's default profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// Continue a session the agent already has (one started elsewhere, a roster entry, a saved session).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<AgentBinding>,
+}
+
+impl CreateSessionRequest {
+    /// A request for `agent_id` with every option left to the server.
+    pub fn new(agent_id: impl Into<AgentId>) -> Self {
+        Self {
+            agent_id: agent_id.into(),
+            cwd: None,
+            project_id: None,
+            sandbox: None,
+            profile: None,
+            resume: None,
+        }
+    }
 }
 
 /// Body for commands that only name a session.
@@ -65,8 +128,11 @@ pub struct TranscriptResponse {
     pub session: SessionInfo,
     /// Its items.
     pub items: Vec<TranscriptItem>,
-    /// Event sequence number the transcript reflects; apply only events after it.
+    /// Event sequence number the transcript and the detail reflect; apply only events after it.
     pub event_seq: u64,
+    /// Capabilities, commands, usage, queue, controls and extras of the session.
+    #[serde(default)]
+    pub detail: SessionDetail,
 }
 
 /// Body of [`crate::routes::PROMPT`].
@@ -76,6 +142,9 @@ pub struct PromptRequest {
     pub session_id: SessionId,
     /// Prompt text.
     pub text: String,
+    /// Uploaded attachments to send with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<AttachmentId>,
 }
 
 /// Body of [`crate::routes::ANSWER_PERMISSION`].
@@ -109,49 +178,4 @@ pub struct Ack {
 impl Ack {
     /// The one success value.
     pub const OK: Self = Self { ok: true };
-}
-
-/// Machine-readable error category.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ErrorCode {
-    /// Not paired or the session cookie expired (HTTP 401).
-    Unauthorized,
-    /// CSRF token missing or wrong, or origin not allowed (HTTP 403).
-    Forbidden,
-    /// Unknown session, agent or request (HTTP 404).
-    NotFound,
-    /// Malformed request (HTTP 400).
-    BadRequest,
-    /// The request conflicts with the session's state, for example a prompt while a turn runs (HTTP 409).
-    Conflict,
-    /// Too many attempts (HTTP 429).
-    RateLimited,
-    /// The agent could not be started or crashed (HTTP 502).
-    AgentUnavailable,
-    /// Anything else (HTTP 500).
-    Internal,
-}
-
-/// Error body returned with every non-2xx response.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ApiError {
-    /// Category.
-    pub code: ErrorCode,
-    /// Human-readable message, safe to show; never contains secrets.
-    pub message: String,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn optional_fields_are_omitted() {
-        let body = CreateSessionRequest { agent_id: AgentId::new("fake"), cwd: None };
-        assert_eq!(serde_json::to_string(&body).unwrap(), r#"{"agent_id":"fake"}"#);
-        let parsed: PermissionAnswerRequest =
-            serde_json::from_str(r#"{"session_id":"s","request_id":"p"}"#).unwrap();
-        assert_eq!(parsed.option_id, None);
-    }
 }

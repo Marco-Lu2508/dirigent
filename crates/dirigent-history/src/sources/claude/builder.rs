@@ -206,7 +206,9 @@ impl Builder {
         };
         self.out.message_count += 1;
         self.last = Last::Other;
-        self.emit(move || SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text }));
+        self.emit(move || {
+            SessionEventKind::ItemAdded(TranscriptItem::UserMessage { id, text, attachments: Vec::new() })
+        });
     }
 
     fn system(&mut self, record: &Value) {

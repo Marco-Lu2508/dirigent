@@ -92,6 +92,20 @@ impl Actor {
                 self.close().await;
                 false
             }
+            // Attachments, steering, compaction, controls and questions arrive with the P1 ACP tasks (CV-03,
+            // CV-04, CV-07, AGT-03, H4); until then the caller learns that this driver does not support them.
+            command @ (SessionCommand::PromptWith { .. }
+            | SessionCommand::Steer { .. }
+            | SessionCommand::Compact { .. }
+            | SessionCommand::SetControl { .. }
+            | SessionCommand::AnswerQuestion { .. }
+            | SessionCommand::Subagent { .. }
+            | SessionCommand::Extension { .. }
+            | SessionCommand::Export { .. }) => {
+                let what = command.name();
+                command.refuse(DriverError::Unsupported(what.to_owned()));
+                true
+            }
         }
     }
 
@@ -104,6 +118,7 @@ impl Actor {
         let message = TranscriptItem::UserMessage {
             id: MessageId::new(Uuid::now_v7().to_string()),
             text: text.clone(),
+            attachments: Vec::new(),
         };
         if !self.emit(SessionEventKind::ItemAdded(message)).await {
             return false;

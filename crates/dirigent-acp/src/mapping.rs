@@ -120,5 +120,7 @@ pub(crate) fn capabilities(caps: &AcpCapabilities) -> AgentCapabilities {
         cancel: true,
         set_model: false,
         steer: false,
+        // The P1 flags stay off until the driver implements them.
+        ..AgentCapabilities::default()
     }
 }

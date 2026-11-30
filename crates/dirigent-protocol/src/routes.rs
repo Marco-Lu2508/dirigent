@@ -1,4 +1,20 @@
-//! Paths of the HTTP API. All commands are `POST` with a JSON body unless noted.
+//! Paths of the HTTP API. All commands are `POST` with a JSON body and the CSRF header unless noted; errors are
+//! [`crate::api::ApiError`] bodies. Every path is also re-exported at this module's root.
+//!
+//! Namespaces: `sessions/*` act on one Dirigent session; `agents/*`, `catalog/*`, `logins/*`, `jobs/*` and
+//! `sandbox/*` manage the agent catalog; `admin/*` reaches agent-owned state through the agent's driver;
+//! `history/*` reads every agent's history; `projects/*`, `attachments/*`, `activity/*` and `settings/*` are
+//! Dirigent's own state.
+
+mod admin;
+mod catalog;
+mod conversation;
+mod history;
+
+pub use admin::*;
+pub use catalog::*;
+pub use conversation::*;
+pub use history::*;
 
 /// `GET`: liveness probe, no authentication. Returns `ok`.
 pub const HEALTH: &str = "/healthz";
@@ -6,19 +22,22 @@ pub const HEALTH: &str = "/healthz";
 pub const PAIR: &str = "/api/v1/pair";
 /// End the browser session. Body: empty object.
 pub const LOGOUT: &str = "/api/v1/logout";
-/// Server info, CSRF token, agents and sessions. Body: empty object.
+/// Server info, CSRF token, agents, sessions, projects, settings and runs. Body: empty object. Response:
+/// [`crate::api::BootstrapResponse`].
 pub const BOOTSTRAP: &str = "/api/v1/bootstrap";
 /// Configured agents. Body: empty object. Response: [`crate::api::AgentsResponse`].
 pub const LIST_AGENTS: &str = "/api/v1/agents/list";
-/// Sessions. Body: empty object. Response: [`crate::api::SessionsResponse`].
+/// Sessions. Body: [`crate::api::ListSessionsRequest`] (`{}` lists active sessions). Response:
+/// [`crate::api::SessionsResponse`].
 pub const LIST_SESSIONS: &str = "/api/v1/sessions/list";
 /// Start a session. Body: [`crate::api::CreateSessionRequest`]. Response: [`dirigent_types::SessionInfo`].
 pub const CREATE_SESSION: &str = "/api/v1/sessions/create";
-/// Full transcript of a session. Body: [`crate::api::SessionRef`]. Response: [`crate::api::TranscriptResponse`].
+/// Full transcript and detail of a session. Body: [`crate::api::SessionRef`]. Response:
+/// [`crate::api::TranscriptResponse`].
 pub const GET_TRANSCRIPT: &str = "/api/v1/sessions/transcript";
 /// Send a prompt. Body: [`crate::api::PromptRequest`]. Response: [`crate::api::Ack`].
 pub const PROMPT: &str = "/api/v1/sessions/prompt";
-/// Cancel the running turn. Body: [`crate::api::SessionRef`]. Response: [`crate::api::Ack`].
+/// Cancel the running turn or compaction. Body: [`crate::api::SessionRef`]. Response: [`crate::api::Ack`].
 pub const CANCEL: &str = "/api/v1/sessions/cancel";
 /// Answer a permission request. Body: [`crate::api::PermissionAnswerRequest`]. Response: [`crate::api::Ack`].
 pub const ANSWER_PERMISSION: &str = "/api/v1/sessions/permission";
@@ -28,3 +47,126 @@ pub const RENAME_SESSION: &str = "/api/v1/sessions/rename";
 pub const CLOSE_SESSION: &str = "/api/v1/sessions/close";
 /// `GET`, upgrades to the event WebSocket.
 pub const EVENTS: &str = "/api/v1/events";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every route constant, for the uniqueness and prefix checks.
+    const ALL: &[&str] = &[
+        HEALTH,
+        PAIR,
+        LOGOUT,
+        BOOTSTRAP,
+        LIST_AGENTS,
+        LIST_SESSIONS,
+        CREATE_SESSION,
+        GET_TRANSCRIPT,
+        PROMPT,
+        CANCEL,
+        ANSWER_PERMISSION,
+        RENAME_SESSION,
+        CLOSE_SESSION,
+        EVENTS,
+        RESUME_SESSION,
+        ARCHIVE_SESSION,
+        RESTORE_SESSION,
+        DELETE_SESSION,
+        FORK_SESSION,
+        COMPACT_SESSION,
+        STEER,
+        QUEUE_ADD,
+        QUEUE_UPDATE,
+        QUEUE_REMOVE,
+        QUEUE_REORDER,
+        QUEUE_CLEAR,
+        QUEUE_RESUME,
+        ATTACHMENT_UPLOAD,
+        ATTACHMENT_GET,
+        ACTIVITY_CLEAR,
+        PROJECT_ADD,
+        PROJECT_UPDATE,
+        PROJECT_REMOVE,
+        SCRIPT_SAVE,
+        SCRIPT_DELETE,
+        SCRIPT_RUN,
+        SCRIPT_STOP,
+        SCRIPT_OUTPUT,
+        SETTINGS_GET,
+        SETTINGS_UPDATE,
+        SESSION_CONTROL,
+        ANSWER_QUESTION,
+        SUBAGENT_ACTION,
+        SESSION_EXTENSION,
+        SESSION_EXPORT,
+        EXPORT_DOWNLOAD,
+        CATALOG_LIST,
+        CATALOG_REFRESH,
+        CATALOG_REGISTRY,
+        AGENTS_VALIDATE,
+        AGENTS_ADD,
+        AGENTS_UPDATE,
+        AGENTS_REMOVE,
+        AGENTS_INSTALL,
+        AGENTS_UNINSTALL,
+        AGENTS_PIN,
+        AGENTS_UPDATES,
+        AGENTS_PREFLIGHT,
+        AGENTS_CONTROLS,
+        AUTH_INFO,
+        AUTH_AUTHENTICATE,
+        AUTH_LOGOUT,
+        LOGIN_START,
+        LOGIN_INPUT,
+        LOGIN_CANCEL,
+        LOGIN_STATUS,
+        JOBS_LIST,
+        JOBS_CANCEL,
+        SANDBOX_STATUS,
+        SANDBOX_CHECK,
+        SANDBOX_STOP,
+        HISTORY_LIST,
+        HISTORY_SEARCH,
+        HISTORY_TRANSCRIPT,
+        HISTORY_STATUS,
+        HISTORY_REFRESH,
+        HISTORY_OPEN,
+        ADMIN_ROSTER,
+        ADMIN_SAVED_SESSIONS,
+        ADMIN_FACTORY,
+        ADMIN_SCHEDULES,
+        ADMIN_SCHEDULE_SAVE,
+        ADMIN_SCHEDULE_ACTION,
+        ADMIN_SCHEDULE_RUNS,
+        ADMIN_PROFILES,
+        ADMIN_PROFILE_SAVE,
+        ADMIN_PROFILE_DELETE,
+        ADMIN_SKILLS,
+        ADMIN_SKILL,
+        ADMIN_SKILL_SAVE,
+        ADMIN_SKILL_TOGGLE,
+        ADMIN_MEMORY,
+        ADMIN_MEMORY_SAVE,
+        ADMIN_MEMORY_DELETE,
+        ADMIN_MODELS,
+    ];
+
+    #[test]
+    fn routes_are_unique_and_versioned() {
+        let mut seen = std::collections::HashSet::new();
+        for route in ALL {
+            assert!(seen.insert(*route), "duplicate route {route}");
+            assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
+        }
+        assert_eq!(ALL.len(), 95);
+    }
+
+    #[test]
+    fn path_builders_fill_the_templates() {
+        let id = dirigent_types::AttachmentId::new("a1");
+        assert_eq!(attachment_path(&id), "/api/v1/attachments/a1");
+        assert_eq!(ATTACHMENT_GET.replace("{id}", "a1"), attachment_path(&id));
+        assert_eq!(export_path("t0k"), "/api/v1/exports/t0k");
+        assert_eq!(EXPORT_DOWNLOAD.replace("{token}", "t0k"), export_path("t0k"));
+    }
+}

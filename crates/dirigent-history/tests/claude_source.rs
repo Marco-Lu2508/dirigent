@@ -77,6 +77,7 @@ fn h0_3_transcript_of_a_basic_session() {
         TranscriptItem::UserMessage {
             id: MessageId::new("u-1"),
             text: "Please read the README and summarise it.".into(),
+            attachments: Vec::new(),
         },
         TranscriptItem::Thought {
             id: MessageId::new("msg_01#1"),
@@ -99,6 +100,7 @@ fn h0_3_transcript_of_a_basic_session() {
         TranscriptItem::UserMessage {
             id: MessageId::new("u-3"),
             text: format!("Now fix the typo in [main.rs](file://{main_rs})"),
+            attachments: Vec::new(),
         },
         TranscriptItem::ToolCall(ToolCall {
             id: ToolCallId::new("toolu_02"),
@@ -130,8 +132,11 @@ fn h0_4_transcript_of_the_edge_cases() {
         priority: PlanEntryPriority::Medium,
         status,
     };
-    let user =
-        |id: &str, text: &str| TranscriptItem::UserMessage { id: MessageId::new(id), text: text.into() };
+    let user = |id: &str, text: &str| TranscriptItem::UserMessage {
+        id: MessageId::new(id),
+        text: text.into(),
+        attachments: Vec::new(),
+    };
     let expected = vec![
         user("e-2", "/init quickly"),
         user("e-3", "What does this repo do?"),

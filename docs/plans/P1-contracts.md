@@ -110,6 +110,7 @@ not `AgentCapabilities` flags: A2's `roster` and `factory` flags moved there.
 | `Compaction(Compaction)` | `{ id: CompactionId, status, reason?, summary?, tokens_before?, error?, will_retry }` | A2-T5, A3-H5, A5-CV-05/17 |
 | `CompactionStatus` | `in_progress`, `completed`, `failed`, `cancelled`, `other` | idem |
 | `CompactionReason` | `manual`, `threshold`, `overflow`, any other string kept | idem |
+| `AgentNote` | `{ kind, text }`: a row the agent produced that is neither reply nor tool call (slash-command echo, goal context, autonomy status); `Notice` stays Dirigent's own | A2-T5/T8 |
 | `Question(QuestionRequest)` | `{ id: QuestionId, message, kind: QuestionKind, resolution? }` | A3-H5/H8b |
 | `QuestionKind` | tagged `type`: `text`, `choice { options: [QuestionOption { id, name }], multi }` | idem |
 | `QuestionResolution` | tagged `outcome`: `answered { answers }`, `declined`, `cancelled` | idem |

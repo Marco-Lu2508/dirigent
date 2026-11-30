@@ -7,9 +7,7 @@ use std::sync::Arc;
 
 use dirigent_drivers::{DriverError, SessionCommand};
 use dirigent_protocol::api::{ErrorCode, TranscriptResponse};
-use dirigent_types::{
-    PermissionRequestId, SessionDetail, SessionEventKind, SessionId, SessionInfo, SessionState,
-};
+use dirigent_types::{PermissionRequestId, SessionEventKind, SessionId, SessionInfo, SessionState};
 
 use crate::app::AppState;
 use crate::error::HttpError;
@@ -144,20 +142,20 @@ impl SessionManager {
         };
         let store = Arc::clone(self.store());
         let sid = id.clone();
-        let (session, transcript) = blocking(move || {
+        let (session, transcript, detail) = blocking(move || {
             let session = store
                 .get_session(&sid)?
                 .ok_or_else(|| dirigent_store::StoreError::SessionNotFound(sid.to_string()))?;
             let transcript = store.load_transcript(&sid)?;
-            Ok((session, transcript))
+            let detail = store.get_detail(&sid)?;
+            Ok((session, transcript, detail))
         })
         .await?;
-        // The session detail (capabilities, usage, queue, controls) is kept by CV-07; until then it is empty.
         Ok(TranscriptResponse {
             session,
             items: transcript.items,
             event_seq: self.hub().server_seq(),
-            detail: SessionDetail::default(),
+            detail,
         })
     }
 

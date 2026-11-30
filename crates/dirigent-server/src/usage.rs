@@ -110,6 +110,7 @@ async fn compact(
         return Err(HttpError::new(ErrorCode::Conflict, "Wait for the current turn to finish."));
     }
     let text = format!("/{}", command.name.trim_start_matches('/'));
-    send_prompt(&state, &id, PromptCall { text, attachments: Vec::new(), origin: PromptOrigin::Compact }).await?;
+    send_prompt(&state, &id, PromptCall { text, attachments: Vec::new(), origin: PromptOrigin::Compact })
+        .await?;
     Ok(Json(Ack::OK))
 }

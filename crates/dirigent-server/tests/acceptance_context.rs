@@ -44,6 +44,19 @@ async fn wait_for_kind(ws: &mut Ws, tag: &str) -> Value {
     }
 }
 
+/// Reads frames until the session reports `idle`; returns that frame.
+async fn wait_for_idle(ws: &mut Ws) -> Value {
+    loop {
+        let msg = next_json(ws).await;
+        if msg["type"] == "event"
+            && msg["event"]["kind"]["type"] == "state_changed"
+            && msg["event"]["kind"]["data"]["state"] == "idle"
+        {
+            return msg;
+        }
+    }
+}
+
 /// Creates a session on the given agent and returns its id, after its startup events settled.
 async fn create(client: &Client, agent: &str) -> String {
     let (status, created) = client.post_json(routes::CREATE_SESSION, &json!({ "agent_id": agent })).await;
@@ -64,7 +77,7 @@ async fn t02_zero_usage_is_dropped() {
         let (status, _) =
             client.post_json(routes::PROMPT, &json!({ "session_id": id, "text": "usage0" })).await;
         assert_eq!(status, 200);
-        let _ = wait_for_kind(&mut ws, "state_changed").await;
+        let _ = wait_for_idle(&mut ws).await;
         let (_, transcript) = client.post_json(routes::GET_TRANSCRIPT, &json!({ "session_id": id })).await;
         assert!(transcript["detail"]["usage"].is_null(), "zero usage must not be stored");
     })
@@ -84,9 +97,143 @@ async fn t05_compact_without_command_is_unsupported() {
         assert_eq!(body["code"], "unsupported");
 
         let (status, _) = client
-            .post_json(routes::COMPACT_SESSION, &json!({ "session_id": "00000000-0000-0000-0000-000000000000" }))
+            .post_json(
+                routes::COMPACT_SESSION,
+                &json!({ "session_id": "00000000-0000-0000-0000-000000000000" }),
+            )
             .await;
         assert_eq!(status, 404);
+    })
+    .await
+    .expect("test timed out");
+}
+
+/// Reads the stored transcript of a session through the HTTP route.
+async fn transcript(client: &Client, id: &str) -> Value {
+    let (status, body) = client.post_json(routes::GET_TRANSCRIPT, &json!({ "session_id": id })).await;
+    assert_eq!(status, 200, "body: {body}");
+    body
+}
+
+/// Test 1: `UsageUpdated` is broadcast, stays out of the event log, is stored in the detail and survives a restart.
+#[tokio::test]
+async fn t01_usage_is_broadcast_and_persisted() {
+    tokio::time::timeout(LIMIT, async {
+        let server = TestServer::start().await;
+        let client = Client::pair(&server).await;
+        let mut ws = open_events(&server, &client).await;
+        let id = create(&client, "mock").await;
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+
+        let (status, _) =
+            client.post_json(routes::PROMPT, &json!({ "session_id": id, "text": "usage" })).await;
+        assert_eq!(status, 200);
+        let frame = wait_for_kind(&mut ws, "usage_updated").await;
+        assert_eq!(frame["event"]["kind"]["data"]["used"], 4200);
+        assert_eq!(frame["event"]["kind"]["data"]["size"], 10000);
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+
+        let body = transcript(&client, &id).await;
+        assert_eq!(body["detail"]["usage"]["used"], 4200);
+        assert_eq!(body["detail"]["usage"]["size"], 10000);
+
+        let dir = server.shutdown();
+        let restarted = TestServer::start_on(Some(dir)).await;
+        let client = Client::pair(&restarted).await;
+        let body = transcript(&client, &id).await;
+        assert_eq!(body["detail"]["usage"]["used"], 4200, "usage must survive a restart");
+        assert_eq!(body["detail"]["usage"]["size"], 10000);
+    })
+    .await
+    .expect("test timed out");
+}
+
+/// Test 3: `commands` stores the command list; a second `CommandsChanged` replaces it.
+#[tokio::test]
+async fn t03_commands_are_stored_and_replaced() {
+    tokio::time::timeout(LIMIT, async {
+        let server = TestServer::start().await;
+        let client = Client::pair(&server).await;
+        let mut ws = open_events(&server, &client).await;
+        let id = create(&client, "mock").await;
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+
+        let (status, _) =
+            client.post_json(routes::PROMPT, &json!({ "session_id": id, "text": "commands" })).await;
+        assert_eq!(status, 200);
+        let _ = wait_for_kind(&mut ws, "commands_changed").await;
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+        let body = transcript(&client, &id).await;
+        let names: Vec<&str> = body["detail"]["commands"]
+            .as_array()
+            .expect("commands")
+            .iter()
+            .map(|c| c["name"].as_str().unwrap_or_default())
+            .collect();
+        assert_eq!(names, ["compact", "review"]);
+    })
+    .await
+    .expect("test timed out");
+}
+
+/// Test 4: `/compact` after `commands` shows the user message `/compact`, a completed Compaction with `mock summary`
+/// and usage 800 of 10000.
+#[tokio::test]
+async fn t04_compact_runs_the_compaction_command() {
+    tokio::time::timeout(LIMIT, async {
+        let server = TestServer::start().await;
+        let client = Client::pair(&server).await;
+        let mut ws = open_events(&server, &client).await;
+        let id = create(&client, "mock").await;
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+
+        let (status, _) =
+            client.post_json(routes::PROMPT, &json!({ "session_id": id, "text": "commands" })).await;
+        assert_eq!(status, 200);
+        let _ = wait_for_kind(&mut ws, "commands_changed").await;
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+
+        let (status, body) = client.post_json(routes::COMPACT_SESSION, &json!({ "session_id": id })).await;
+        assert_eq!(status, 200, "body: {body}");
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+
+        let body = transcript(&client, &id).await;
+        let items = body["items"].as_array().expect("items");
+        let text = serde_json::to_string(items).expect("json");
+        assert!(text.contains("/compact"), "the compact prompt is a user message: {text}");
+        assert!(text.contains("mock summary"), "the completed compaction has the summary: {text}");
+        assert_eq!(body["detail"]["usage"]["used"], 800);
+        assert_eq!(body["detail"]["usage"]["size"], 10000);
+    })
+    .await
+    .expect("test timed out");
+}
+
+/// Test 5, busy part: a compaction request while a turn runs gets 409 and the session is left alone.
+#[tokio::test]
+async fn t05_compact_while_busy_is_conflict() {
+    tokio::time::timeout(LIMIT, async {
+        let server = TestServer::start().await;
+        let client = Client::pair(&server).await;
+        let mut ws = open_events(&server, &client).await;
+        let id = create(&client, "mock").await;
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+
+        let (status, _) =
+            client.post_json(routes::PROMPT, &json!({ "session_id": id, "text": "commands" })).await;
+        assert_eq!(status, 200);
+        let _ = wait_for_kind(&mut ws, "commands_changed").await;
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+
+        let (status, _) =
+            client.post_json(routes::PROMPT, &json!({ "session_id": id, "text": "slow" })).await;
+        assert_eq!(status, 200);
+        let _ = wait_for_kind(&mut ws, "state_changed").await;
+
+        let (status, body) = client.post_json(routes::COMPACT_SESSION, &json!({ "session_id": id })).await;
+        assert_eq!(status, 409, "body: {body}");
+        assert_eq!(body["message"], "Wait for the current turn to finish.");
+        let _ = client.post_json(routes::CANCEL, &json!({ "session_id": id })).await;
     })
     .await
     .expect("test timed out");

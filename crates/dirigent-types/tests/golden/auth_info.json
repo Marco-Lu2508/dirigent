@@ -1,0 +1,13 @@
+{
+  "state": "unauthenticated",
+  "methods": [
+    {
+      "id": "login",
+      "name": "Log in",
+      "description": null,
+      "terminal": true
+    }
+  ],
+  "login": [],
+  "can_logout": false
+}

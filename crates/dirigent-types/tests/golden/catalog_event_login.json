@@ -1,0 +1,9 @@
+{
+  "type": "login",
+  "data": {
+    "type": "finished",
+    "login_id": "l1",
+    "ok": true,
+    "message": "signed in"
+  }
+}

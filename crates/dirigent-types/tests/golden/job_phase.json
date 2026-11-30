@@ -1,0 +1,10 @@
+[
+  "resolve",
+  "runtime",
+  "download",
+  "verify",
+  "extract",
+  "install",
+  "scripts",
+  "check"
+]

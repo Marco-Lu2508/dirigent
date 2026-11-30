@@ -1,0 +1,36 @@
+[package]
+name = "dirigent-server"
+description = "The Dirigent server: HTTP API, event WebSocket, authentication and the embedded browser UI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "dirigent"
+path = "src/main.rs"
+
+[dependencies]
+dirigent-types.workspace = true
+dirigent-protocol.workspace = true
+dirigent-drivers.workspace = true
+dirigent-store.workspace = true
+anyhow.workspace = true
+axum.workspace = true
+clap.workspace = true
+futures.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

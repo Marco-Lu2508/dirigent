@@ -1,0 +1,26 @@
+[package]
+name = "dirigent-ui"
+description = "The Dirigent browser UI: a Leptos application compiled to WebAssembly."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-types.workspace = true
+dirigent-protocol.workspace = true
+leptos.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["WebSocket", "MessageEvent", "CloseEvent", "Window", "Location", "Storage"] }
+gloo-net = { workspace = true, features = ["http", "json"] }
+pulldown-cmark.workspace = true
+similar.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

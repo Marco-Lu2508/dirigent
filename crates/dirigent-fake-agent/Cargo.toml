@@ -1,0 +1,26 @@
+[package]
+name = "dirigent-fake-agent"
+description = "A scripted ACP agent for deterministic Dirigent tests. Never calls a model."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "dirigent-fake-agent"
+path = "src/main.rs"
+
+[dependencies]
+agent-client-protocol.workspace = true
+anyhow.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

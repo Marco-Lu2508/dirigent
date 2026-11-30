@@ -1,0 +1,32 @@
+[
+  {
+    "role": "user",
+    "content": [
+      {
+        "type": "text",
+        "text": "<task>Explain the build script</task>\n<environment_details>cwd</environment_details>"
+      }
+    ],
+    "ts": 1772359200000
+  },
+  {
+    "role": "assistant",
+    "content": [
+      {
+        "type": "text",
+        "text": "The build script compiles the crate."
+      }
+    ],
+    "modelInfo": {
+      "modelId": "claude-3-7-sonnet"
+    },
+    "metrics": {
+      "tokens": {
+        "prompt": 500,
+        "completion": 60,
+        "cached": 400
+      }
+    },
+    "ts": 1772359210000
+  }
+]

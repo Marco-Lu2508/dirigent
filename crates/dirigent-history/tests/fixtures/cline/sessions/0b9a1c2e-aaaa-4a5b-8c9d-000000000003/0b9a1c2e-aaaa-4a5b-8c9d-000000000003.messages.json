@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "messages": [
+    42,
+    {
+      "role": "system",
+      "content": "ignored"
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hello"
+        }
+      ],
+      "ts": "soon",
+      "extra": {
+        "nested": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "image",
+          "source": "x"
+        },
+        {
+          "type": "text",
+          "text": "Hi"
+        }
+      ],
+      "modelInfo": {
+        "id": 7
+      },
+      "metrics": {
+        "inputTokens": "lots",
+        "outputTokens": 5
+      },
+      "ts": 1772366400000
+    }
+  ]
+}

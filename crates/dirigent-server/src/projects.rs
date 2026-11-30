@@ -91,12 +91,8 @@ async fn update(
 async fn remove(State(state): State<AppState>, Json(req): Json<ProjectRef>) -> Result<Json<Ack>, HttpError> {
     load(&state, &req.project_id)?;
     state.scripts.stop_project(&req.project_id);
+    state.store.clear_project_links(&req.project_id).map_err(store_error)?;
     state.store.remove_project(&req.project_id).map_err(store_error)?;
-    for session in state.store.list_sessions().map_err(store_error)? {
-        if session.project_id.as_ref() == Some(&req.project_id) {
-            state.store.set_project(&session.id, None).map_err(store_error)?;
-        }
-    }
     state.hub.publish_global(GlobalEvent::ProjectRemoved { id: req.project_id });
     Ok(Json(Ack::OK))
 }

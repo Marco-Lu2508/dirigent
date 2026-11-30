@@ -11,7 +11,8 @@ use dirigent_types::{GlobalEvent, ScriptRunEvent, ScriptRunStatus};
 use serde_json::{Value, json};
 use support::{Client, TestOptions, TestServer};
 
-const LIMIT: Duration = Duration::from_secs(10);
+/// Generous on purpose: the tests start and stop real process groups, and a loaded machine stalls them for seconds.
+const LIMIT: Duration = Duration::from_secs(30);
 
 /// Waits for the next global event matching `pick`.
 async fn next_global<T>(
@@ -379,6 +380,68 @@ async fn t07_stop_ends_the_whole_process_group() {
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
         while alive(child) {
             assert!(std::time::Instant::now() < deadline, "background child {child} survived the stop");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("test within the limit");
+}
+
+/// Test 7, escalation part one: stop sends SIGTERM first, so a script that traps it can clean up and exit on its own.
+#[tokio::test]
+async fn t07b_stop_sends_sigterm_first() {
+    tokio::time::timeout(LIMIT, async {
+        let server = TestServer::start().await;
+        let client = Client::pair(&server).await;
+        let tmp = tempfile::tempdir().expect("tmp");
+        let project = add_project(&client, folder(tmp.path(), "term").to_str().unwrap()).await;
+        let command = "trap 'echo got-term; exit 0' TERM; echo ready; while true; do sleep 0.1; done";
+        let script = save_script(&client, &project, "run", "graceful", command).await;
+        let (_, run) = run_script(&client, &project, &script).await;
+        let run_id = run["id"].as_str().expect("run id").to_owned();
+        wait_for_text(&client, &run_id, |text| text.contains("ready").then(String::new)).await;
+
+        let (status, _) = client.post_status(routes::SCRIPT_STOP, &json!({ "run_id": run_id })).await;
+        assert!(status.is_success(), "stop: {status}");
+        let (final_run, text) = wait_ended(&client, &run_id).await;
+        assert_eq!(final_run["status"], "stopped");
+        assert!(text.contains("got-term"), "the TERM trap never ran; output: {text:?}");
+    })
+    .await
+    .expect("test within the limit");
+}
+
+/// Test 7, escalation part two: a script that ignores SIGTERM is killed with SIGKILL once the grace period is over.
+#[tokio::test]
+async fn t07c_stop_kills_a_script_that_ignores_sigterm() {
+    tokio::time::timeout(LIMIT, async {
+        let server = TestServer::start().await;
+        let client = Client::pair(&server).await;
+        let tmp = tempfile::tempdir().expect("tmp");
+        let project = add_project(&client, folder(tmp.path(), "kill").to_str().unwrap()).await;
+        let command = "trap '' TERM; echo pid=$$; while true; do sleep 0.1; done";
+        let script = save_script(&client, &project, "run", "stubborn", command).await;
+        let (_, run) = run_script(&client, &project, &script).await;
+        let run_id = run["id"].as_str().expect("run id").to_owned();
+        let pid_text = wait_for_text(&client, &run_id, |text| {
+            text.lines().find_map(|line| line.strip_prefix("pid=").map(str::to_owned))
+        })
+        .await;
+        let shell: i32 = pid_text.trim().parse().expect("shell pid");
+
+        let started = std::time::Instant::now();
+        let (status, _) = client.post_status(routes::SCRIPT_STOP, &json!({ "run_id": run_id })).await;
+        assert!(status.is_success(), "stop: {status}");
+        let (final_run, _) = wait_ended(&client, &run_id).await;
+        assert_eq!(final_run["status"], "stopped");
+        assert!(
+            started.elapsed() >= Duration::from_secs(2),
+            "ended before the grace period: {:?}",
+            started.elapsed()
+        );
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while alive(shell) {
+            assert!(std::time::Instant::now() < deadline, "the shell {shell} survived SIGKILL");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     })

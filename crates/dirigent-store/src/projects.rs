@@ -242,4 +242,17 @@ impl Store {
         }
         Ok(())
     }
+
+    /// Clears the project of every session that belongs to `id` and returns how many sessions changed. The sessions
+    /// themselves are kept. One statement, so either every link is cleared or none is.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be written.
+    pub fn clear_project_links(&self, id: &ProjectId) -> Result<usize, StoreError> {
+        let conn = self.conn()?;
+        let changed =
+            conn.execute("UPDATE sessions SET project_id = NULL WHERE project_id = ?1", [id.as_str()])?;
+        Ok(changed)
+    }
 }

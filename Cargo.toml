@@ -23,11 +23,11 @@ authors = ["Dirigent contributors"]
 
 [workspace.dependencies]
 # Internal crates
-dirigent-types = { path = "crates/dirigent-types" }
-dirigent-protocol = { path = "crates/dirigent-protocol" }
-dirigent-acp = { path = "crates/dirigent-acp" }
-dirigent-drivers = { path = "crates/dirigent-drivers" }
-dirigent-store = { path = "crates/dirigent-store" }
+dirigent-types = { path = "crates/dirigent-types", version = "0.0.1" }
+dirigent-protocol = { path = "crates/dirigent-protocol", version = "0.0.1" }
+dirigent-acp = { path = "crates/dirigent-acp", version = "0.0.1" }
+dirigent-drivers = { path = "crates/dirigent-drivers", version = "0.0.1" }
+dirigent-store = { path = "crates/dirigent-store", version = "0.0.1" }
 
 # Shared
 serde = { version = "1.0.229", features = ["derive"] }
@@ -66,7 +66,7 @@ tokio-tungstenite = "0.29.0"
 # P0-T8 (bench): gzip level 9 of the WebAssembly bundle, to measure its compressed size like the browser receives it.
 flate2 = "1.1.11"
 # P0-T8 (bench): the server library, started in-process for the event latency and transcript measurements.
-dirigent-server = { path = "crates/dirigent-server" }
+dirigent-server = { path = "crates/dirigent-server", version = "0.0.1" }
 
 # Browser side
 leptos = { version = "0.8.23", features = ["csr"] }

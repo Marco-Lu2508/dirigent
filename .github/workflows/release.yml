@@ -1,0 +1,108 @@
+name: Release
+
+# Tag-triggered release: Linux binaries for x86_64 and aarch64, checksums, licence report and a multi-arch image.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  binaries:
+    name: Binaries (${{ matrix.target }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+      - name: Build browser UI
+        run: cd crates/dirigent-ui && trunk build --release
+      - name: Build release binaries
+        run: >
+          cargo build --release --locked --target ${{ matrix.target }}
+          -p dirigent-server --bin dirigent
+          -p dirigent-fake-agent --bin dirigent-fake-agent
+      - name: Package
+        run: |
+          set -euo pipefail
+          dir="dirigent-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir "$dir"
+          cp "target/${{ matrix.target }}/release/dirigent" "$dir/"
+          cp "target/${{ matrix.target }}/release/dirigent-fake-agent" "$dir/"
+          cp LICENSE "$dir/"
+          tar -czf "$dir.tar.gz" "$dir"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dirigent-${{ matrix.target }}
+          path: dirigent-*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: binaries
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dirigent-*
+          merge-multiple: true
+          path: dist
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      - name: Generate licence report
+        run: cargo about generate about.hbs > dist/THIRD_PARTY_LICENSES.html
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum *.tar.gz THIRD_PARTY_LICENSES.html > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/THIRD_PARTY_LICENSES.html
+            dist/SHA256SUMS.txt
+
+  image:
+    name: Container image
+    needs: binaries
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/marco-lu2508/dirigent:${{ github.ref_name }}
+            ghcr.io/marco-lu2508/dirigent:latest

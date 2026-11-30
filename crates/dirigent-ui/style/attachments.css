@@ -1,1 +1,63 @@
-/* attachments styles. Filled in by the P1 tasks that draw this slot. */
+/* Attachments: the composer tray, the file picker, and the attachments under a user message. */
+
+.attachment-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+
+.attachment-tray:empty {
+  display: none;
+}
+
+.attachment-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+}
+
+.attachment-thumb,
+.message-thumb {
+  max-width: 160px;
+  height: auto;
+  border-radius: 4px;
+}
+
+.attachment-chip {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 0.85em;
+}
+
+.attachment-meta {
+  font-size: 0.8em;
+  opacity: 0.85;
+}
+
+.attach-label {
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.attach-button input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.attach-button input[type="file"]:focus-visible + .attach-label,
+.attach-label:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.message-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}

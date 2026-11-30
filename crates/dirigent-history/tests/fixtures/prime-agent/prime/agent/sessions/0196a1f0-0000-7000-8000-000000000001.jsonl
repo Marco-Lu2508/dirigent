@@ -1,0 +1,7 @@
+{"type":"session","version":3,"id":"0196a1f0-0000-7000-8000-000000000001","timestamp":"2026-03-04T08:00:00.000Z","cwd":"/home/dev/demo","git":{"branch":"main","commit":"0000000"}}
+{"type":"model_change","id":"p01","parentId":null,"timestamp":"2026-03-04T08:00:01.000Z","modelId":"prime-model-a"}
+{"type":"message","id":"p02","parentId":"p01","timestamp":"2026-03-04T08:00:02.000Z","message":{"role":"user","content":[{"type":"text","text":"Summarise the repo layout"}]}}
+{"type":"session_info","id":"p03","parentId":"p02","timestamp":"2026-03-04T08:00:02.500Z","name":"Repo summary"}
+{"type":"message","id":"p04","parentId":"p03","timestamp":"2026-03-04T08:00:03.000Z","message":{"role":"assistant","model":"prime-model-a","provider":"synthetic","content":[{"type":"toolCall","id":"call_1","name":"read","arguments":{"path":"README.md"}}],"usage":{"input":120,"output":15,"cacheRead":0,"cacheWrite":0},"stopReason":"toolUse"}}
+{"type":"message","id":"p05","parentId":"p04","timestamp":"2026-03-04T08:00:04.000Z","message":{"role":"toolResult","toolCallId":"call_1","toolName":"read","content":[{"type":"text","text":"# Demo\nA tiny demo repo."}],"isError":false}}
+{"type":"message","id":"p06","parentId":"p05","timestamp":"2026-03-04T08:00:05.000Z","message":{"role":"assistant","model":"prime-model-a","provider":"synthetic","content":[{"type":"text","text":"The repo has one README."}],"usage":{"input":160,"output":12,"cacheRead":40,"cacheWrite":0},"stopReason":"stop"}}

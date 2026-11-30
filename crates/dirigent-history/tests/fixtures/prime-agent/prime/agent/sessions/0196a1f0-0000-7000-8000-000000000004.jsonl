@@ -1,0 +1,7 @@
+{"type":"session","version":3,"id":"0196a1f0-0000-7000-8000-000000000004","timestamp":"2026-03-04T11:00:00.000Z","cwd":"/home/dev/demo","extra":"ignored"}
+{"type":"tool_progress","id":"x1","parentId":null,"payload":1}
+{"type":"message","id":"u1","parentId":"x1","timestamp":"2026-03-04T11:00:02.000Z","unknownField":{"a":1},"message":{"role":"user","content":"Hello edge"}}
+{not json
+{"type":"git_state","id":"g1","parentId":"u1","timestamp":"2026-03-04T11:00:02.500Z","git":{"branch":42}}
+{"type":"message","id":"a1","parentId":"g1","timestamp":"2026-03-04T11:00:03.000Z","message":{"role":"assistant","model":"gpt-test","provider":"synthetic","content":[{"type":"text","text":"Reply"}],"usage":{"input":"x","output":5},"stopReason":"error","errorMessage":"rate limited"}}
+{"type":"message","id":"z9","parentId":"a1","timestamp":"2026-03-04T11:00:04.000Z","message":{"role":"user","content":"cut

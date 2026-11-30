@@ -89,6 +89,24 @@ pub struct MessageWire {
     pub display: bool,
     /// Details object, raw.
     pub details: Option<Value>,
+    /// `toolCallId` of a tool result.
+    pub tool_call_id: Option<String>,
+    /// `toolName` of a tool result.
+    pub tool_name: Option<String>,
+    /// Whether a tool result is an error.
+    pub is_error: bool,
+    /// `summary` of a compaction or branch summary.
+    pub summary: Option<String>,
+    /// `tokensBefore` of a compaction summary.
+    pub tokens_before: Option<u64>,
+    /// `command` of a user bash execution.
+    pub command: Option<String>,
+    /// `output` of a user bash execution.
+    pub output: Option<String>,
+    /// `exitCode` of a user bash execution.
+    pub exit_code: Option<i64>,
+    /// Whether a user bash execution was cancelled.
+    pub cancelled: bool,
 }
 
 /// Decodes one message. Fails only when the role is missing or the value is not an object.
@@ -118,7 +136,20 @@ pub fn decode_message(v: &Value) -> Result<MessageWire, WireError> {
         custom_type: obj.get("customType").and_then(Value::as_str).map(str::to_owned),
         display: obj.get("display").and_then(Value::as_bool).unwrap_or(true),
         details: obj.get("details").cloned(),
+        tool_call_id: text_field(obj, "toolCallId"),
+        tool_name: text_field(obj, "toolName"),
+        is_error: obj.get("isError").and_then(Value::as_bool).unwrap_or(false),
+        summary: text_field(obj, "summary"),
+        tokens_before: obj.get("tokensBefore").and_then(Value::as_u64),
+        command: text_field(obj, "command"),
+        output: text_field(obj, "output"),
+        exit_code: obj.get("exitCode").and_then(Value::as_i64),
+        cancelled: obj.get("cancelled").and_then(Value::as_bool).unwrap_or(false),
     })
+}
+
+fn text_field(obj: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
+    obj.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
 /// Decodes a list of messages, one result per message, so a single bad message does not hide the others.

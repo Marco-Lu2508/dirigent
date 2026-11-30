@@ -1,0 +1,99 @@
+[
+  {
+    "type": "goal_updated",
+    "data": null
+  },
+  {
+    "type": "controls_changed",
+    "data": {
+      "options": [
+        {
+          "id": "reasoning",
+          "name": "Reasoning",
+          "kind": "reasoning",
+          "source": "native",
+          "value": {
+            "select": "default"
+          },
+          "choices": [
+            {
+              "value": "off",
+              "name": "off"
+            },
+            {
+              "value": "default",
+              "name": "default"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "subagents_updated",
+    "data": {
+      "resync": true
+    }
+  },
+  {
+    "type": "item_added",
+    "data": {
+      "type": "user_message",
+      "id": "prime:a5e3daa7c31b:u1",
+      "text": "hello"
+    }
+  },
+  {
+    "type": "state_changed",
+    "data": {
+      "state": "running"
+    }
+  },
+  {
+    "type": "agent_message_chunk",
+    "data": {
+      "id": "prime:a5e3daa7c31b:m1.0",
+      "text": "first answer"
+    }
+  },
+  {
+    "type": "item_added",
+    "data": {
+      "type": "tool_call",
+      "id": "call-1",
+      "title": "ls",
+      "kind": "execute",
+      "status": "in_progress",
+      "content": [],
+      "locations": [],
+      "raw_input": {
+        "command": "ls"
+      }
+    }
+  },
+  {
+    "type": "tool_call_updated",
+    "data": {
+      "id": "call-1",
+      "status": "completed",
+      "content": [
+        {
+          "type": "text",
+          "text": "a.txt"
+        }
+      ]
+    }
+  },
+  {
+    "type": "turn_ended",
+    "data": {
+      "stop_reason": "end_turn"
+    }
+  },
+  {
+    "type": "state_changed",
+    "data": {
+      "state": "idle"
+    }
+  }
+]

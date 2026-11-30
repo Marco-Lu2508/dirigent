@@ -16,10 +16,15 @@ use crate::wire::{BlockWire, ContentWire, MessageWire};
 mod agent;
 mod attach;
 mod events;
+mod extras;
+mod tools;
 
 pub use agent::{AgentFrame, binding, map_agent_frame};
-pub use attach::{SnapshotWire, map_attach};
+pub use attach::map_attach;
 pub use events::map_event;
+pub use extras::{REASONING_CONTROL_ID, refine_started, subagent_removed};
+
+pub use crate::wire::SnapshotWire;
 
 /// Largest bash output tail kept per run, in bytes. Same cap as the ACP adapter.
 pub(crate) const OUTPUT_CAP: usize = 64 * 1024;
@@ -68,6 +73,10 @@ pub struct MapState {
     pub(crate) last_folded_ms: i64,
     /// Whether the drift warning has been logged for this session.
     pub(crate) drift_logged: bool,
+    /// Summary text streamed by `compaction_summary_delta` since the compaction started.
+    pub(crate) compaction_summary: String,
+    /// Thinking levels the model offers, from the last snapshot.
+    pub(crate) thinking_levels: Vec<String>,
 }
 
 /// The persisted part of a [`MapState`]. Serialised by [`MapState::cursor`].
@@ -102,6 +111,8 @@ impl MapState {
             bash_tail: String::new(),
             last_folded_ms: 0,
             drift_logged: false,
+            compaction_summary: String::new(),
+            thinking_levels: Vec::new(),
         }
     }
 
@@ -228,7 +239,7 @@ pub(crate) fn diff_text(shown: &str, full: &str) -> Diff {
         return Diff::Same;
     }
     match full.strip_prefix(shown) {
-        Some(rest) if rest.is_empty() => Diff::Same,
+        Some("") => Diff::Same,
         Some(rest) => Diff::Append(rest.to_owned()),
         None => Diff::Drift,
     }
@@ -238,7 +249,9 @@ pub(crate) fn diff_text(shown: &str, full: &str) -> Diff {
 pub(crate) fn log_drift(state: &mut MapState) {
     if !state.drift_logged {
         state.drift_logged = true;
-        eprintln!("prime mapper: an assistant text changed outside its appended suffix; keeping the shown text");
+        eprintln!(
+            "prime mapper: an assistant text changed outside its appended suffix; keeping the shown text"
+        );
     }
 }
 

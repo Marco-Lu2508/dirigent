@@ -9,6 +9,7 @@ pub mod archive;
 pub mod builtin;
 pub mod error;
 pub mod fetch;
+pub mod import;
 #[cfg(unix)]
 pub mod login;
 pub mod platform;

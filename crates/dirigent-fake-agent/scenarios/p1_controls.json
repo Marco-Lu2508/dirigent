@@ -1,0 +1,31 @@
+{
+  "chunk_delay_ms": 0,
+  "controls": {
+    "modes": { "current": "ask", "available": ["ask", "code"] },
+    "config_options": [
+      {
+        "id": "model", "name": "Model", "category": "model", "kind": "select", "current": "deep-0",
+        "options": [
+          { "value": "deep-0", "name": "Deep 0", "group": "fast" },
+          { "value": "deep-1", "name": "Deep 1", "group": "slow" }
+        ]
+      },
+      {
+        "id": "effort", "name": "Effort", "category": "thought_level", "kind": "select", "current": "low",
+        "options": [ { "value": "low", "name": "Low" }, { "value": "high", "name": "High" } ]
+      },
+      { "id": "stream", "name": "Stream", "kind": "boolean", "current": true }
+    ],
+    "legacy_models": { "current": "m1", "available": [ { "id": "m1", "name": "Model 1" }, { "id": "m2", "name": "Model 2" } ] },
+    "resend_every_turn": true,
+    "echo_state_in_reply": true
+  },
+  "prompts": [
+    {
+      "steps": [
+        { "message": "reply" },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

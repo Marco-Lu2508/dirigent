@@ -2,6 +2,7 @@
 #![allow(dead_code, missing_docs, clippy::unwrap_used, clippy::expect_used)]
 
 pub mod antigravity_db;
+pub mod cursor_db;
 
 use std::path::{Path, PathBuf};
 

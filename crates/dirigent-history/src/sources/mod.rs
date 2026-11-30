@@ -9,6 +9,7 @@ pub mod claude;
 pub mod cline;
 pub mod codebuddy;
 pub mod codex;
+pub mod cursor;
 pub mod deepseek;
 pub mod gemini;
 pub mod grok;
@@ -37,6 +38,7 @@ pub fn builtin(env: &SourceEnv) -> Vec<Arc<dyn HistorySource>> {
         Arc::new(cline::ClineSource::new(env)),
         Arc::new(codebuddy::CodeBuddySource::new(env)),
         Arc::new(codex::CodexSource::new(env)),
+        Arc::new(cursor::CursorSource::new(env)),
         Arc::new(deepseek::DeepSeekSource::new(env)),
         Arc::new(gemini::GeminiCliSource::new(env)),
         Arc::new(grok::GrokSource::new(env)),

@@ -15,11 +15,14 @@ testkit = []
 
 [dependencies]
 bzip2.workspace = true
+dirigent-types.workspace = true
 flate2.workspace = true
 futures.workspace = true
 # rustls with its default crypto provider (aws-lc-rs), so every reqwest client in the workspace works unchanged.
 # Streamed bodies and the system proxy variables the install policy honours.
 reqwest = { workspace = true, features = ["rustls", "stream", "system-proxy"] }
+serde.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
 tar.workspace = true
 thiserror.workspace = true

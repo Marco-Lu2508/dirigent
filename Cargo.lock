@@ -1133,9 +1133,12 @@ version = "0.0.1"
 dependencies = [
  "bzip2",
  "dirigent-catalog",
+ "dirigent-types",
  "flate2",
  "futures",
  "reqwest",
+ "serde",
+ "serde_json",
  "sha2 0.11.3",
  "tar",
  "tempfile",

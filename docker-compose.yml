@@ -11,8 +11,8 @@ services:
     environment:
       DIRIGENT_LISTEN: 0.0.0.0:3080
       DIRIGENT_DATA_DIR: /data
-      # Set a token here or in a .env file next to this compose file. When unset, one is generated on first start
-      # and printed once in the logs.
+      # Set a token here or in a .env file next to this compose file (at least 16 characters). An empty value means
+      # "generate one on first start": it is printed once in the logs.
       DIRIGENT_TOKEN: ${DIRIGENT_TOKEN:-}
       # Set to true behind HTTPS so the session cookie carries the Secure attribute.
       DIRIGENT_SECURE_COOKIES: ${DIRIGENT_SECURE_COOKIES:-false}

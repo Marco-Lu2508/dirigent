@@ -7,12 +7,24 @@ ARG TRUNK_VERSION=0.22.2
 
 FROM rust:${RUST_VERSION}-trixie AS builder
 ARG TRUNK_VERSION
+# Set by BuildKit for each platform of a multi-arch build (amd64 or arm64).
+ARG TARGETARCH
 WORKDIR /src
 
-# WebAssembly target for the UI and the pinned trunk binary (prebuilt release, no compile step).
-RUN rustup target add wasm32-unknown-unknown \
- && curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" \
-    | tar -xz -C /usr/local/bin trunk \
+# WebAssembly target for the UI and the pinned trunk binary (prebuilt release, verified against its published
+# SHA-256, no compile step). The trunk asset is chosen by the target architecture.
+RUN case "${TARGETARCH}" in \
+      amd64) TRUNK_TRIPLE=x86_64-unknown-linux-gnu ;; \
+      arm64) TRUNK_TRIPLE=aarch64-unknown-linux-gnu ;; \
+      *) echo "unsupported TARGETARCH: '${TARGETARCH}' (expected amd64 or arm64)" >&2; exit 1 ;; \
+    esac \
+ && base="https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}" \
+ && curl -fsSL "${base}/trunk-${TRUNK_TRIPLE}.tar.gz" -o /tmp/trunk.tar.gz \
+ && curl -fsSL "${base}/trunk-${TRUNK_TRIPLE}.tar.gz.sha256" -o /tmp/trunk.sha256 \
+ && echo "$(cut -d' ' -f1 /tmp/trunk.sha256)  /tmp/trunk.tar.gz" | sha256sum -c - \
+ && tar -xz -C /usr/local/bin -f /tmp/trunk.tar.gz trunk \
+ && rm -f /tmp/trunk.tar.gz /tmp/trunk.sha256 \
+ && rustup target add wasm32-unknown-unknown \
  && trunk --version
 
 # Copy the sources, then build. `.dockerignore` keeps target/, dist/ and the git metadata out of the context.

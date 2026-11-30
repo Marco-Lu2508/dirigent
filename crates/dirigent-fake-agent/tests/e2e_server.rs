@@ -18,7 +18,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 /// Access token of the test server. Not a secret: the server runs on loopback for this test only.
-const TOKEN: &str = "e2e-test-token";
+const TOKEN: &str = "e2e-test-token-16+";
 /// Upper bound of the whole flow, as required for every test.
 const LIMIT: Duration = Duration::from_secs(15);
 

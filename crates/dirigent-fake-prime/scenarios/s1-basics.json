@@ -1,0 +1,253 @@
+{
+  "turns": [
+    [
+      {
+        "type": "agent_start"
+      },
+      {
+        "type": "turn_start"
+      },
+      {
+        "message": {
+          "content": "{text}",
+          "role": "user",
+          "timestamp": 1796053188645
+        },
+        "type": "message_start"
+      },
+      {
+        "message": {
+          "content": "{text}",
+          "role": "user",
+          "timestamp": 1796053188645
+        },
+        "type": "message_end"
+      },
+      {
+        "message": {
+          "content": "",
+          "model": "faux-1",
+          "provider": "scripted",
+          "role": "assistant",
+          "timestamp": 1796053188646,
+          "usage": {
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cost": {
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "input": 0,
+              "output": 0,
+              "total": 0
+            },
+            "input": 120,
+            "output": 8,
+            "totalTokens": 128
+          }
+        },
+        "type": "message_update"
+      },
+      {
+        "message": {
+          "content": [
+            {
+              "text": "first answer",
+              "type": "text"
+            },
+            {
+              "arguments": {
+                "command": "ls"
+              },
+              "id": "call-1",
+              "name": "bash",
+              "type": "toolCall"
+            }
+          ],
+          "model": "faux-1",
+          "provider": "scripted",
+          "role": "assistant",
+          "timestamp": 1796053188646,
+          "usage": {
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cost": {
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "input": 0,
+              "output": 0,
+              "total": 0
+            },
+            "input": 120,
+            "output": 8,
+            "totalTokens": 128
+          }
+        },
+        "type": "message_end"
+      },
+      {
+        "args": {
+          "command": "ls"
+        },
+        "toolCallId": "call-1",
+        "toolName": "bash",
+        "type": "tool_execution_start"
+      },
+      {
+        "isError": false,
+        "result": {
+          "content": [
+            {
+              "text": "a.txt",
+              "type": "text"
+            }
+          ],
+          "details": null,
+          "isError": false
+        },
+        "toolCallId": "call-1",
+        "type": "tool_execution_end"
+      },
+      {
+        "message": {
+          "content": [
+            {
+              "text": "a.txt",
+              "type": "text"
+            }
+          ],
+          "isError": false,
+          "role": "toolResult",
+          "timestamp": 1796053188849,
+          "toolCallId": "call-1",
+          "toolName": "bash"
+        },
+        "type": "message_start"
+      },
+      {
+        "message": {
+          "content": [
+            {
+              "text": "a.txt",
+              "type": "text"
+            }
+          ],
+          "isError": false,
+          "role": "toolResult",
+          "timestamp": 1796053188849,
+          "toolCallId": "call-1",
+          "toolName": "bash"
+        },
+        "type": "message_end"
+      },
+      {
+        "message": {
+          "content": [
+            {
+              "text": "first answer",
+              "type": "text"
+            },
+            {
+              "arguments": {
+                "command": "ls"
+              },
+              "id": "call-1",
+              "name": "bash",
+              "type": "toolCall"
+            }
+          ],
+          "model": "faux-1",
+          "provider": "scripted",
+          "role": "assistant",
+          "timestamp": 1796053188646,
+          "usage": {
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "cost": {
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "input": 0,
+              "output": 0,
+              "total": 0
+            },
+            "input": 120,
+            "output": 8,
+            "totalTokens": 128
+          }
+        },
+        "toolResults": [
+          {
+            "content": [
+              {
+                "text": "a.txt",
+                "type": "text"
+              }
+            ],
+            "isError": false,
+            "role": "toolResult",
+            "timestamp": 1796053188849,
+            "toolCallId": "call-1",
+            "toolName": "bash"
+          }
+        ],
+        "type": "turn_end"
+      },
+      {
+        "messages": [
+          {
+            "content": "{text}",
+            "role": "user",
+            "timestamp": 1796053188645
+          },
+          {
+            "content": [
+              {
+                "text": "first answer",
+                "type": "text"
+              },
+              {
+                "arguments": {
+                  "command": "ls"
+                },
+                "id": "call-1",
+                "name": "bash",
+                "type": "toolCall"
+              }
+            ],
+            "model": "faux-1",
+            "provider": "scripted",
+            "role": "assistant",
+            "timestamp": 1796053188646,
+            "usage": {
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "cost": {
+                "cacheRead": 0,
+                "cacheWrite": 0,
+                "input": 0,
+                "output": 0,
+                "total": 0
+              },
+              "input": 120,
+              "output": 8,
+              "totalTokens": 128
+            }
+          },
+          {
+            "content": [
+              {
+                "text": "a.txt",
+                "type": "text"
+              }
+            ],
+            "isError": false,
+            "role": "toolResult",
+            "timestamp": 1796053188849,
+            "toolCallId": "call-1",
+            "toolName": "bash"
+          }
+        ],
+        "type": "agent_end"
+      }
+    ]
+  ]
+}

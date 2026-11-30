@@ -13,6 +13,7 @@ use dirigent_protocol::routes;
 use dirigent_server::app::AppState;
 use dirigent_server::config::ServerConfig;
 use dirigent_server::hooks::{HookCtx, SessionHook, TurnEnd, TurnTracker};
+use dirigent_server::hub::Envelope;
 use dirigent_server::prompt::{PromptCall, PromptOrigin, send_prompt};
 use dirigent_server::settings::{SETTINGS_KEY, SettingsService};
 use dirigent_store::Store;
@@ -205,6 +206,32 @@ async fn wait_until(what: &str, mut ready: impl FnMut() -> bool) {
     }
 }
 
+/// Receives the published events of `id` until `idles` `StateChanged(Idle)` events were seen. The store is written
+/// before the hub publishes a batch, so a test that saw the stored events must still wait for the published ones.
+async fn published_until_idles(
+    live: &mut tokio::sync::broadcast::Receiver<(u64, Envelope)>,
+    id: &SessionId,
+    idles: usize,
+) -> Vec<SessionEventKind> {
+    let mut published = Vec::new();
+    let mut seen = 0;
+    while seen < idles {
+        let (_, envelope) = tokio::time::timeout(Duration::from_secs(10), live.recv())
+            .await
+            .unwrap_or_else(|_| panic!("timed out after {seen} of {idles} published Idle events"))
+            .expect("hub stream");
+        if let Envelope::Session(event) = envelope
+            && &event.session_id == id
+        {
+            if matches!(event.kind, SessionEventKind::StateChanged(SessionState::Idle)) {
+                seen += 1;
+            }
+            published.push(event.kind);
+        }
+    }
+    published
+}
+
 /// Test 1: a filtered event is neither stored nor published; the rest of the turn still is.
 #[tokio::test]
 async fn filtered_event_is_neither_stored_nor_published() {
@@ -224,12 +251,7 @@ async fn filtered_event_is_neither_stored_nor_published() {
 
     let stored = state.store.load_events(&info.id).expect("events");
     assert!(!stored.iter().any(|k| matches!(k, SessionEventKind::AgentMessageChunk { .. })));
-    let mut published = Vec::new();
-    while let Ok((_, event)) = live.try_recv() {
-        if event.session_id == info.id {
-            published.push(event.kind);
-        }
-    }
+    let published = published_until_idles(&mut live, &info.id, 2).await;
     assert!(!published.iter().any(|k| matches!(k, SessionEventKind::AgentMessageChunk { .. })));
     assert!(published.iter().any(|k| matches!(k, SessionEventKind::StateChanged(SessionState::Idle))));
 }
@@ -253,12 +275,7 @@ async fn ephemeral_event_is_published_but_not_stored() {
 
     let stored = state.store.load_events(&info.id).expect("events");
     assert!(!stored.iter().any(|k| matches!(k, SessionEventKind::UsageUpdated(_))));
-    let mut published = Vec::new();
-    while let Ok((_, event)) = live.try_recv() {
-        if event.session_id == info.id {
-            published.push(event.kind);
-        }
-    }
+    let published = published_until_idles(&mut live, &info.id, 2).await;
     assert!(published.iter().any(|k| matches!(k, SessionEventKind::UsageUpdated(_))));
 }
 
@@ -330,16 +347,23 @@ async fn user_prompt_on_idle_session_and_unknown_attachment() {
     assert_eq!(missing.0.code, ErrorCode::Unsupported);
 }
 
-/// Test 5: the bootstrap body carries empty projects, default settings and no script runs.
+/// Test 5: the bootstrap body carries empty projects and no script runs, and the stored settings rather than the
+/// defaults. The stored document is seeded before the server starts.
 #[tokio::test]
 async fn bootstrap_has_projects_settings_and_runs() {
-    let server = TestServer::start().await;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let config = ServerConfig::new(dir.path().to_path_buf());
+    {
+        let store = Store::open(&config.database_path()).expect("store");
+        store.set_setting(SETTINGS_KEY, &json!({"conversation": {"auto_title": false}})).expect("seed");
+    }
+    let server = TestServer::start_on(Some(dir)).await;
     let client = Client::pair(&server).await;
     let (status, body): (u16, Value) = client.post_json(routes::BOOTSTRAP, &json!({})).await;
     assert_eq!(status, 200);
     assert_eq!(body["projects"], json!([]));
     assert_eq!(body["runs"], json!([]));
-    assert_eq!(body["settings"], serde_json::to_value(Settings::default()).expect("json"));
+    assert_eq!(body["settings"]["conversation"]["auto_title"], json!(false));
 }
 
 /// Test 6a: the settings service starts at the defaults.
@@ -385,19 +409,58 @@ fn invalid_settings_patch_changes_nothing() {
     assert_eq!(store.get_setting(SETTINGS_KEY).expect("read"), before_store);
 }
 
-/// Test 6d: two concurrent updates both land.
+/// Test 6d: two concurrent updates both land. Repeated over fresh services, since a lost update needs the two
+/// writers to overlap; a barrier starts both together.
 #[test]
 fn concurrent_settings_updates_both_land() {
+    for round in 0..200 {
+        let store = Arc::new(Store::open_in_memory().expect("store"));
+        let service = SettingsService::new(store, Arc::new(dirigent_server::hub::EventHub::new()));
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                barrier.wait();
+                service.update(&json!({"conversation": {"auto_title": false}})).expect("a");
+            });
+            scope.spawn(|| {
+                barrier.wait();
+                service.update(&json!({"conversation": {"expand_thoughts": true}})).expect("b");
+            });
+        });
+        let current = service.get();
+        assert!(!current.conversation.auto_title, "round {round}: first update lost");
+        assert!(current.conversation.expand_thoughts, "round {round}: second update lost");
+    }
+}
+
+/// Part A: the server state is freed once the server stops. The session manager and its hooks hold only a weak
+/// reference to it, so nothing keeps the stores and tasks alive after shutdown.
+#[tokio::test]
+async fn dropped_server_state_is_freed() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let store = Arc::new(Store::open(&dir.path().join("s.db")).expect("store"));
-    let service = SettingsService::new(store, Arc::new(dirigent_server::hub::EventHub::new()));
-    std::thread::scope(|scope| {
-        scope.spawn(|| service.update(&json!({"conversation": {"auto_title": false}})).expect("a"));
-        scope.spawn(|| service.update(&json!({"conversation": {"expand_thoughts": true}})).expect("b"));
+    let state = state_with(vec![], dir.path());
+    let weak = state.downgrade();
+    let info = start_session(&state, dir.path()).await;
+    send_prompt(&state, &info.id, PromptCall { text: "hello".into(), attachments: vec![], origin: PromptOrigin::User })
+        .await
+        .expect("prompt");
+    wait_until("turn ends", || idle_count(&state, &info.id) >= 2).await;
+
+    let listener = tokio::net::TcpListener::bind(std::net::SocketAddr::from(([127, 0, 0, 1], 0)))
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let app = dirigent_server::app::build_app(state.clone());
+    let serve = tokio::spawn(async move {
+        let _ = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await;
     });
-    let current = service.get();
-    assert!(!current.conversation.auto_title);
-    assert!(current.conversation.expand_thoughts);
+    let health = reqwest::get(format!("http://{addr}/healthz")).await.expect("health");
+    assert_eq!(health.status(), 200);
+    drop(health);
+
+    serve.abort();
+    drop(state);
+    wait_until("server state is freed", || weak.upgrade().is_none()).await;
 }
 
 /// Test 9a: the turn tracker on synthetic batches.

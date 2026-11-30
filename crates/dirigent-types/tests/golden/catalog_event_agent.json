@@ -1,0 +1,72 @@
+{
+  "type": "agent",
+  "data": {
+    "info": {
+      "id": "fake",
+      "name": "Fake agent",
+      "protocol": "acp",
+      "available": false
+    },
+    "spec": {
+      "id": "fake",
+      "name": "Fake agent",
+      "description": "A scripted agent for tests.",
+      "protocol": "acp",
+      "source": "builtin",
+      "registry_id": "fake-agent",
+      "aliases": [],
+      "links": {
+        "docs": "https://example.com/docs",
+        "repository": null
+      },
+      "license": "MIT",
+      "trust": "official",
+      "install": [],
+      "system": null,
+      "launch": {
+        "program": null,
+        "args": [
+          "--acp"
+        ],
+        "env": {}
+      },
+      "auth": {
+        "env": [],
+        "terminal": [],
+        "docs": null
+      },
+      "quirks": {
+        "mcp_servers": null,
+        "client_fs": null,
+        "path_map": null,
+        "requires_native": null
+      },
+      "verified": "2026-11-01",
+      "todo": []
+    },
+    "status": {
+      "agent_id": "fake",
+      "availability": "needs_install",
+      "auth": "not_required",
+      "origin": null,
+      "installed_version": null,
+      "pinned_version": null,
+      "update": null,
+      "methods": [],
+      "checks": [],
+      "login": [],
+      "checked_at_ms": null
+    },
+    "state": {
+      "enabled": true,
+      "pinned_version": null,
+      "hold": false,
+      "source_preference": "auto",
+      "method": null,
+      "args": null,
+      "env": {},
+      "secret_names": []
+    },
+    "editable": false
+  }
+}

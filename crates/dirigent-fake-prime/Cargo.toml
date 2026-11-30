@@ -1,0 +1,32 @@
+[package]
+name = "dirigent-fake-prime"
+description = "Scripted fake of the Prime Agent daemon for model-free Dirigent tests. Speaks protocol 7 over a Unix socket; never calls a model."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "dirigent-fake-prime"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+time.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+dirigent-prime.workspace = true
+
+[lints]
+workspace = true

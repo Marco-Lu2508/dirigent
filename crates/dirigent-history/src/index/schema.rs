@@ -5,14 +5,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use tantivy::schema::{Field, NumericOptions, STORED, STRING, Schema, TEXT};
+use tantivy::schema::{
+    Field, IndexRecordOption, NumericOptions, STORED, STRING, Schema, TEXT, TextFieldIndexing, TextOptions,
+};
 
 use crate::error::HistoryError;
 
 /// Version of the index layout. A directory written with another version is recreated by
 /// [`crate::HistoryIndex::open`]; bump it with every change of the schema or of what [`super::turn_chunks`]
 /// puts into a document.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// `item` value of a session's title document; turn documents store their first item's index plus one.
 pub(super) const TITLE_ITEM: u64 = 0;
@@ -41,6 +43,8 @@ pub(super) struct Fields {
     pub title: Field,
     /// The text of one turn (turn documents only).
     pub text: Field,
+    /// The pairs of adjacent words of the text (turn documents only; see `shingle`), not stored.
+    pub pairs: Field,
 }
 
 /// Builds the schema and resolves its fields.
@@ -57,7 +61,14 @@ pub(super) fn build() -> (Schema, Fields) {
     // `TEXT` is the default tokenizer with frequencies and positions (phrases need them).
     let title = builder.add_text_field("title", TEXT | STORED);
     let text = builder.add_text_field("text", TEXT | STORED);
-    let fields = Fields { key, session, agent, project, model, updated_ms, item, title, text };
+    // Pairs come pre-tokenised; they need positions so that phrases of more than two words can be matched.
+    let pairs = builder.add_text_field(
+        "pairs",
+        TextOptions::default().set_indexing_options(
+            TextFieldIndexing::default().set_index_option(IndexRecordOption::WithFreqsAndPositions),
+        ),
+    );
+    let fields = Fields { key, session, agent, project, model, updated_ms, item, title, text, pairs };
     (builder.build(), fields)
 }
 

@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "pinned_version": null,
+  "hold": true,
+  "source_preference": "system",
+  "method": "npm",
+  "args": [
+    "--acp"
+  ],
+  "env": {
+    "LOG": "1"
+  },
+  "secret_names": [
+    "FAKE_API_KEY"
+  ]
+}

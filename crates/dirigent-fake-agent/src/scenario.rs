@@ -25,6 +25,10 @@ pub struct Scenario {
     /// Prompt entries. The first entry whose `match` fits the prompt wins.
     #[serde(default)]
     pub prompts: Vec<PromptEntry>,
+    /// When set, the agent advertises `loadSession` and answers `session/load` by replaying the entry that matches
+    /// this text (its updates, before the response). `None`: `session/load` is not supported.
+    #[serde(default)]
+    pub load_replay: Option<String>,
 }
 
 /// One prompt entry: an optional substring matcher and the steps to run.
@@ -168,6 +172,7 @@ impl Scenario {
     pub fn echo() -> Self {
         Self {
             chunk_delay_ms: DEFAULT_CHUNK_DELAY_MS,
+            load_replay: None,
             prompts: vec![PromptEntry {
                 match_text: None,
                 steps: vec![Step::Message(String::from("{prompt}"))],

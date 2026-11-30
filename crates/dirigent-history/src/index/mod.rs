@@ -9,7 +9,9 @@ mod chunks;
 mod query;
 mod schema;
 mod search;
+mod shingle;
 mod snippet;
+mod warm;
 mod writer;
 
 use std::ops::Range;
@@ -145,7 +147,28 @@ impl HistoryIndex {
             .reload_policy(ReloadPolicy::Manual)
             .try_into()
             .map_err(|err| index_error(location, err))?;
-        Ok(Self { index, reader, fields, id, location: location.to_path_buf() })
+        let this = Self { index, reader, fields, id, location: location.to_path_buf() };
+        this.warm();
+        Ok(this)
+    }
+
+    /// Touches everything a search reads in every segment once: the files go through the page cache, then the
+    /// term dictionaries and fast-field columns of the searched fields are opened (their lazily built parts are
+    /// created now instead of by the first query). Called when the index is opened.
+    fn warm(&self) {
+        if self.location.as_os_str() != "<memory>" {
+            warm::touch_files(&self.location);
+        }
+        let searcher = self.reader.searcher();
+        for segment in searcher.segment_readers() {
+            for field in [self.fields.title, self.fields.text, self.fields.pairs] {
+                if let Ok(inverted) = segment.inverted_index(field) {
+                    let _ = inverted.terms().num_terms();
+                }
+            }
+            let fast = segment.fast_fields();
+            let _ = (fast.u64("session"), fast.u64("item"));
+        }
     }
 
     /// Identifies this incarnation of the index. It stays the same while the index is reopened and changes when

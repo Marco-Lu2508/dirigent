@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use agent_client_protocol::v1::schema::{
     AgentCapabilities, CancelNotification, ContentBlock, InitializeRequest, InitializeResponse,
-    NewSessionRequest, NewSessionResponse, PromptRequest, PromptResponse, SessionId,
+    LoadSessionRequest, LoadSessionResponse, NewSessionRequest, NewSessionResponse, PromptRequest,
+    PromptResponse, SessionId,
 };
 use agent_client_protocol::{Agent, Stdio};
 use tokio::sync::watch;
@@ -39,6 +40,7 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
     });
     let init_shared = shared.clone();
     let new_shared = shared.clone();
+    let load_shared = shared.clone();
     let prompt_shared = shared.clone();
     let cancel_shared = shared;
 
@@ -50,10 +52,8 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
                 let form =
                     req.client_capabilities.elicitation.as_ref().and_then(|e| e.form.as_ref()).is_some();
                 init_shared.form_supported.store(form, Ordering::Relaxed);
-                responder.respond(
-                    InitializeResponse::new(req.protocol_version)
-                        .agent_capabilities(AgentCapabilities::new()),
-                )
+                let caps = AgentCapabilities::new().load_session(init_shared.scenario.load_replay.is_some());
+                responder.respond(InitializeResponse::new(req.protocol_version).agent_capabilities(caps))
             },
             agent_client_protocol::on_receive_request!(),
         )
@@ -61,6 +61,33 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
             async move |_req: NewSessionRequest, responder, _cx| {
                 let n = new_shared.next_session.fetch_add(1, Ordering::Relaxed);
                 responder.respond(NewSessionResponse::new(SessionId::new(format!("sess-{n}"))))
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
+            async move |req: LoadSessionRequest, responder, cx| {
+                let Some(text) = load_shared.scenario.load_replay.clone() else {
+                    return responder.respond_with_error(agent_client_protocol::Error::method_not_found());
+                };
+                let entry = load_shared.scenario.select(&text).cloned();
+                let (_cancel_tx, cancel_rx) = watch::channel(false);
+                let chunk_delay = std::time::Duration::from_millis(load_shared.scenario.chunk_delay_ms);
+                let task_cx = cx.clone();
+                cx.spawn(async move {
+                    if let Some(entry) = entry {
+                        let mut turn = Turn {
+                            cx: task_cx.into(),
+                            session_id: req.session_id.clone(),
+                            chunk_delay,
+                            cancel: cancel_rx,
+                            next_message: 0,
+                            form_supported: false,
+                        };
+                        // The replay is the stored conversation: the stop reason has no meaning here.
+                        let _ = turn.run_entry(&entry, &text).await;
+                    }
+                    responder.respond(LoadSessionResponse::new())
+                })
             },
             agent_client_protocol::on_receive_request!(),
         )

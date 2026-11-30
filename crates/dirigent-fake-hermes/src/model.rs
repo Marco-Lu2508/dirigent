@@ -61,7 +61,8 @@ pub fn runtime_description() -> Value {
 pub fn http_body(path: &str, home: &Path) -> Option<Value> {
     match path {
         "/api/profiles" => Some(profiles_result(home)),
-        "/api/skills" => Some(json!({"skills": []})),
+        // Real Hermes returns the skill rows as a bare list (hermes_cli/web_routers/skills.py, get_skills).
+        "/api/skills" => Some(json!([])),
         "/api/cron/jobs" => Some(json!({"jobs": []})),
         "/api/learning/graph" => Some(json!({"nodes": [], "edges": []})),
         "/api/model/options" => Some(json!({"providers": [], "models": []})),

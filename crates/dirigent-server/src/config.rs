@@ -1,0 +1,50 @@
+//! Server configuration: what the operator can set and the defaults.
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::time::Duration;
+
+/// Default lifetime of a browser session: 30 days.
+pub const DEFAULT_SESSION_TTL: Duration = Duration::from_hours(30 * 24);
+
+/// Runtime configuration of the server.
+#[derive(Debug, Clone)]
+pub struct ServerConfig {
+    /// Address the HTTP listener binds to.
+    pub listen: SocketAddr,
+    /// Directory holding the SQLite database and other durable state.
+    pub data_dir: PathBuf,
+    /// Access token configured by the operator. `None` means: use the stored hash, or generate one on first start.
+    pub access_token: Option<String>,
+    /// Whether the session cookie carries the `Secure` attribute.
+    pub secure_cookies: bool,
+    /// Whether the client address is taken from the first `X-Forwarded-For` entry.
+    pub trust_proxy: bool,
+    /// Working directory for sessions that do not name one.
+    pub default_cwd: PathBuf,
+    /// How long a browser session stays valid after it was last issued.
+    pub session_ttl: Duration,
+}
+
+impl ServerConfig {
+    /// A configuration for `data_dir` with local defaults: listen on `127.0.0.1:3080`, no configured token,
+    /// insecure cookies disabled, no proxy trust, the data directory as default working directory and a 30-day TTL.
+    #[must_use]
+    pub fn new(data_dir: PathBuf) -> Self {
+        Self {
+            listen: SocketAddr::from(([127, 0, 0, 1], 3080)),
+            default_cwd: data_dir.clone(),
+            data_dir,
+            access_token: None,
+            secure_cookies: false,
+            trust_proxy: false,
+            session_ttl: DEFAULT_SESSION_TTL,
+        }
+    }
+
+    /// Path of the SQLite database inside `data_dir`.
+    #[must_use]
+    pub fn database_path(&self) -> PathBuf {
+        self.data_dir.join("dirigent.sqlite3")
+    }
+}

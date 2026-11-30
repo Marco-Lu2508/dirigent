@@ -124,11 +124,15 @@ fn rotate_cmd(data_dir: &Path) -> anyhow::Result<()> {
 
 /// Runs the server until it stops.
 async fn serve(args: ServeArgs) -> anyhow::Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .init();
+    let mut filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+    // tungstenite logs whole WebSocket upgrade requests at TRACE, and those carry single-use Hermes gateway tickets:
+    // cap both targets below TRACE whatever RUST_LOG says, so a ticket never reaches a log.
+    for directive in ["tungstenite=debug", "tokio_tungstenite=debug"] {
+        if let Ok(directive) = directive.parse() {
+            filter = filter.add_directive(directive);
+        }
+    }
+    tracing_subscriber::fmt().with_env_filter(filter).init();
     std::fs::create_dir_all(&args.data_dir)
         .with_context(|| format!("cannot create data directory {}", args.data_dir.display()))?;
 

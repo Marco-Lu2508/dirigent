@@ -2,8 +2,8 @@
 //! and broadcast to every client as `GlobalEvent::SettingsChanged`. It holds no secrets.
 //!
 //! Every section is `#[serde(default, deny_unknown_fields)]`: a missing key takes its default, an unknown key is
-//! an error. `Settings::apply_patch` and `Settings::validate` are added by CV-01 with the signatures and ranges in
-//! `docs/plans/P1-conversation-contract.md` section 1; this file fixes the shape.
+//! an error. `Settings::apply_patch` and `Settings::validate` (in `settings_patch.rs`) follow the signatures and
+//! ranges in `docs/plans/P1-conversation-contract.md` section 1.
 
 use serde::{Deserialize, Serialize};
 

@@ -10,7 +10,7 @@ use tokio::sync::Mutex;
 use crate::config::HermesInstanceConfig;
 use crate::error::HermesError;
 use crate::ticket::Ticket;
-use crate::transport::{hermes_command, spawn_error, to_tokio};
+use crate::transport::{hermes_command, spawn_error, spawn_retrying, to_tokio};
 
 /// Purpose of a ticket, as Hermes names it on the wire.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,7 +60,7 @@ impl Serve {
         let mut process = to_tokio(&hermes_command(cfg, &args));
         // stderr is discarded: it may echo request details, and Dirigent never logs child output here.
         process.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true);
-        let mut child = process.spawn().map_err(spawn_error)?;
+        let mut child = spawn_retrying(&mut process).await.map_err(spawn_error)?;
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(HermesError::Protocol("ticket source has no stdio pipes".into()));
         };

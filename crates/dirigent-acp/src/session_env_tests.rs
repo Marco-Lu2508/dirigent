@@ -78,3 +78,36 @@ fn filter_removes_only_dirigent_prefixed_keys() {
 
     assert_eq!(removed, vec!["DIRIGENT_TOKEN".to_owned()]);
 }
+
+/// HM-H4: names with a prefix from `env_remove_prefixes` are removed from what the agent inherits (Hermes:
+/// `HERMES_`), what the configuration passes explicitly stays set, and other names are untouched.
+#[test]
+fn listed_prefixes_are_removed_from_the_inherited_environment() {
+    let command = AgentCommand {
+        program: "sh".to_owned(),
+        args: Vec::new(),
+        env: vec![("HERMES_TOKEN".to_owned(), "explicit".to_owned())],
+        env_remove_prefixes: vec!["HERMES_".to_owned()],
+    };
+    let inherited = vec![
+        pair("PATH", "/usr/bin:/bin"),
+        pair("HERMES_HOME", "/somewhere"),
+        pair("HERMES_TOKEN", "inherited"),
+        pair("HERMESX", "kept"),
+        pair("KEEP", "kept"),
+    ];
+    let process = build_agent_command(&command, Path::new("."), inherited);
+    let envs: std::collections::BTreeMap<String, Option<String>> = process
+        .as_std()
+        .get_envs()
+        .map(|(key, value)| {
+            (key.to_string_lossy().into_owned(), value.map(|v| v.to_string_lossy().into_owned()))
+        })
+        .collect();
+    // `None` is "removed"; a name that is not listed at all is inherited unchanged.
+    assert_eq!(envs.get("HERMES_HOME"), Some(&None));
+    assert_eq!(envs.get("HERMES_TOKEN"), Some(&Some("explicit".to_owned())));
+    for kept in ["PATH", "HERMESX", "KEEP"] {
+        assert!(!envs.contains_key(kept), "{kept} must stay inherited");
+    }
+}

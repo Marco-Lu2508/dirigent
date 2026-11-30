@@ -69,11 +69,12 @@ async fn start(config: &AcpAgentConfig, params: StartSession) -> Result<SessionH
     }
     let mut command = config.command.clone();
     command.env.extend(params.env);
-    let (session, agent_events) = AcpSession::start(AcpSessionConfig { command, cwd: params.cwd })
+    let (session, agent_events) = AcpSession::start(AcpSessionConfig::new(command, params.cwd))
         .await
         .map_err(|error| start_error(&config.command.program, error))?;
 
     let capabilities = session.capabilities();
+    let agent_session_id = Some(session.agent_session_id().to_owned());
     let (command_tx, commands) = mpsc::channel(COMMAND_BUFFER);
     let (event_tx, events) = mpsc::channel(EVENT_BUFFER);
     // The channel is empty and its receiver is alive, so these sends cannot fail.
@@ -85,8 +86,7 @@ async fn start(config: &AcpAgentConfig, params: StartSession) -> Result<SessionH
 
     let actor = actor::Actor::new(session, agent_events, commands, event_tx);
     tokio::spawn(actor.run());
-    // The ACP session id is not exposed by `AcpSession` yet (CV-04 adds it for resume).
-    Ok(SessionHandle { capabilities, agent_session_id: None, commands: command_tx, events })
+    Ok(SessionHandle { capabilities, agent_session_id, commands: command_tx, events })
 }
 
 /// Maps a start failure: a missing executable is reported as such, everything else as a spawn failure.

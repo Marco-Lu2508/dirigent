@@ -30,14 +30,16 @@ pub fn usage_update(spec: &UsageSpec) -> agent_client_protocol::v1::schema::Sess
 #[must_use]
 pub fn commands_update(commands: &[CommandSpec]) -> agent_client_protocol::v1::schema::SessionUpdate {
     use agent_client_protocol::v1::schema::{
-        AvailableCommand, AvailableCommandInput, AvailableCommandsUpdate, SessionUpdate, UnstructuredCommandInput,
+        AvailableCommand, AvailableCommandInput, AvailableCommandsUpdate, SessionUpdate,
+        UnstructuredCommandInput,
     };
     let list = commands
         .iter()
         .map(|c| {
             let mut command = AvailableCommand::new(c.name.clone(), c.description.clone());
             if let Some(hint) = &c.input_hint {
-                command = command.input(AvailableCommandInput::Unstructured(UnstructuredCommandInput::new(hint.clone())));
+                command = command
+                    .input(AvailableCommandInput::Unstructured(UnstructuredCommandInput::new(hint.clone())));
             }
             command
         })
@@ -172,7 +174,6 @@ pub async fn read_file(turn: &mut Turn, path: &Path) -> Result<(), Error> {
     };
     turn.stream_text(&text, Stream::Message).await
 }
-
 
 /// Values substituted into a message step for one turn.
 #[derive(Debug, Clone, Default)]

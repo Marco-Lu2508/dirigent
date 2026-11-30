@@ -1,24 +1,24 @@
 //! ACP handlers: initialize, authenticate, session lifecycle, prompt, cancel and the controls methods.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
 use agent_client_protocol::v1::schema::{
-    AgentCapabilities, AuthenticateRequest, AuthenticateResponse, CancelNotification, ContentBlock,
-    InitializeRequest, InitializeResponse, LoadSessionRequest, LoadSessionResponse, NewSessionRequest,
-    NewSessionResponse, PromptRequest, PromptResponse, ResumeSessionRequest, ResumeSessionResponse, SessionId,
-    SetSessionConfigOptionRequest, SetSessionConfigOptionResponse, SetSessionModeRequest, SetSessionModeResponse,
+    AuthenticateRequest, AuthenticateResponse, CancelNotification, ContentBlock, InitializeRequest,
+    LoadSessionRequest, NewSessionRequest, PromptRequest, PromptResponse, ResumeSessionRequest,
+    SetSessionConfigOptionRequest, SetSessionModeRequest, SetSessionModeResponse,
 };
-use agent_client_protocol::{Agent, Error, Stdio};
+use agent_client_protocol::v1::{ConnectionTo, Dispatch};
+use agent_client_protocol::{Agent, Client, Stdio};
 use tokio::sync::watch;
 
-use crate::login::{self, Session};
-use crate::runner::Turn;
+use crate::controls::Session;
+use crate::handlers;
+use crate::legacy;
+use crate::login;
 use crate::scenario::Scenario;
-
-/// JSON-RPC code for "authentication required", used while `auth.required` is unmet.
-const AUTH_REQUIRED_CODE: i32 = -32000;
+use crate::session;
 
 /// Shared state of the fake agent: the scenario, sessions, auth state and running turns.
 pub struct Shared {
@@ -36,6 +36,8 @@ pub struct Shared {
     pub terminal_auth_supported: AtomicBool,
     /// Whether the agent method `authenticate` has succeeded.
     pub authenticated: AtomicBool,
+    /// Prompt turns finished since the last successful `authenticate`.
+    pub turns: AtomicU64,
     /// Live sessions: modes, config values and the start mode label.
     pub sessions: Mutex<HashMap<String, Session>>,
 }
@@ -56,11 +58,13 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
         compaction_supported: AtomicBool::new(false),
         terminal_auth_supported: AtomicBool::new(false),
         authenticated: AtomicBool::new(false),
+        turns: AtomicU64::new(0),
         sessions: Mutex::new(HashMap::new()),
     });
     let init_shared = shared.clone();
     let new_shared = shared.clone();
     let load_shared = shared.clone();
+    let legacy_shared = shared.clone();
     let resume_shared = shared.clone();
     let auth_shared = shared.clone();
     let mode_shared = shared.clone();
@@ -73,128 +77,69 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
         .name("dirigent-fake-agent")
         .on_receive_request(
             async move |req: InitializeRequest, responder, _cx| {
-                let delay = init_shared.scenario.initialize_delay_ms;
-                if delay > 0 {
-                    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
-                }
-                let caps = &req.client_capabilities;
-                init_shared
-                    .form_supported
-                    .store(caps.elicitation.as_ref().and_then(|e| e.form.as_ref()).is_some(), Ordering::Relaxed);
-                init_shared.compaction_supported.store(
-                    caps.session.as_ref().and_then(|s| s.compaction.as_ref()).is_some(),
-                    Ordering::Relaxed,
-                );
-                let terminal = caps.auth.terminal;
-                init_shared.terminal_auth_supported.store(terminal, Ordering::Relaxed);
-                responder.respond(
-                    InitializeResponse::new(req.protocol_version)
-                        .agent_capabilities(login::agent_capabilities(&init_shared.scenario))
-                        .auth_methods(login::auth_methods(&init_shared.scenario, terminal)),
-                )
+                responder.respond(handlers::initialize(&init_shared, &req).await)
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
-            async move |req: AuthenticateRequest, responder, _cx| {
-                match login::authenticate(&auth_shared.scenario, &req.method_id.to_string()) {
-                    Ok(state_file) => {
-                        auth_shared.authenticated.store(true, Ordering::Relaxed);
-                        if let Some(path) = state_file {
-                            let _ = std::fs::write(path, "authenticated\n");
-                        }
-                        responder.respond(AuthenticateResponse::new())
-                    }
-                    Err(error) => responder.respond_with_error(error),
+            async move |req: AuthenticateRequest, responder, _cx| match login::authenticate(
+                &auth_shared.scenario,
+                &req.method_id.to_string(),
+            ) {
+                Ok(state_file) => {
+                    login::mark_authenticated(&auth_shared, state_file);
+                    responder.respond(AuthenticateResponse::new())
                 }
+                Err(error) => responder.respond_with_error(error),
             },
             agent_client_protocol::on_receive_request!(),
         )
+        .on_receive_dispatch(
+            async move |message: Dispatch, cx: ConnectionTo<Client>| {
+                legacy::handle(&legacy_shared, message, &cx)
+            },
+            agent_client_protocol::on_receive_dispatch!(),
+        )
         .on_receive_request(
-            async move |req: NewSessionRequest, responder, cx| {
-                if let Err(error) = login::require_auth(&new_shared) {
-                    return responder.respond_with_error(error);
-                }
-                let n = new_shared.next_session.fetch_add(1, Ordering::Relaxed);
-                let id = format!("sess-{n}");
-                let session = login::new_session(&new_shared.scenario, "new", &req.cwd.display().to_string());
-                let response = login::new_session_response(&id, &session, &new_shared.scenario);
-                if let Ok(mut sessions) = new_shared.sessions.lock() {
-                    sessions.insert(id.clone(), session);
-                }
-                let _ = login::announce(&cx, &SessionId::new(id), &new_shared.scenario, true);
-                responder.respond(response)
+            async move |req: NewSessionRequest, responder, cx| match session::create(
+                &new_shared,
+                &cx,
+                &req.cwd.display().to_string(),
+            ) {
+                Ok(response) => responder.respond(response),
+                Err(error) => responder.respond_with_error(error),
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |req: ResumeSessionRequest, responder, cx| {
-                if !resume_shared.scenario.capabilities.resume {
-                    return responder.respond_with_error(Error::method_not_found());
-                }
-                if resume_shared.scenario.fail_resume {
-                    return responder.respond_with_error(Error::internal_error().data("resume failed"));
-                }
-                let id = req.session_id.to_string();
-                let session = login::new_session(&resume_shared.scenario, &format!("resume:{id}"), "");
-                if let Ok(mut sessions) = resume_shared.sessions.lock() {
-                    sessions.insert(id, session);
-                }
-                let _ = login::announce(&cx, &req.session_id, &resume_shared.scenario, false);
-                responder.respond(ResumeSessionResponse::new())
+                responder.respond_with_result(handlers::resume(&resume_shared, &cx, &req))
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |req: LoadSessionRequest, responder, cx| {
-                if !load_shared.scenario.capabilities.load_session {
-                    return responder.respond_with_error(Error::method_not_found());
-                }
-                let id = req.session_id.to_string();
-                let session = login::new_session(&load_shared.scenario, &format!("load:{id}"), "");
-                if let Ok(mut sessions) = load_shared.sessions.lock() {
-                    sessions.insert(id.clone(), session);
-                }
-                let sid = req.session_id.clone();
-                for entry in &load_shared.scenario.history {
-                    if let Err(error) = login::replay_history(&cx, &sid, entry) {
-                        return responder.respond_with_error(error);
+                let task_cx = cx.clone();
+                let shared = load_shared.clone();
+                cx.spawn(async move {
+                    match session::load(&shared, &task_cx, &req).await {
+                        Ok(response) => responder.respond(response),
+                        Err(error) => responder.respond_with_error(error),
                     }
-                }
-                let _ = login::announce(&cx, &req.session_id, &load_shared.scenario, false);
-                responder.respond(LoadSessionResponse::new())
+                })
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |req: SetSessionModeRequest, responder, _cx| {
-                let id = req.session_id.to_string();
-                if let Ok(mut sessions) = mode_shared.sessions.lock()
-                    && let Some(session) = sessions.get_mut(&id)
-                {
-                    session.mode = req.mode_id.to_string();
-                }
+                handlers::set_mode(&mode_shared, &req);
                 responder.respond(SetSessionModeResponse::new())
             },
             agent_client_protocol::on_receive_request!(),
         )
         .on_receive_request(
             async move |req: SetSessionConfigOptionRequest, responder, _cx| {
-                let id = req.session_id.to_string();
-                let response = match config_shared.sessions.lock() {
-                    Ok(mut sessions) => match sessions.get_mut(&id) {
-                        Some(session) => {
-                            login::apply_config(session, &req);
-                            Ok(login::config_response(&config_shared.scenario, session))
-                        }
-                        None => Err(Error::invalid_params()),
-                    },
-                    Err(_) => Err(Error::internal_error()),
-                };
-                match response {
-                    Ok(resp) => responder.respond(resp),
-                    Err(error) => responder.respond_with_error(error),
-                }
+                responder.respond_with_result(handlers::set_config(&config_shared, &req))
             },
             agent_client_protocol::on_receive_request!(),
         )
@@ -215,27 +160,9 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
                     running.insert(req.session_id.to_string(), cancel_tx);
                 }
                 let key = req.session_id.to_string();
-                let form_supported = prompt_shared.form_supported.load(Ordering::Relaxed);
-                let compaction_supported = prompt_shared.compaction_supported.load(Ordering::Relaxed);
-                let chunk_delay = std::time::Duration::from_millis(prompt_shared.scenario.chunk_delay_ms);
                 let registry = prompt_shared.clone();
-                let task_cx = cx.clone();
-                let session = prompt_shared.sessions.lock().ok().and_then(|s| s.get(&key).cloned());
-                let vars = login::turn_vars(session.as_ref(), &key, &req.prompt);
-                let echo = session.as_ref().and_then(|s| login::echo_suffix(&prompt_shared.scenario, s));
-                let state = session.as_ref().and_then(|s| login::state_update(&prompt_shared.scenario, s));
+                let (mut turn, state) = handlers::prepare_turn(&prompt_shared, &cx, &req, cancel_rx);
                 cx.spawn(async move {
-                    let mut turn = Turn {
-                        cx: task_cx.into(),
-                        session_id: req.session_id.clone(),
-                        chunk_delay,
-                        cancel: cancel_rx,
-                        next_message: 0,
-                        form_supported,
-                        compaction_supported,
-                        vars,
-                        echo,
-                    };
                     let reason = turn.run_entry(&entry, &text).await;
                     if let Some(update) = state {
                         let _ = turn.notify(update);
@@ -243,6 +170,7 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
                     if let Ok(mut running) = registry.running.lock() {
                         running.remove(&key);
                     }
+                    login::finish_turn(&registry);
                     match reason {
                         Ok(reason) => responder.respond(PromptResponse::new(reason)),
                         Err(error) => responder.respond_with_error(error),

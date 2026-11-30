@@ -9,7 +9,12 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 
+[features]
+# Sandbox containers through the Docker Engine API (ADR 0002).
+sandbox = ["dep:bollard"]
+
 [dependencies]
+bollard = { workspace = true, optional = true }
 dirigent-types.workspace = true
 dirigent-acp.workspace = true
 futures.workspace = true
@@ -21,3 +26,8 @@ uuid.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# CAT-10 tests: self-signed certificates for the TLS client-configuration test; tests only.
+rcgen = "0.14.10"
+tempfile.workspace = true

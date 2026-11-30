@@ -37,5 +37,5 @@ reqwest.workspace = true
 tokio-tungstenite.workspace = true
 dirigent-drivers.workspace = true
 dirigent-types.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["test-util"] } # paused time in the handshake-timeout test
 tempfile.workspace = true

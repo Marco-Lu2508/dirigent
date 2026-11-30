@@ -6,11 +6,25 @@
 //! builders for tests; no test uses the network.
 
 pub mod archive;
+pub mod builtin;
 pub mod error;
 pub mod fetch;
+#[cfg(unix)]
+pub mod login;
+pub mod platform;
+pub mod runtime;
 #[cfg(feature = "testkit")]
 pub mod testkit;
+pub mod validate;
 
 pub use archive::{ArchiveFormat, UnpackLimits, UnpackReport, unpack};
+pub use builtin::{Catalog, parse_jsonl};
 pub use error::{ArchiveError, FetchError};
 pub use fetch::{DownloadPolicy, Downloader, FetchRequest, FetchSource, Fetched, Mirror, Progress};
+#[cfg(unix)]
+pub use login::{
+    LoginCommand, LoginError, LoginHandle, LoginLimits, LoginRunner, LoginStatus, find_urls, strip_ansi,
+};
+pub use platform::PlatformKey;
+pub use runtime::{RuntimeId, RuntimeSpec, RuntimeTarget};
+pub use validate::{Rules, SpecError, SpecIssue, validate_spec};

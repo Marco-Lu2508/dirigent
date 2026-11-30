@@ -7,23 +7,15 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
+use agent_client_protocol::Error;
 use agent_client_protocol::v1::schema::{
-    AgentAuthCapabilities, AgentCapabilities, AuthMethod, AuthMethodAgent, AuthMethodTerminal, AvailableCommand,
-    AvailableCommandInput, AvailableCommandsUpdate, ConfigOptionUpdate, ContentBlock, ContentChunk,
-    LogoutCapabilities, NewSessionResponse, PromptCapabilities, SessionCapabilities, SessionConfigBoolean,
-    SessionConfigGroupId, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
-    SessionConfigOptionValue, SessionConfigSelect, SessionConfigSelectGroup, SessionConfigSelectOption,
-    SessionConfigSelectOptions, SessionId, SessionInfoUpdate, SessionMode, SessionModeState, SessionNotification,
-    SessionResumeCapabilities, SessionUpdate, SetSessionConfigOptionRequest, SetSessionConfigOptionResponse,
-    TextContent, UnstructuredCommandInput,
+    AgentAuthCapabilities, AgentCapabilities, AuthMethod, AuthMethodAgent, AuthMethodTerminal,
+    LogoutCapabilities, PromptCapabilities, SessionCapabilities, SessionResumeCapabilities,
 };
-use agent_client_protocol::v1::ConnectionTo;
-use agent_client_protocol::{Client, Error};
 use serde::Deserialize;
 
 use crate::agent::Shared;
-use crate::scenario::{CommandSpec, ConfigKind, ConfigOptionSpec, HistoryEntry, HistoryRole, Scenario};
-use crate::steps::{Vars, describe_blocks};
+use crate::scenario::Scenario;
 
 /// JSON-RPC code for "authentication required", used while `auth.required` is unmet.
 pub const AUTH_REQUIRED_CODE: i32 = -32000;
@@ -108,7 +100,9 @@ pub fn agent_capabilities(scenario: &Scenario) -> AgentCapabilities {
     let caps = &scenario.capabilities;
     let mut prompt = PromptCapabilities::new();
     prompt = prompt.image(caps.image).embedded_context(caps.embedded_context);
-    let mut out = AgentCapabilities::new().load_session(caps.load_session).prompt_capabilities(prompt);
+    let mut out = AgentCapabilities::new()
+        .load_session(caps.load_session || scenario.load_replay.is_some())
+        .prompt_capabilities(prompt);
     if caps.resume {
         out = out.session_capabilities(SessionCapabilities::new().resume(SessionResumeCapabilities::new()));
     }
@@ -156,221 +150,41 @@ pub fn authenticate(scenario: &Scenario, method_id: &str) -> Result<Option<PathB
 }
 
 /// Fails with JSON-RPC `-32000` while the scenario requires authentication and none has happened.
+/// An existing `state_file` (written by `authenticate` or `--login`) counts as authenticated.
 ///
 /// # Errors
 /// Returns the auth-required error when `auth.required` is set and `authenticate` has not succeeded.
 pub fn require_auth(shared: &Shared) -> Result<(), Error> {
     let required = shared.scenario.auth.as_ref().is_some_and(|a| a.required);
-    if required && !shared.authenticated.load(Ordering::Relaxed) {
+    let stored =
+        shared.scenario.auth.as_ref().and_then(|a| a.state_file.as_ref()).is_some_and(|p| p.exists());
+    if required && !stored && !shared.authenticated.load(Ordering::Relaxed) {
         return Err(Error::new(AUTH_REQUIRED_CODE, "authentication required"));
     }
     Ok(())
 }
 
-/// Session state: current mode, config values as strings, and how the session started.
-#[derive(Debug, Clone, Default)]
-pub struct Session {
-    /// Current mode id; empty when the scenario declares no modes.
-    pub mode: String,
-    /// Config option values in declared order; booleans are stored as `true` or `false`.
-    pub values: Vec<(String, String)>,
-    /// How the session started: `new`, `resume:<id>` or `load:<id>`.
-    pub resumed: String,
-    /// Working directory the session was created with.
-    pub cwd: String,
-}
-
-impl Session {
-    /// The stored value of config option `id`, if any.
-    #[must_use]
-    pub fn value(&self, id: &str) -> Option<&str> {
-        self.values.iter().find(|(k, _)| k == id).map(|(_, v)| v.as_str())
-    }
-}
-
-/// Builds the state a session starts with from the scenario's controls.
-#[must_use]
-pub fn new_session(scenario: &Scenario, resumed: &str, cwd: &str) -> Session {
-    let controls = scenario.controls.as_ref();
-    let mode = controls.and_then(|c| c.modes.as_ref()).map(|m| m.current.clone()).unwrap_or_default();
-    let values = controls
-        .map(|c| c.config_options.iter().map(|o| (o.id.clone(), value_string(&o.current))).collect())
-        .unwrap_or_default();
-    Session { mode, values, resumed: resumed.to_owned(), cwd: cwd.to_owned() }
-}
-
-fn value_string(value: &serde_json::Value) -> String {
-    match value {
-        serde_json::Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
-}
-
-/// Applies a `session/set_config_option` request to the stored session state.
-pub fn apply_config(session: &mut Session, req: &SetSessionConfigOptionRequest) {
-    let new_value = match &req.value {
-        SessionConfigOptionValue::Boolean { value } => value.to_string(),
-        SessionConfigOptionValue::ValueId { value } => value.to_string(),
-        _ => return,
+/// Records the end of a prompt turn; once `expire_after_turns` turns have run, authentication expires and the
+/// next `session/new` or `prompt` fails with -32000 again (this needs `required`).
+pub fn finish_turn(shared: &Shared) {
+    let Some(limit) = shared.scenario.auth.as_ref().and_then(|a| a.expire_after_turns) else {
+        return;
     };
-    let id = req.config_id.to_string();
-    match session.values.iter_mut().find(|(k, _)| *k == id) {
-        Some(slot) => slot.1 = new_value,
-        None => session.values.push((id, new_value)),
-    }
-}
-
-/// Builds the full config option list of a session, in declared order.
-#[must_use]
-pub fn build_options(scenario: &Scenario, session: &Session) -> Vec<SessionConfigOption> {
-    let Some(controls) = scenario.controls.as_ref() else {
-        return Vec::new();
-    };
-    controls.config_options.iter().map(|spec| build_option(spec, session)).collect()
-}
-
-fn build_option(spec: &ConfigOptionSpec, session: &Session) -> SessionConfigOption {
-    let current = session.value(&spec.id).unwrap_or_default();
-    let kind = match spec.kind {
-        ConfigKind::Select => {
-            let options = if spec.options.iter().any(|c| c.group.is_some()) {
-                SessionConfigSelectOptions::Grouped(group_choices(spec))
-            } else {
-                SessionConfigSelectOptions::Ungrouped(
-                    spec.options.iter().map(|c| SessionConfigSelectOption::new(c.value.clone(), c.name.clone())).collect(),
-                )
-            };
-            SessionConfigKind::Select(SessionConfigSelect::new(current.to_owned(), options))
-        }
-        ConfigKind::Boolean => SessionConfigKind::Boolean(SessionConfigBoolean::new(current == "true")),
-    };
-    let mut option = SessionConfigOption::new(spec.id.clone(), spec.name.clone(), kind);
-    if let Some(category) = &spec.category {
-        option = option.category(category_of(category));
-    }
-    option
-}
-
-/// Groups select choices by their `group` id, keeping first-appearance order.
-fn group_choices(spec: &ConfigOptionSpec) -> Vec<SessionConfigSelectGroup> {
-    let mut groups: Vec<(String, Vec<SessionConfigSelectOption>)> = Vec::new();
-    for choice in &spec.options {
-        let group = choice.group.clone().unwrap_or_default();
-        let option = SessionConfigSelectOption::new(choice.value.clone(), choice.name.clone());
-        match groups.iter_mut().find(|(g, _)| *g == group) {
-            Some((_, list)) => list.push(option),
-            None => groups.push((group, vec![option])),
+    if shared.turns.fetch_add(1, Ordering::Relaxed) + 1 >= limit {
+        shared.authenticated.store(false, Ordering::Relaxed);
+        if let Some(path) = shared.scenario.auth.as_ref().and_then(|a| a.state_file.as_ref()) {
+            let _ = std::fs::remove_file(path);
         }
     }
-    groups
-        .into_iter()
-        .map(|(group, list)| SessionConfigSelectGroup::new(SessionConfigGroupId::new(group.clone()), group, list))
-        .collect()
 }
 
-fn category_of(category: &str) -> SessionConfigOptionCategory {
-    match category {
-        "mode" => SessionConfigOptionCategory::Mode,
-        "model" => SessionConfigOptionCategory::Model,
-        "model_config" => SessionConfigOptionCategory::ModelConfig,
-        other => SessionConfigOptionCategory::Other(other.to_owned()),
+/// Marks the agent authenticated, resets the turn counter and writes the state file, if any.
+pub fn mark_authenticated(shared: &Shared, state_file: Option<PathBuf>) {
+    shared.authenticated.store(true, Ordering::Relaxed);
+    shared.turns.store(0, Ordering::Relaxed);
+    if let Some(path) = state_file {
+        let _ = std::fs::write(path, "authenticated\n");
     }
-}
-
-/// The `session/new` response: modes and config options when the scenario declares them.
-#[must_use]
-pub fn new_session_response(id: &str, session: &Session, scenario: &Scenario) -> NewSessionResponse {
-    let mut response = NewSessionResponse::new(SessionId::new(id.to_owned()));
-    if let Some(modes) = modes_state(scenario, session) {
-        response = response.modes(modes);
-    }
-    let options = build_options(scenario, session);
-    if !options.is_empty() {
-        response = response.config_options(options);
-    }
-    response
-}
-
-fn modes_state(scenario: &Scenario, session: &Session) -> Option<SessionModeState> {
-    let modes = scenario.controls.as_ref()?.modes.as_ref()?;
-    let available = modes.available.iter().map(|id| SessionMode::new(id.clone(), id.clone())).collect();
-    Some(SessionModeState::new(session.mode.clone(), available))
-}
-
-/// The `session/set_config_option` response: the full option list after the change.
-#[must_use]
-pub fn config_response(scenario: &Scenario, session: &Session) -> SetSessionConfigOptionResponse {
-    SetSessionConfigOptionResponse::new(build_options(scenario, session))
-}
-
-/// Placeholder values for one turn: block description, session id, start mode and cwd.
-#[must_use]
-pub fn turn_vars(session: Option<&Session>, session_id: &str, blocks: &[ContentBlock]) -> Vars {
-    Vars {
-        blocks: describe_blocks(blocks),
-        session: session_id.to_owned(),
-        resumed: session.map(|s| s.resumed.clone()).unwrap_or_default(),
-        cwd: session.map(|s| s.cwd.clone()).unwrap_or_default(),
-    }
-}
-
-/// The `[model=<v> mode=<v> effort=<v>]` suffix for `echo_state_in_reply`.
-#[must_use]
-pub fn echo_suffix(scenario: &Scenario, session: &Session) -> Option<String> {
-    let controls = scenario.controls.as_ref()?;
-    if !controls.echo_state_in_reply {
-        return None;
-    }
-    let value = |id: &str| session.value(id).unwrap_or_default().to_owned();
-    Some(format!("[model={} mode={} effort={}]", value("model"), session.mode, value("effort")))
-}
-
-/// The `config_option_update` sent after each turn when `resend_every_turn` is set.
-#[must_use]
-pub fn state_update(scenario: &Scenario, session: &Session) -> Option<SessionUpdate> {
-    let controls = scenario.controls.as_ref()?;
-    if !controls.resend_every_turn {
-        return None;
-    }
-    Some(SessionUpdate::ConfigOptionUpdate(ConfigOptionUpdate::new(build_options(scenario, session))))
-}
-
-/// Sends the title and command list a session announces after it starts.
-///
-/// # Errors
-/// Returns an error if the connection to the client fails.
-pub fn announce(cx: &ConnectionTo<Client>, session_id: &SessionId, scenario: &Scenario, with_title: bool) -> Result<(), Error> {
-    if with_title && let Some(title) = &scenario.title {
-        let update = SessionUpdate::SessionInfoUpdate(SessionInfoUpdate::new().title(title.clone()));
-        cx.send_notification(SessionNotification::new(session_id.clone(), update))?;
-    }
-    if !scenario.commands.is_empty() {
-        let list = scenario.commands.iter().map(command).collect();
-        let update = SessionUpdate::AvailableCommandsUpdate(AvailableCommandsUpdate::new(list));
-        cx.send_notification(SessionNotification::new(session_id.clone(), update))?;
-    }
-    Ok(())
-}
-
-fn command(spec: &CommandSpec) -> AvailableCommand {
-    let mut out = AvailableCommand::new(spec.name.clone(), spec.description.clone());
-    if let Some(hint) = &spec.input_hint {
-        out = out.input(AvailableCommandInput::Unstructured(UnstructuredCommandInput::new(hint.clone())));
-    }
-    out
-}
-
-/// Sends one replayed history entry as a user or agent message chunk.
-///
-/// # Errors
-/// Returns an error if the connection to the client fails.
-pub fn replay_history(cx: &ConnectionTo<Client>, session_id: &SessionId, entry: &HistoryEntry) -> Result<(), Error> {
-    let chunk = ContentChunk::new(ContentBlock::Text(TextContent::new(entry.text.clone())));
-    let update = match entry.role {
-        HistoryRole::User => SessionUpdate::UserMessageChunk(chunk),
-        HistoryRole::Agent => SessionUpdate::AgentMessageChunk(chunk),
-    };
-    cx.send_notification(SessionNotification::new(session_id.clone(), update))
 }
 
 #[cfg(test)]

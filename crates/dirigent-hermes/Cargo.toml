@@ -1,6 +1,6 @@
 [package]
 name = "dirigent-hermes"
-description = "Hermes Agent instances for Dirigent: viewer commands, profiles, bootstrap, gateway tickets and the SSH tunnel."
+description = "Hermes Agent instances for Dirigent: viewer commands, profiles, bootstrap, gateway tickets, the SSH tunnel and the gateway clients."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,13 +11,21 @@ authors.workspace = true
 
 [dependencies]
 dirigent-acp.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-tungstenite.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# Paused time for the request timeout test; only adds clock control, no behaviour change elsewhere.
+tokio = { workspace = true, features = ["test-util"] }
+# Captures log output so the tests can prove that no ticket value is ever logged.
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

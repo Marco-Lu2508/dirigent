@@ -15,6 +15,12 @@ pub enum StoreError {
     /// No session has the given identifier.
     #[error("session not found: {0}")]
     SessionNotFound(String),
+    /// A requested row (queue item, attachment, project, script) does not exist.
+    #[error("not found: {0}")]
+    NotFound(String),
+    /// The request clashes with stored state: a duplicate name or path, or a cap that is already reached.
+    #[error("conflict: {0}")]
+    Conflict(String),
     /// The database was migrated by a newer build than this one.
     #[error("database schema version {found} is newer than this build supports ({supported})")]
     SchemaTooNew {

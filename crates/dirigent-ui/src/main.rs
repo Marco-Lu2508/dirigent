@@ -3,19 +3,49 @@
 //! Pure logic (Markdown, diffs, state reducer, reconnect backoff) compiles and tests natively. Browser glue lives in
 //! the modules that call `web_sys`, `gloo_net` and the DOM.
 
+mod act_attach;
+mod act_fork;
+mod act_projects;
+mod act_queue;
+mod act_sessions;
+mod act_settings;
 mod actions;
+mod admin;
+mod agent_note;
+mod agents;
 mod api;
 mod app;
+mod attach;
 mod backoff;
 mod code_block;
+mod compaction;
 mod composer;
+mod composer_input;
+mod context;
+mod controls;
 mod diff;
+mod fork_banner;
+mod history;
 mod items;
 mod markdown;
+mod message_actions;
+mod panel_activity;
+mod panel_projects;
+mod panel_settings;
+mod panels;
+mod question;
+mod queue_view;
+mod roster;
+mod run_view;
+mod session_controls;
+mod shortcut_recorder;
 mod sidebar;
+mod sidebar_sessions;
 mod socket;
 mod state;
+mod theme;
 mod transcript;
+mod user_message;
 mod windowing;
 
 fn main() {

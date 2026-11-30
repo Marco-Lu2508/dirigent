@@ -1,9 +1,13 @@
 //! `dirigent-fake-agent`: a scripted ACP v1 agent over stdio, used by tests. Never calls a model.
 
 mod agent;
+mod controls;
+mod handlers;
+mod legacy;
 mod login;
 mod runner;
 mod scenario;
+mod session;
 mod steps;
 
 use std::path::PathBuf;

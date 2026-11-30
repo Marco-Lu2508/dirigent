@@ -1,0 +1,35 @@
+{
+  "id": "cmd-agent",
+  "name": "Command agent",
+  "description": "",
+  "protocol": "acp",
+  "source": "command",
+  "registry_id": null,
+  "aliases": [],
+  "links": {
+    "docs": "https://example.com/cmd",
+    "repository": null
+  },
+  "license": null,
+  "trust": "user",
+  "install": [],
+  "system": null,
+  "launch": {
+    "program": "/usr/bin/cat",
+    "args": [],
+    "env": {}
+  },
+  "auth": {
+    "env": [],
+    "terminal": [],
+    "docs": null
+  },
+  "quirks": {
+    "mcp_servers": null,
+    "client_fs": null,
+    "path_map": null,
+    "requires_native": null
+  },
+  "verified": null,
+  "todo": []
+}

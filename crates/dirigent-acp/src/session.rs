@@ -1,8 +1,8 @@
-//! The public session handle: starts the agent process, owns its lifetime and forwards calls to the connection.
+//! The public session handle: starts the agent (a child process or an attached stream), owns its lifetime and
+//! forwards calls to the connection.
 
 use std::ffi::OsString;
-use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -11,6 +11,7 @@ use agent_client_protocol::ByteStreams;
 use dirigent_types::{AgentCapabilities, PermissionRequestId, StopReason};
 use tokio::process::{Child, Command as ProcessCommand};
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::timeout;
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 use crate::actor::Command;
@@ -22,6 +23,7 @@ use crate::permissions;
 use crate::shared::{Shared, lock};
 use crate::stderr::{self, StderrTail};
 use crate::supervisor::{self, Wiring};
+use crate::transport::AttachedStream;
 
 /// Capacity of the channel that carries events to the consumer.
 const EVENT_BUFFER: usize = 256;
@@ -32,13 +34,14 @@ pub struct AcpSession {
     inner: Arc<Inner>,
 }
 
-/// State shared by all clones. Dropping the last clone kills the agent process.
+/// State shared by all clones. Dropping the last clone kills the agent.
 struct Inner {
     shared: Arc<Shared>,
     commands: mpsc::UnboundedSender<Command>,
     capabilities: AgentCapabilities,
+    agent_session_id: String,
     process_id: Option<u32>,
-    /// Sends a shutdown request to the supervisor, which acknowledges once the process is reaped.
+    /// Sends a shutdown request to the supervisor, which acknowledges once the agent is gone.
     shutdown: std::sync::Mutex<Option<oneshot::Sender<oneshot::Sender<()>>>>,
 }
 
@@ -52,16 +55,51 @@ impl AcpSession {
     /// stderr lines. The process is killed in that case.
     pub async fn start(config: AcpSessionConfig) -> Result<(AcpSession, mpsc::Receiver<AcpEvent>), AcpError> {
         let cwd = tokio::fs::canonicalize(&config.cwd).await.map_err(AcpError::Spawn)?;
-        let mut child = spawn_agent(&config.command, &cwd)?;
-        let process_id = child.id();
-        let stdin = child.stdin.take().ok_or_else(|| AcpError::Spawn(io::Error::other("no stdin pipe")))?;
-        let stdout =
-            child.stdout.take().ok_or_else(|| AcpError::Spawn(io::Error::other("no stdout pipe")))?;
-        let stderr_pipe =
-            child.stderr.take().ok_or_else(|| AcpError::Spawn(io::Error::other("no stderr pipe")))?;
+        let child = spawn_agent(&config.command, &cwd)?;
+        Self::start_over(&config, cwd, AttachedStream::from_child(child)?).await
+    }
+
+    /// Like [`AcpSession::start`], for an agent that already runs at the other end of `stream` (a command in a
+    /// container reached through the engine's exec stream) instead of being spawned as a child process.
+    ///
+    /// Only `config.cwd` is used: it is the session directory, the directory `session/new` announces and the root
+    /// of the agent's file access. `config.command` is not run, and the environment of the agent is the caller's
+    /// business (the `DIRIGENT_*` filtering applies to the processes this crate spawns itself).
+    ///
+    /// The session owns the stream from here on. The lifecycle behind it is killed on [`AcpSession::shutdown`],
+    /// when the last handle is dropped, and when starting fails; its exit description becomes the reason of
+    /// [`AcpEvent::Exited`]. [`AcpSession::process_id`] is `None` unless the lifecycle reports one.
+    ///
+    /// # Errors
+    /// [`AcpError::Spawn`] if the working directory does not exist, and [`AcpError::Initialize`] if the handshake
+    /// fails; the error includes the lifecycle's exit description and the last lines of the stderr stream, if any.
+    /// The agent is killed in both cases.
+    pub async fn start_stream(
+        config: AcpSessionConfig,
+        stream: AttachedStream,
+    ) -> Result<(AcpSession, mpsc::Receiver<AcpEvent>), AcpError> {
+        match tokio::fs::canonicalize(&config.cwd).await {
+            Ok(cwd) => Self::start_over(&config, cwd, stream).await,
+            Err(error) => {
+                let mut lifecycle = stream.lifecycle;
+                lifecycle.kill().await;
+                Err(AcpError::Spawn(error))
+            }
+        }
+    }
+
+    /// Runs the connection and the supervisor over `stream` and waits for the handshake.
+    async fn start_over(
+        config: &AcpSessionConfig,
+        cwd: PathBuf,
+        mut stream: AttachedStream,
+    ) -> Result<(AcpSession, mpsc::Receiver<AcpEvent>), AcpError> {
+        let reader_ended = stream.watch_eof();
+        let AttachedStream { reader, writer, stderr: stderr_pipe, lifecycle, .. } = stream;
+        let process_id = lifecycle.process_id();
 
         let stderr_tail = Arc::new(StderrTail::default());
-        let capture = tokio::spawn(stderr::capture(stderr_pipe, stderr_tail.clone()));
+        let capture = stderr_pipe.map(|pipe| tokio::spawn(stderr::capture(pipe, stderr_tail.clone())));
 
         let (internal_tx, internal_rx) = mpsc::unbounded_channel();
         let (out_tx, out_rx) = mpsc::channel(EVENT_BUFFER);
@@ -74,17 +112,34 @@ impl AcpSession {
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let (finished_tx, finished_rx) = oneshot::channel();
 
-        let transport = ByteStreams::new(stdin.compat_write(), stdout.compat());
-        tokio::spawn(connection::run(transport, shared.clone(), command_rx, ready_tx, ended_tx));
-        let wiring = Wiring { shutdown: shutdown_rx, connection_ended: ended_rx, finished: finished_tx };
-        tokio::spawn(supervisor::supervise(child, shared.clone(), stderr_tail.clone(), capture, wiring));
+        let transport = ByteStreams::new(writer.compat_write(), reader.compat());
+        tokio::spawn(connection::run(
+            transport,
+            shared.clone(),
+            command_rx,
+            config.load_session.clone(),
+            ready_tx,
+            ended_tx,
+        ));
+        let wiring =
+            Wiring { shutdown: shutdown_rx, connection_ended: ended_rx, reader_ended, finished: finished_tx };
+        tokio::spawn(supervisor::supervise(lifecycle, shared.clone(), stderr_tail.clone(), capture, wiring));
 
-        let handshake = match ready_rx.await {
-            Ok(Ok(handshake)) => handshake,
-            Ok(Err(error)) => {
+        let handshake = match timeout(config.handshake_timeout, ready_rx).await {
+            Ok(Ok(Ok(handshake))) => handshake,
+            Err(_elapsed) => {
+                // Kill the agent, then report with what it said on stderr.
+                let (ack_tx, ack_rx) = oneshot::channel();
+                if shutdown_tx.send(ack_tx).is_ok() {
+                    let _ = ack_rx.await;
+                }
+                let cause = format!("no handshake answer within {:?}", config.handshake_timeout);
+                return Err(supervisor::handshake_failure(cause, finished_rx, &stderr_tail).await);
+            }
+            Ok(Ok(Err(error))) => {
                 return Err(supervisor::handshake_failure(error.to_string(), finished_rx, &stderr_tail).await);
             }
-            Err(_) => {
+            Ok(Err(_)) => {
                 let cause = "agent connection ended during the handshake".to_owned();
                 return Err(supervisor::handshake_failure(cause, finished_rx, &stderr_tail).await);
             }
@@ -94,6 +149,7 @@ impl AcpSession {
                 shared,
                 commands: command_tx,
                 capabilities: handshake.capabilities,
+                agent_session_id: handshake.session_id.0.to_string(),
                 process_id,
                 shutdown: std::sync::Mutex::new(Some(shutdown_tx)),
             }),
@@ -107,7 +163,14 @@ impl AcpSession {
         self.inner.capabilities
     }
 
-    /// Process id of the agent, while the process has not been reaped. Used by tests and diagnostics.
+    /// The agent's own id of the session: the one `session/new` returned, or the one that was loaded.
+    #[must_use]
+    pub fn agent_session_id(&self) -> &str {
+        &self.inner.agent_session_id
+    }
+
+    /// Process id of the agent, while the process has not been reaped. Used by tests and diagnostics. `None` for a
+    /// session over an attached stream whose lifecycle reports none.
     #[must_use]
     pub fn process_id(&self) -> Option<u32> {
         self.inner.process_id
@@ -137,6 +200,24 @@ impl AcpSession {
         }
     }
 
+    /// Sends `session/prompt` with one text block next to a running turn: it does not take the busy flag and
+    /// produces no turn events, and the turn in progress is not affected. Used for commands an agent accepts while
+    /// it works (Hermes: `/steer ...`). If no turn runs, the agent may start one; events of that turn arrive as usual.
+    ///
+    /// # Errors
+    /// [`AcpError::Closed`] if the agent is gone, and [`AcpError::Protocol`] if the agent answers with an error.
+    pub async fn side_prompt(&self, text: String) -> Result<StopReason, AcpError> {
+        if self.inner.shared.closed.load(Ordering::SeqCst) {
+            return Err(AcpError::Closed);
+        }
+        let (reply_tx, reply_rx) = oneshot::channel();
+        self.inner
+            .commands
+            .send(Command::SidePrompt { text, reply: reply_tx })
+            .map_err(|_| AcpError::Closed)?;
+        reply_rx.await.unwrap_or(Err(AcpError::Closed))
+    }
+
     /// Sends `session/cancel`; resolves every pending permission request as cancelled.
     ///
     /// # Errors
@@ -164,7 +245,8 @@ impl AcpSession {
         permissions::answer(&self.inner.shared, id, option_id.as_deref())
     }
 
-    /// Kills the agent process and waits until it is reaped. Idempotent: later calls return at once.
+    /// Kills the agent (the process, or through the lifecycle of an attached stream) and waits until it is gone.
+    /// Idempotent: later calls return at once.
     pub async fn shutdown(&self) {
         let sender = lock(&self.inner.shutdown).take();
         if let Some(sender) = sender {

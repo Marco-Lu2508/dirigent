@@ -13,6 +13,7 @@ members = [
     "crates/dirigent-fake-agent",
     "crates/dirigent-bench",
     "crates/dirigent-prime",
+    "crates/dirigent-fake-prime",
     "crates/dirigent-catalog",
     "crates/dirigent-fake-hermes",
 ]
@@ -27,6 +28,9 @@ homepage = "https://github.com/Marco-Lu2508/dirigent"
 authors = ["Dirigent contributors"]
 
 [workspace.dependencies]
+# CAT-10 (sandbox): Docker Engine API client; compiled only with dirigent-drivers' `sandbox` feature. Uses the
+# workspace's aws-lc-rs rustls provider (no `ring`), so the build has one provider.
+bollard = { version = "0.22.0", default-features = false, features = ["http", "pipe", "aws-lc-rs"] }
 # Internal crates
 dirigent-types = { path = "crates/dirigent-types", version = "0.0.1" }
 dirigent-protocol = { path = "crates/dirigent-protocol", version = "0.0.1" }
@@ -65,26 +69,47 @@ tempfile = "3"
 # P1-H20 (history): full-text index over every session's turns (50 ms p95 at 100,000 sessions); no default features:
 # memory-mapped directory and lz4 document store only, without the stemmer, stop-word tables and zstd.
 tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression"] }
+# P1-H21 (history): file-change notifications for the agents' session stores (inotify, FSEvents, ReadDirectoryChanges),
+# debounced so a live agent appending to its file costs one refresh per window. Newest releases at the time of writing.
+notify = "9.0.0"
+notify-debouncer-full = "0.8.0"
 # P0-T5 (server): SHA-256 of the browser session cookie before it is stored; the store keeps only the digest.
 sha2 = "0.11.3"
 # P0-T5 (server): base64url encoding of random tokens (access token, cookie value, CSRF token).
 base64 = "0.23.1"
 # P0-T5 (server): constant-time comparison of CSRF tokens and cookie digests.
 subtle = "2.6.1"
-# P0-T5 dev-dependency: HTTP client for acceptance tests (cookie jar, JSON bodies); tests only.
+# P0-T5 dev-dependency: HTTP client for acceptance tests (cookie jar, JSON bodies). P1-HMH2 (hermes): also the native
+# HTTP client of the Hermes gateway, loopback only; it needs no TLS backend of its own.
 reqwest = { version = "0.13.5", default-features = false, features = ["cookies", "json"] }
-# P0-T5 dev-dependency: WebSocket client for acceptance tests; tests only.
+# P0-T5 dev-dependency: WebSocket client for acceptance tests. P1-HMH2 (hermes): also the JSON-RPC client of the Hermes
+# gateway (`hermes-gateway-v1`); loopback `ws://` only, no TLS feature.
 tokio-tungstenite = "0.30.0"
 # P1-H14 (DeepSeek history): decoder for the zstd-compressed session logs; decode only, capped in dirigent-history.
 zstd = "0.14.5"
+# P1-CAT9 (catalog): PTY for terminal sign-ins (login CLIs refuse to run without a TTY). Async on tokio's reactor, the child
+# becomes a session leader (own process group), and its only dependency is rustix. Chosen over portable-pty (blocking reads
+# need a thread, `kill` signals one pid, nix 0.28 and serial2 in the tree).
+pty-process = { version = "0.5.4", features = ["async"] }
+# P1-CAT9 (catalog): kills a sign-in's whole process group and switches terminal echo off, both without unsafe code. Already
+# in Cargo.lock through tempfile; `process` is the feature other P1 tasks add as well.
+rustix = { version = "1.1.6", features = ["process", "termios"] }
 # P0-T8 (bench): gzip level 9 of the WebAssembly bundle, to measure its compressed size like the browser receives it.
 flate2 = "1.1.11"
 # P1-CAT3 (catalog): reads tar archives of registry agents (tar.gz, tar.bz2) entry by entry.
 tar = "0.4.46"
+# P1-PRT2 (prime) dev-dependency: pinned oracle for wire conformance tests only; never linked into the product.
+pa-types = { git = "https://github.com/PrimeIntellect-ai/prime-agent", tag = "v0.10.5" }
 # P1-CAT3 (catalog): bzip2 decoder for tar.bz2 agent archives.
 bzip2 = "0.6.1"
 # P1-CAT3 (catalog): reads zip archives of registry agents; deflate only.
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+# P1-CAT20 (secrets): XChaCha20-Poly1305 AEAD for the encrypted secrets values file.
+chacha20poly1305 = "0.11.0"
+# P1-CAT20 (secrets): wipes key and plaintext buffers from memory after use.
+zeroize = "1.9.2"
+# P1-CAT20 (secrets): OS random generator for keys and nonces.
+getrandom = "0.4.3"
 # P0-T8 (bench): the server library, started in-process for the event latency and transcript measurements.
 dirigent-server = { path = "crates/dirigent-server", version = "0.0.1" }
 # P0-T7 (server): parses the agents file (`agents.toml`); the only format the operator edits by hand.

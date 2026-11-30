@@ -1,5 +1,7 @@
 //! Acceptance tests for the P1 context steps (CV-03): capabilities, blocks, usage, commands, compaction,
 //! title, resume and load.
+// Test code: JSON values are passed by value for call-site brevity.
+#![allow(clippy::needless_pass_by_value)]
 
 mod support;
 
@@ -15,7 +17,6 @@ fn initialize(agent: &mut FakeAgent, caps: Value) -> Value {
 fn new_session(agent: &mut FakeAgent) -> Value {
     call(agent, "session/new", json!({"cwd": "/tmp", "mcpServers": []})).0
 }
-
 
 /// Test 1: a scenario without the P1 fields yields the same `initialize` result as before P1.
 #[test]
@@ -104,7 +105,10 @@ fn p1_6_compaction_only_when_advertised() {
     initialize(&mut plain, json!({}));
     let session = new_session(&mut plain)["sessionId"].as_str().expect("sessionId").to_owned();
     let (_, updates) = prompt(&mut plain, &session, "compact");
-    assert!(updates.iter().all(|m| update_kind(m) != Some("compaction_update")), "no compaction without advertisement");
+    assert!(
+        updates.iter().all(|m| update_kind(m) != Some("compaction_update")),
+        "no compaction without advertisement"
+    );
 }
 
 /// Test 7: `title` emits `session_info_update`.
@@ -113,7 +117,8 @@ fn p1_7_title_emits_session_info_update() {
     let mut agent = FakeAgent::spawn(Some(&scenario_path("p1_title.json")));
     initialize(&mut agent, json!({}));
     let (created, after_new) = call(&mut agent, "session/new", json!({"cwd": "/tmp", "mcpServers": []}));
-    let title = after_new.iter().find(|m| update_kind(m) == Some("session_info_update")).expect("title after new");
+    let title =
+        after_new.iter().find(|m| update_kind(m) == Some("session_info_update")).expect("title after new");
     assert_eq!(title["params"]["update"]["title"], json!("Fix login bug"));
 
     let session = created["sessionId"].as_str().expect("sessionId").to_owned();
@@ -130,7 +135,8 @@ fn p1_8_resume_capability_and_failure() {
     let mut agent = FakeAgent::spawn(Some(&scenario_path("p1_resume.json")));
     initialize(&mut agent, json!({}));
     let session = new_session(&mut agent)["sessionId"].as_str().expect("sessionId").to_owned();
-    let (result, _) = call(&mut agent, "session/resume", json!({"sessionId": session, "cwd": "/tmp", "mcpServers": []}));
+    let (result, _) =
+        call(&mut agent, "session/resume", json!({"sessionId": session, "cwd": "/tmp", "mcpServers": []}));
     assert!(result.is_object());
     let (_, updates) = prompt(&mut agent, &session, "go");
     assert_eq!(message_text(&updates), format!("resume:{session}"));
@@ -150,7 +156,8 @@ fn p1_9_load_replays_history_before_response() {
     let mut agent = FakeAgent::spawn(Some(&scenario_path("p1_resume.json")));
     initialize(&mut agent, json!({}));
     let session = new_session(&mut agent)["sessionId"].as_str().expect("sessionId").to_owned();
-    let (_, replayed) = call(&mut agent, "session/load", json!({"sessionId": session, "cwd": "/tmp", "mcpServers": []}));
+    let (_, replayed) =
+        call(&mut agent, "session/load", json!({"sessionId": session, "cwd": "/tmp", "mcpServers": []}));
     assert_eq!(update_kinds(&replayed), vec!["user_message_chunk", "agent_message_chunk"]);
     let (_, updates) = prompt(&mut agent, &session, "go");
     assert_eq!(message_text(&updates), format!("load:{session}"));
@@ -173,4 +180,3 @@ fn p1_10_wrong_type_names_the_field() {
     assert!(stderr.contains("image"), "error must name the field: {stderr}");
     assert!(!stderr.contains("panicked"), "no panic: {stderr}");
 }
-

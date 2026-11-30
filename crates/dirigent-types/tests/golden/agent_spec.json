@@ -1,0 +1,132 @@
+{
+  "id": "fake",
+  "name": "Fake agent",
+  "description": "A scripted agent for tests.",
+  "protocol": "acp",
+  "source": "builtin",
+  "registry_id": "fake-agent",
+  "aliases": [
+    "fake-legacy"
+  ],
+  "links": {
+    "docs": "https://example.com/docs",
+    "repository": "https://example.com/repo"
+  },
+  "license": "MIT",
+  "trust": "community",
+  "install": [
+    {
+      "method": "binary",
+      "version": "1.0.0",
+      "targets": {
+        "darwin-aarch64": {
+          "url": "https://example.com/fake-darwin.tar.gz",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "format": "tar.gz",
+          "cmd": "fake/bin/fake",
+          "args": null
+        },
+        "linux-x86_64": {
+          "url": "https://example.com/fake-linux.zip",
+          "sha256": null,
+          "format": "zip",
+          "cmd": "fake",
+          "args": [
+            "--acp"
+          ]
+        }
+      },
+      "checksum_by": "maintainer"
+    },
+    {
+      "method": "npm",
+      "package": "@example/fake",
+      "version": "1.0.0",
+      "integrity": "sha512-AAAA",
+      "bin": "fake",
+      "node": ">=20",
+      "scripts": [],
+      "companions": [
+        {
+          "package": "@example/fake-helper",
+          "version": "0.2.0",
+          "integrity": null,
+          "bin": "fake-helper"
+        }
+      ],
+      "confirm": null
+    },
+    {
+      "method": "uv",
+      "package": "fake-acp",
+      "version": "0.3.1",
+      "python": ">=3.11",
+      "cmd": "fake-acp",
+      "allow_build": false
+    },
+    {
+      "method": "script",
+      "url": "https://example.com/install.sh",
+      "sha256": null,
+      "shell": "sh",
+      "args": [
+        "--quiet"
+      ],
+      "bin": "fake",
+      "update_args": null,
+      "confirm": "Runs a vendor install script."
+    }
+  ],
+  "system": {
+    "cmd": "fake",
+    "args": null,
+    "probe_dirs": [
+      "~/.local/bin"
+    ],
+    "install_url": null,
+    "update_args": [
+      "update"
+    ]
+  },
+  "launch": {
+    "program": null,
+    "args": [
+      "--acp"
+    ],
+    "env": {
+      "FAKE_HOME": "{install_dir}"
+    }
+  },
+  "auth": {
+    "env": [
+      "FAKE_API_KEY"
+    ],
+    "terminal": [
+      {
+        "id": "login",
+        "label": "Log in",
+        "args": [
+          "login"
+        ],
+        "replace_launch_args": false,
+        "tui": true
+      }
+    ],
+    "docs": null
+  },
+  "quirks": {
+    "mcp_servers": false,
+    "client_fs": null,
+    "path_map": {
+      "local": "/home/user/work",
+      "remote": "/work"
+    },
+    "requires_native": {
+      "cmd": "node",
+      "label": "Node.js 20",
+      "url": "https://nodejs.org"
+    }
+  },
+  "verified": "2026-11-01",
+  "todo": []
+}

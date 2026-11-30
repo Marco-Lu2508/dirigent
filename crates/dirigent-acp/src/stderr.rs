@@ -3,8 +3,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
-use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::ChildStderr;
+use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 
 use crate::shared::lock;
 
@@ -42,8 +41,8 @@ impl StderrTail {
     }
 }
 
-/// Reads the agent's stderr until it closes, logging and keeping every line.
-pub(crate) async fn capture(stderr: ChildStderr, tail: Arc<StderrTail>) {
+/// Reads the agent's stderr (a child's pipe or an attached stream) until it closes, logging and keeping every line.
+pub(crate) async fn capture(stderr: impl AsyncRead + Unpin, tail: Arc<StderrTail>) {
     let mut reader = BufReader::new(stderr);
     let mut buf = Vec::new();
     loop {

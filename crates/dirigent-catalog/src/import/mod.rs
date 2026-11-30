@@ -39,6 +39,9 @@ pub struct ImportedSpec {
     /// The entry.
     pub spec: AgentSpec,
     /// npm or uv packages named without an exact version. They are not installable until resolved.
+    /// Resolution is NOT done in this module: the npm resolver of CAT-5 (`npm`/`range`, wired after CAT-5 merges)
+    /// turns each name into an exact version and integrity. Until CAT-5 is wired, nothing resolves these names, so
+    /// the install path (not yet built) must treat the entry as unpinned and refuse it.
     pub unpinned: Vec<String>,
     /// Binary targets on this host that carry no publisher sha256.
     pub missing_checksums: usize,

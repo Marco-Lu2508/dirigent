@@ -1181,6 +1181,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirigent-fake-prime"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "time",
+ "tokio",
+]
+
+[[package]]
 name = "dirigent-hermes"
 version = "0.0.1"
 dependencies = [

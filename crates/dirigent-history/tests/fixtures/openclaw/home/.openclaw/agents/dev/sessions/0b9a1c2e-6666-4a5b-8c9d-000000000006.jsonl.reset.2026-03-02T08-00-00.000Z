@@ -1,0 +1,3 @@
+{"type":"session","version":3,"id":"0b9a1c2e-6666-4a5b-8c9d-000000000006","timestamp":"2026-02-20T10:00:00.000Z","cwd":"/home/dev/old"}
+{"type":"message","id":"r1","parentId":null,"timestamp":"2026-02-20T10:00:00.000Z","message":{"role":"user","content":[{"type":"text","text":"Old question"}]}}
+{"type":"message","id":"r2","parentId":"r1","timestamp":"2026-02-20T10:00:05.000Z","message":{"role":"assistant","model":"gpt-demo-1","usage":{"input":10,"output":5,"cacheRead":0,"cacheWrite":0},"content":[{"type":"text","text":"Old answer"}]}}

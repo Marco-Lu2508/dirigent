@@ -21,6 +21,7 @@ time.workspace = true
 # SQLite readers for database stores (H1): the workspace's bundled build, opened read-only.
 # Logs the stale-data fallback of the read-only SQLite open.
 tracing.workspace = true
+zstd.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

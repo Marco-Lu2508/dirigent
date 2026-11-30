@@ -1,0 +1,2 @@
+{"type": "session", "seq": 0, "time": 1793613600000, "id": "0b9a1c2e-7777-4a5b-8c9d-000000000007", "createdAt": 1793613600000, "cwd": "/home/dev/empty", "delegationDepth": 0}
+{"type": "request/header", "seq": 1, "time": 1793613601000, "data": {"header": {"config": {"model": "deepseek-v4-flash"}}}}

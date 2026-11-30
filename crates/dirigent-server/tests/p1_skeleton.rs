@@ -441,18 +441,22 @@ async fn dropped_server_state_is_freed() {
     let state = state_with(vec![], dir.path());
     let weak = state.downgrade();
     let info = start_session(&state, dir.path()).await;
-    send_prompt(&state, &info.id, PromptCall { text: "hello".into(), attachments: vec![], origin: PromptOrigin::User })
-        .await
-        .expect("prompt");
+    send_prompt(
+        &state,
+        &info.id,
+        PromptCall { text: "hello".into(), attachments: vec![], origin: PromptOrigin::User },
+    )
+    .await
+    .expect("prompt");
     wait_until("turn ends", || idle_count(&state, &info.id) >= 2).await;
 
-    let listener = tokio::net::TcpListener::bind(std::net::SocketAddr::from(([127, 0, 0, 1], 0)))
-        .await
-        .expect("bind");
+    let listener =
+        tokio::net::TcpListener::bind(std::net::SocketAddr::from(([127, 0, 0, 1], 0))).await.expect("bind");
     let addr = listener.local_addr().expect("addr");
     let app = dirigent_server::app::build_app(state.clone());
     let serve = tokio::spawn(async move {
-        let _ = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await;
+        let _ =
+            axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await;
     });
     let health = reqwest::get(format!("http://{addr}/healthz")).await.expect("health");
     assert_eq!(health.status(), 200);

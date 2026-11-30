@@ -13,6 +13,9 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 const LIMIT: Duration = Duration::from_secs(10);
 
+/// Longest wait for a session to reach a state the test waits for.
+const STATE_WAIT: Duration = Duration::from_secs(5);
+
 type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
 async fn connect(server: &TestServer, client: &Client) -> Ws {
@@ -42,6 +45,53 @@ async fn event_seqs(ws: &mut Ws, count: usize) -> Vec<u64> {
     seqs
 }
 
+/// Polls the store until the session has recorded `expected` `Idle` state changes, failing once `STATE_WAIT` has passed.
+async fn wait_for_idle_count(server: &TestServer, id: &str, expected: usize) {
+    let path = server.data_dir.join("dirigent.sqlite3");
+    let session = dirigent_types::SessionId::new(id.to_owned());
+    let deadline = tokio::time::Instant::now() + STATE_WAIT;
+    loop {
+        let store = dirigent_store::Store::open(&path).expect("open");
+        let idle = store
+            .load_events(&session)
+            .expect("read events")
+            .iter()
+            .filter(|kind| {
+                matches!(
+                    kind,
+                    dirigent_types::SessionEventKind::StateChanged(dirigent_types::SessionState::Idle)
+                )
+            })
+            .count();
+        if idle >= expected {
+            return;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "only {idle} idle states after {STATE_WAIT:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Polls the store until the session has state `expected`, failing once `STATE_WAIT` has passed.
+async fn wait_for_state(
+    store: &dirigent_store::Store,
+    id: &dirigent_types::SessionId,
+    expected: &dirigent_types::SessionState,
+) {
+    let deadline = tokio::time::Instant::now() + STATE_WAIT;
+    loop {
+        let info = store.get_session(id).expect("read").expect("session exists");
+        if info.state == *expected {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "session stayed in {:?}, expected {expected:?}",
+            info.state
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 /// Test 10: events missed while disconnected are replayed exactly once after `resume`; a `since` older than the ring
 /// yields `resync`.
 #[tokio::test]
@@ -63,7 +113,8 @@ async fn t10_resume_replays_missed_events_once() {
         let (status, _) =
             client.post_json(routes::PROMPT, &json!({ "session_id": session_id, "text": "hello" })).await;
         assert_eq!(status, 200);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        // Wait until the turn's `Idle` is committed to the store; only then are all its events replayable.
+        wait_for_idle_count(&server, &session_id, 2).await;
 
         let mut resumed = connect(&server, &client).await;
         let hello = next_json(&mut resumed).await;
@@ -103,26 +154,21 @@ async fn t11_restart_marks_running_sessions_failed() {
         let server = TestServer::start().await;
         let client = Client::pair(&server).await;
         let (_, created) = client.post_json(routes::CREATE_SESSION, &json!({ "agent_id": "mock" })).await;
-        let session_id = created["id"].as_str().expect("id").to_owned();
+        let session_id = dirigent_types::SessionId::new(created["id"].as_str().expect("id").to_owned());
+        let store = dirigent_store::Store::open(&server.data_dir.join("dirigent.sqlite3")).expect("open");
+        // The session manager starts the driver in a background task and persists `Starting` and `Idle` from its
+        // forward task. Wait until `Idle` is committed, so no earlier event can overwrite the state written below.
+        wait_for_state(&store, &session_id, &dirigent_types::SessionState::Idle).await;
         // Use the store directly: mark the session as Running, as if a turn were in flight at the crash.
-        {
-            let store = dirigent_store::Store::open(&server.data_dir.join("dirigent.sqlite3")).expect("open");
-            store
-                .update_session_state(
-                    &dirigent_types::SessionId::new(session_id.clone()),
-                    &dirigent_types::SessionState::Running,
-                    1,
-                )
-                .expect("update");
-        }
+        store.update_session_state(&session_id, &dirigent_types::SessionState::Running, 1).expect("update");
+        drop(store);
+        // Once idle, the mock actor emits nothing more, so the forward task of the first server has no event left to
+        // persist and cannot overwrite `Running` after this point.
         let dir = server.shutdown();
 
         let restarted = TestServer::start_on(Some(dir)).await;
         let store = dirigent_store::Store::open(&restarted.data_dir.join("dirigent.sqlite3")).expect("open");
-        let info = store
-            .get_session(&dirigent_types::SessionId::new(session_id))
-            .expect("read")
-            .expect("session exists");
+        let info = store.get_session(&session_id).expect("read").expect("session exists");
         assert_eq!(
             info.state,
             dirigent_types::SessionState::Failed { reason: "server restarted".to_owned() }

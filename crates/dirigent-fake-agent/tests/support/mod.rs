@@ -13,8 +13,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-/// Longest time to wait for one message from the agent.
-const LINE_TIMEOUT: Duration = Duration::from_secs(3);
+/// Longest time to wait for one message from the agent. The agent is a freshly spawned process, so on a loaded
+/// machine its start-up alone can exceed a few seconds; this bound only fails a test that is really stuck.
+const LINE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Path of a scenario file in `crates/dirigent-fake-agent/scenarios/`.
 #[must_use]

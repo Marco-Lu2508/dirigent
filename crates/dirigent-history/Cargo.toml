@@ -11,6 +11,9 @@ authors.workspace = true
 
 [dependencies]
 dirigent-types.workspace = true
+# P1-H21: the history service watches the agents' stores through these two.
+notify.workspace = true
+notify-debouncer-full.workspace = true
 # P1-H20: the rebuildable session catalog (list, filters, stamps) as a SQLite file.
 rusqlite.workspace = true
 serde.workspace = true

@@ -35,6 +35,7 @@ pub mod project;
 pub mod proto;
 pub mod registry;
 pub mod scan;
+pub mod service;
 pub mod source;
 pub mod sources;
 pub mod sqlite;
@@ -50,4 +51,5 @@ pub use index::{
 pub use meta::{SessionKey, SessionMeta, SourceLocation, SourceStamp, TokenUsage};
 pub use project::project_root;
 pub use registry::{KnownStamps, ScanDiff, SourceRegistry};
+pub use service::{HistoryConfig, HistoryService, ListPage, SearchResult, ServicePhase, ServiceStatus};
 pub use source::{HistorySource, LoadedSession, ScanEntry};

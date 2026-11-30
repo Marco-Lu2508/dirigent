@@ -24,6 +24,11 @@ pub struct ServerConfig {
     pub default_cwd: PathBuf,
     /// How long a browser session stays valid after it was last issued.
     pub session_ttl: Duration,
+    /// Whether the cross-agent history (list, search, Dirigent's own sessions) runs. `DIRIGENT_HISTORY=0` turns it off.
+    pub history_enabled: bool,
+    /// Where history sources look for the agents' session stores. `None` means the process's own home and
+    /// environment; tests give a synthetic one.
+    pub history_env: Option<dirigent_history::SourceEnv>,
 }
 
 impl ServerConfig {
@@ -39,7 +44,15 @@ impl ServerConfig {
             secure_cookies: false,
             trust_proxy: false,
             session_ttl: DEFAULT_SESSION_TTL,
+            history_enabled: true,
+            history_env: None,
         }
+    }
+
+    /// Directory of the history catalog and full-text index: `<data_dir>/index`.
+    #[must_use]
+    pub fn history_dir(&self) -> PathBuf {
+        self.data_dir.join("index")
     }
 
     /// Path of the SQLite database inside `data_dir`.

@@ -50,6 +50,9 @@ struct ServeArgs {
     /// Agents file (TOML). Without it, `<data_dir>/agents.toml` is used, and the built-in entries when that is absent.
     #[arg(long, env = "DIRIGENT_AGENTS")]
     agents: Option<PathBuf>,
+    /// Read and index the other agents' session stores (history). `0` or `false` turns it off.
+    #[arg(long, env = "DIRIGENT_HISTORY", default_value_t = true, action = clap::ArgAction::Set, value_parser = clap::builder::BoolishValueParser::new())]
+    history: bool,
 }
 
 /// Operator subcommands.
@@ -141,6 +144,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     config.access_token = args.token;
     config.secure_cookies = args.secure_cookies;
     config.trust_proxy = args.trust_proxy;
+    config.history_enabled = args.history;
     if let Some(cwd) = args.default_cwd {
         config.default_cwd = cwd;
     }

@@ -55,15 +55,15 @@ argon2 = "0.6"
 time = { version = "0.3.55", features = ["formatting", "macros"] }
 tempfile = "3"
 # P0-T5 (server): SHA-256 of the browser session cookie before it is stored; the store keeps only the digest.
-sha2 = "0.10.9"
+sha2 = "0.11.3"
 # P0-T5 (server): base64url encoding of random tokens (access token, cookie value, CSRF token).
-base64 = "0.22.1"
+base64 = "0.23.1"
 # P0-T5 (server): constant-time comparison of CSRF tokens and cookie digests.
 subtle = "2.6.1"
 # P0-T5 dev-dependency: HTTP client for acceptance tests (cookie jar, JSON bodies); tests only.
 reqwest = { version = "0.13.5", default-features = false, features = ["cookies", "json"] }
 # P0-T5 dev-dependency: WebSocket client for acceptance tests; tests only.
-tokio-tungstenite = "0.29.0"
+tokio-tungstenite = "0.30.0"
 # P0-T8 (bench): gzip level 9 of the WebAssembly bundle, to measure its compressed size like the browser receives it.
 flate2 = "1.1.11"
 # P1-CAT3 (catalog): reads tar archives of registry agents (tar.gz, tar.bz2) entry by entry.
@@ -90,7 +90,7 @@ gloo-net = "0.8"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 similar = "3.2.1"
 # P0-T10 (server): syntax highlighting of code blocks; pure-Rust regex backend (no Oniguruma), class-based HTML output.
-syntect = { version = "5.2.0", default-features = false, features = ["default-syntaxes", "default-themes", "html", "regex-fancy"] }
+syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "default-themes", "html", "regex-fancy"] }
 # P0-T10 (server): bounded least-recently-used cache of highlighted code blocks.
 lru = "0.19.2"
 

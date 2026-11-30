@@ -1,0 +1,9 @@
+{
+  "chunk_delay_ms": 0,
+  "controls": {
+    "modes": { "current": "ask", "available": ["ask", "code"] },
+    "legacy_models": { "current": "m1", "available": [ { "id": "m1", "name": "Model 1" }, { "id": "m2", "name": "Model 2" } ] },
+    "echo_state_in_reply": true
+  },
+  "prompts": [ { "steps": [ { "message": "reply" }, { "end": "end_turn" } ] } ]
+}

@@ -10,7 +10,7 @@ use agent_client_protocol::{Client, ConnectionTo, Error};
 use tokio::sync::watch;
 
 use crate::scenario::{PromptEntry, Step};
-use crate::steps;
+use crate::steps::{self, Vars};
 
 /// Placeholder in a `message` step that is replaced with the prompt text (used by the echo scenario).
 pub const PROMPT_PLACEHOLDER: &str = "{prompt}";
@@ -37,6 +37,12 @@ pub struct Turn {
     pub next_message: u64,
     /// Whether the client advertised `clientCapabilities.elicitation.form` at `initialize`.
     pub form_supported: bool,
+    /// Whether the client advertised `session.compaction` at `initialize`.
+    pub compaction_supported: bool,
+    /// Placeholder values for `{blocks}`, `{session}`, `{resumed}` and `{cwd}`.
+    pub vars: Vars,
+    /// Suffix appended to every agent message (`echo_state_in_reply`), if any.
+    pub echo: Option<String>,
 }
 
 impl Turn {
@@ -74,7 +80,7 @@ impl Turn {
     async fn run_step(&mut self, step: &Step, prompt: &str) -> Result<Flow, Error> {
         match step {
             Step::Message(text) => {
-                let text = text.replace(PROMPT_PLACEHOLDER, prompt);
+                let text = self.vars.apply(&text.replace(PROMPT_PLACEHOLDER, prompt));
                 self.stream_text(&text, Stream::Message).await?;
             }
             Step::Thought(text) => self.stream_text(text, Stream::Thought).await?,
@@ -114,12 +120,32 @@ impl Turn {
                 }
                 return steps::permission(self, &spec.fallback).await;
             }
+            Step::Usage(spec) => self.notify(steps::usage_update(spec))?,
+            Step::Commands(commands) => self.notify(steps::commands_update(commands))?,
+            Step::Compaction(spec) => {
+                if self.compaction_supported {
+                    steps::compaction(self, spec)?;
+                }
+            }
+            Step::Title(title) => self.notify(steps::title_update(title))?,
+            Step::UserChunk(text) => {
+                let chunk = ContentChunk::new(ContentBlock::Text(TextContent::new(text.clone())));
+                self.notify(SessionUpdate::UserMessageChunk(chunk))?;
+            }
         }
         Ok(Flow::Continue)
     }
 
     /// Streams `text` as message or thought chunks split after spaces, one message id per call.
     pub async fn stream_text(&mut self, text: &str, kind: Stream) -> Result<(), Error> {
+        let suffixed;
+        let text = match (kind, &self.echo) {
+            (Stream::Message, Some(suffix)) => {
+                suffixed = format!("{text}{suffix}");
+                suffixed.as_str()
+            }
+            _ => text,
+        };
         self.next_message += 1;
         let id = MessageId::new(format!("msg-{}", self.next_message));
         let chunks: Vec<&str> = text.split_inclusive(' ').collect();

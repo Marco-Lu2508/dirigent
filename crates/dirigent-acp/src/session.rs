@@ -55,7 +55,7 @@ impl AcpSession {
     /// stderr lines. The process is killed in that case.
     pub async fn start(config: AcpSessionConfig) -> Result<(AcpSession, mpsc::Receiver<AcpEvent>), AcpError> {
         let cwd = tokio::fs::canonicalize(&config.cwd).await.map_err(AcpError::Spawn)?;
-        let child = spawn_agent(&config.command, &cwd)?;
+        let child = spawn_agent(&config.command, &cwd).await?;
         Self::start_over(&config, cwd, AttachedStream::from_child(child)?).await
     }
 
@@ -267,8 +267,25 @@ const OWN_ENV_PREFIX: &[u8] = b"DIRIGENT_";
 /// Every inherited variable whose name starts with `DIRIGENT_` is removed, so an agent never sees the pairing token
 /// or Dirigent's settings. The configured agent environment is applied afterwards, so an operator can still pass a
 /// `DIRIGENT_*` value to an agent explicitly. All other inherited variables (PATH, HOME, provider API keys) are kept.
-fn spawn_agent(command: &AgentCommand, cwd: &Path) -> Result<Child, AcpError> {
-    spawn_agent_with(command, cwd, std::env::vars_os())
+///
+/// A spawn that fails with `ETXTBSY` is retried briefly: an executable that is still open for writing somewhere cannot
+/// be executed, which happens while an upgrade replaces the agent's launcher script, and in tests when another thread
+/// forks while a script is being written (the forked child holds the write descriptor until its own `exec`).
+async fn spawn_agent(command: &AgentCommand, cwd: &Path) -> Result<Child, AcpError> {
+    const ETXTBSY: i32 = 26;
+    const ATTEMPTS: u32 = 6;
+    let mut attempt = 0;
+    loop {
+        match spawn_agent_with(command, cwd, std::env::vars_os()) {
+            Err(AcpError::Spawn(error))
+                if cfg!(unix) && error.raw_os_error() == Some(ETXTBSY) && attempt + 1 < ATTEMPTS =>
+            {
+                attempt += 1;
+                tokio::time::sleep(std::time::Duration::from_millis(10 << attempt)).await;
+            }
+            other => return other,
+        }
+    }
 }
 
 /// [`spawn_agent`] with the inherited environment passed in, so the filtering can be tested without changing the

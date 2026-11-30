@@ -9,16 +9,18 @@ pub mod event;
 pub mod inbound;
 pub mod message;
 pub mod payload;
+pub mod snapshot;
 
 pub use command::{Command, envelope};
 pub use event::{EventWire, parse_event};
 pub use inbound::{Inbound, parse_line};
 pub use message::{BlockWire, ContentWire, MessageWire, Role, decode_messages};
 pub use payload::{
-    AutonomyStatusWire, ChildRowWire, CompactionEndWire, ConnectionStateWire, CronJobWire, ErrorCode,
-    ErrorInfo, EventMeta, GoalWire, Hello, RefinementResultWire, ReplayInfo, ResumeCursor, RosterEntryWire,
-    SavedSessionWire, SummaryWire, limit,
+    AutonomyGatesWire, AutonomyLimitsWire, AutonomyStatusWire, ChildRowWire, CompactionEndWire,
+    ConnectionStateWire, CronJobWire, ErrorCode, ErrorInfo, EventMeta, GoalWire, Hello, RefinementResultWire,
+    ReplayInfo, ResumeCursor, RosterEntryWire, SavedSessionWire, SummaryWire, limit,
 };
+pub use snapshot::{AttachData, SnapshotWire};
 
 /// Protocol name that a `daemon_hello` must carry.
 pub const PROTOCOL_NAME: &str = "prime-agent.daemon";

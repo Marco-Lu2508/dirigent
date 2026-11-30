@@ -15,6 +15,7 @@ testkit = []
 
 [dependencies]
 bzip2.workspace = true
+base64.workspace = true
 dirigent-types.workspace = true
 flate2.workspace = true
 futures.workspace = true

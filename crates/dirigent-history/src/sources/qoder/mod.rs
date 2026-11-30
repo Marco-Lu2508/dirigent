@@ -8,15 +8,19 @@
 //! a graph; the shown records are the active branch, which is folded by the Claude builder
 //! ([`crate::sources::claude::build_session`]). Claude's builder ignores the bookkeeping records it does not know.
 //!
-//! Not ported (follow-up work): the `ask` envelope rewriting, the context-usage ratio, sub-agent transcripts under
-//! `<session-id>/subagents/`, and Qoder's own `usage` correction (`qoder_turn_usage`), which subtracts cached tokens
-//! from `input_tokens` because Qoder reports OpenAI-shaped counts; the shared Claude usage rules apply unchanged.
+//! Qoder reports OpenAI-shaped usage: cached tokens are already inside `input_tokens`. Before the Claude builder
+//! counts usage, each assistant record's `input_tokens` has its cache read and cache write subtracted (Codeg's
+//! `qoder_turn_usage`, qoder.rs 325-335), so cached tokens are counted once, as cache reads.
+//!
+//! Not ported (follow-up work): the `ask` envelope rewriting, the context-usage ratio and the `token-stats` prompt
+//! count, sub-agent transcripts under `<session-id>/subagents/`.
 
 mod branch;
 
 use std::path::{Path, PathBuf};
 
 use dirigent_types::AgentId;
+use serde_json::Value;
 
 use crate::env::SourceEnv;
 use crate::error::HistoryError;
@@ -74,9 +78,23 @@ impl QoderSource {
         let stamp: SourceStamp = file_stamp(&location.path)?;
         let mut records = Vec::new();
         let stats = jsonl::read_file(&location.path, |record| records.push(record))?;
-        let shown = branch::active_records(&records);
+        let mut shown = branch::active_records(&records);
+        for record in &mut shown {
+            correct_usage(record);
+        }
         Ok(claude::build_session(&self.agent_id, location, stamp, &shown, stats.skipped, collect))
     }
+}
+
+/// Rewrites a record's `message.usage.input_tokens` to exclude the cached tokens it contains (Codeg
+/// `qoder_turn_usage`). Saturating: a cached count above the prompt total clamps to zero instead of wrapping.
+fn correct_usage(record: &mut Value) {
+    let Some(usage) = record.pointer_mut("/message/usage") else { return };
+    let count = |key: &str| usage.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let Some(input) = usage.get("input_tokens").and_then(Value::as_u64) else { return };
+    let cached = count("cache_read_input_tokens").saturating_add(count("cache_creation_input_tokens"));
+    let corrected = input.saturating_sub(cached);
+    usage["input_tokens"] = Value::from(corrected);
 }
 
 /// The Qoder config directory: `QODER_CONFIG_DIR`, else `QODER_CLI_HOME/.qoder`, else `~/.qoder`.

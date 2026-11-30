@@ -36,6 +36,7 @@ pub mod acp;
 mod command;
 mod error;
 mod request;
+pub mod sandbox;
 
 use std::path::PathBuf;
 

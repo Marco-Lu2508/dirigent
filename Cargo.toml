@@ -26,6 +26,9 @@ homepage = "https://github.com/Marco-Lu2508/dirigent"
 authors = ["Dirigent contributors"]
 
 [workspace.dependencies]
+# CAT-10 (sandbox): Docker Engine API client; compiled only with dirigent-drivers' `sandbox` feature. Uses the
+# workspace's aws-lc-rs rustls provider (no `ring`), so the build has one provider.
+bollard = { version = "0.22.0", default-features = false, features = ["http", "pipe", "aws-lc-rs"] }
 # Internal crates
 dirigent-types = { path = "crates/dirigent-types", version = "0.0.1" }
 dirigent-protocol = { path = "crates/dirigent-protocol", version = "0.0.1" }

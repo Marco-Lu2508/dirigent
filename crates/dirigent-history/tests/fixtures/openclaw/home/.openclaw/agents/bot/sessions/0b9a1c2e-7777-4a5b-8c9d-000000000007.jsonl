@@ -1,0 +1,8 @@
+{"type":"session","version":3,"id":"0b9a1c2e-7777-4a5b-8c9d-000000000007","timestamp":"2026-03-03T07:59:59.000Z","cwd":"/home/dev/edge"}
+{"type":"custom","id":"c1","parentId":null,"timestamp":"2026-03-03T07:59:59.500Z","data":{"kind":"unknown"}}
+{not json
+{"type":"message","id":"u1","parentId":null,"timestamp":"2026-03-03T08:00:00.000Z","message":{"role":"user","content":"plain string content"}}
+{"type":"message","id":"u2","parentId":"u1","timestamp":"2026-03-03T08:00:05.000Z","message":{"role":"user","content":[{"type":"text","text":"Blocks prompt"}]}}
+{"type":"message","id":"a1","parentId":"u2","timestamp":"not a time","message":{"role":"assistant","model":42,"usage":{"input":"many","output":3},"content":[{"type":"text","text":"Answer"},{"type":"unknown"}]}}
+{"type":"message","id":"s1","parentId":"a1","timestamp":"2026-03-03T08:00:10.000Z","message":{"role":"system","content":[{"type":"text","text":"ignored"}]}}
+{"type":"message","id":"a2","parentId":"s1","timestamp":"2026-03-03T08:00:20.000Z","message":{"role":"assistant","content":[{"type":"te

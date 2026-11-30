@@ -1,0 +1,62 @@
+//! Schema migrations, embedded at compile time from the `migrations/` directory.
+
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
+
+use crate::error::StoreError;
+
+/// Migrations in application order, as `(version, SQL)`. Every file in `migrations/` appears here exactly once.
+const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../migrations/0001_initial.sql"))];
+
+/// Bookkeeping table: one row per applied migration.
+const SCHEMA_VERSION_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY)";
+
+/// Newest schema version this build knows.
+#[must_use]
+pub(crate) fn latest_version() -> i64 {
+    MIGRATIONS.last().map_or(0, |&(version, _)| version)
+}
+
+/// Applies every migration newer than the database's recorded version, each in its own transaction.
+///
+/// The version is read again inside each transaction, so two processes opening the same file cannot apply a
+/// migration twice.
+pub(crate) fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
+    conn.execute_batch(SCHEMA_VERSION_TABLE)?;
+    let found = current_version(conn)?;
+    if found > latest_version() {
+        return Err(StoreError::SchemaTooNew { found, supported: latest_version() });
+    }
+    for &(version, sql) in MIGRATIONS {
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if current_version(&tx)? >= version {
+            continue;
+        }
+        tx.execute_batch(sql)?;
+        tx.execute("INSERT INTO schema_version (version) VALUES (?1)", [version])?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+/// Highest applied migration version, or 0 for a fresh database.
+fn current_version(conn: &Connection) -> Result<i64, StoreError> {
+    let version = conn
+        .prepare_cached("SELECT MAX(version) FROM schema_version")?
+        .query_row([], |row| row.get::<_, Option<i64>>(0))
+        .optional()?
+        .flatten();
+    Ok(version.unwrap_or(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions_are_contiguous_from_one() {
+        for (index, &(version, _)) in MIGRATIONS.iter().enumerate() {
+            assert_eq!(i64::try_from(index + 1).unwrap_or(-1), version);
+        }
+        assert_eq!(latest_version(), i64::try_from(MIGRATIONS.len()).unwrap_or(-1));
+    }
+}

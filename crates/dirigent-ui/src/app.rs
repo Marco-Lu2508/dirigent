@@ -149,8 +149,11 @@ fn PairForm(ctx: Ctx) -> impl IntoView {
 fn Workspace(ctx: Ctx) -> impl IntoView {
     view! {
         <div class="layout">
-            <Sidebar ctx=ctx />
-            <Roster ctx=ctx />
+            // The left column of the two-column grid: the session list, with the roster below it.
+            <div class="left-column">
+                <Sidebar ctx=ctx />
+                <Roster ctx=ctx />
+            </div>
             <div class="main-column">
                 <Nav ctx=ctx />
                 <section class="main" aria-label="Session">

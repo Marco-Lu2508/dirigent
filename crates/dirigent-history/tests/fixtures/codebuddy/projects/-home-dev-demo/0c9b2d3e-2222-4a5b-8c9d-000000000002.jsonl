@@ -1,0 +1,14 @@
+{"type": "file-history-snapshot", "snapshot": {"files": []}}
+{"type": "ai-title", "aiTitle": "(No content)", "sessionId": "0c9b2d3e-2222-4a5b-8c9d-000000000002"}
+{"type": "message", "role": "user", "id": "e-1", "timestamp": 1772442000000, "cwd": "/home/dev/demo", "extra": {"nested": [1, 2]}, "content": [{"type": "input_text", "text": "Run the failing test"}]}
+{"type": "message", "role": "assistant", "id": "e-2", "timestamp": "not-a-number", "providerData": {"requestModelName": "Hunyuan-T1"}, "content": [{"type": "output_text", "text": "Running it now."}, 42, {"type": 7, "text": "ignored"}]}
+{"type": "function_call", "id": "e-fc-1", "callId": "tool_e1", "name": "Bash", "timestamp": 1772442005000, "arguments": "{\"command\":\"cargo test\",\"description\":\"Run tests\"}", "providerData": {"rawUsage": {"prompt_tokens": 50, "completion_tokens": 7}}}
+{"type": "function_call_result", "id": "e-fr-1", "callId": "tool_e1", "status": "completed", "timestamp": 1772442006000, "output": {"type": "text", "text": "error: test failed"}, "providerData": {"toolResult": {"error": null}}}
+{"type": "function_call", "id": "e-fc-2", "callId": "tool_e2", "name": "TodoWrite", "timestamp": 1772442007000, "arguments": "{\"todos\":[{\"content\":\"Fix parser\",\"status\":\"in_progress\"},{\"content\":\"Add tests\",\"status\":\"pending\"}]}"}
+{"type": "function_call_result", "id": "e-fr-2", "callId": "tool_e2", "status": "completed", "timestamp": 1772442008000, "output": {"type": "text", "text": "Todos updated"}}
+{"type": "message", "role": "user", "id": "e-c", "timestamp": 1772442600000, "providerData": {"isCompacted": true, "compactType": "auto"}, "content": [{"type": "input_text", "text": "<conversation_history_summary>Earlier work summarised.</conversation_history_summary>"}]}
+{"type": "message", "role": "user", "id": "e-c2", "timestamp": 1772442601000, "providerData": {"isCompactInternal": true}, "content": [{"type": "input_text", "text": "Please continue with the conversation based on the summarized context above"}]}
+{"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-03-02T09:00:00Z"}
+{"type": "message", "role": "user", "id": "e-3", "timestamp": 1772442002000, "content": 5}
+this is not json
+{"type":"message","role":"assistant","id":"e-4","content":[{"type":"output_text","text":"Done

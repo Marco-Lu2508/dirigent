@@ -1,0 +1,12 @@
+{"type": "ai-title", "aiTitle": "Summarise demo README", "sessionId": "0c9b2d3e-1111-4a5b-8c9d-000000000001"}
+{"type": "message", "role": "user", "id": "u-1", "timestamp": 1772359200000, "sessionId": "0c9b2d3e-1111-4a5b-8c9d-000000000001", "cwd": "/home/dev/demo", "content": [{"type": "input_text", "text": "Please read the README and summarise it."}]}
+{"type": "reasoning", "id": "r-1", "timestamp": 1772359202000, "sessionId": "0c9b2d3e-1111-4a5b-8c9d-000000000001", "rawContent": [{"type": "reasoning_text", "text": "Need to open the README first."}], "providerData": {"requestModelName": "GLM-5.1"}}
+{"type": "function_call", "id": "fc-1", "callId": "call_1", "name": "Read", "timestamp": 1772359203000, "arguments": "{\"file_path\":\"/home/dev/demo/README.md\"}", "providerData": {"rawUsage": {"prompt_tokens": 1000, "completion_tokens": 40, "prompt_tokens_details": {"cached_tokens": 200}}}}
+{"type": "function_call_result", "id": "fr-1", "callId": "call_1", "status": "completed", "timestamp": 1772359204000, "output": {"type": "text", "text": "1→# Demo\n2→Hello"}, "providerData": {"toolResult": {"error": null}}}
+{"type": "function_call", "id": "fc-2", "callId": "call_2", "name": "Bash", "timestamp": 1772359205000, "arguments": "{\"command\":\"ls -1 /home/dev/demo\",\"description\":\"List files\"}"}
+{"type": "function_call_result", "id": "fr-2", "callId": "call_2", "status": "completed", "timestamp": 1772359206000, "output": {"type": "text", "text": "README.md\nsrc"}}
+{"type": "message", "role": "assistant", "id": "a-1", "timestamp": 1772359208000, "content": [{"type": "output_text", "text": "The README introduces the Demo project."}], "providerData": {"requestModelName": "GLM-5.1", "rawUsage": {"prompt_tokens": 1500, "completion_tokens": 120, "prompt_tokens_details": {"cached_tokens": 300}}}}
+{"type": "message", "role": "user", "id": "u-inj", "timestamp": 1772359209000, "content": [{"type": "input_text", "text": "<task-notification>\n<task-id>t1</task-id>\n</task-notification>"}], "providerData": {"isMeta": true}}
+{"type": "message", "role": "user", "id": "u-2", "timestamp": 1772359220000, "content": [{"type": "input_text", "text": "Shorter please."}]}
+{"type": "message", "role": "assistant", "id": "a-2", "timestamp": 1772359264000, "content": [{"type": "output_text", "text": "Demo is a tiny sample project."}], "providerData": {"model": "hunyuan-t1", "rawUsage": {"prompt_tokens": 900, "completion_tokens": 30}}}
+{"type": "custom-title", "customTitle": "Demo README summary", "sessionId": "0c9b2d3e-1111-4a5b-8c9d-000000000001"}

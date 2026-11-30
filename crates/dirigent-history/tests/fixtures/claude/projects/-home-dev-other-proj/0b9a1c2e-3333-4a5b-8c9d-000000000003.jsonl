@@ -1,0 +1,2 @@
+{"type":"user","uuid":"m-1","sessionId":"0b9a1c2e-3333-4a5b-8c9d-000000000003","message":{"role":"user","content":"hello"}}
+{"type":"assistant","uuid":"m-2","sessionId":"0b9a1c2e-3333-4a5b-8c9d-000000000003","message":{"id":"msg_20","role":"assistant","content":[{"type":"text","text":"Hi! How can I help?"}]}}

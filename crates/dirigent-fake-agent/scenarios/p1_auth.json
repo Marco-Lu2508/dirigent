@@ -1,0 +1,19 @@
+{
+  "chunk_delay_ms": 0,
+  "auth": {
+    "methods": [
+      { "id": "api-key", "name": "API key", "type": "agent" },
+      { "id": "browser", "name": "Browser login", "type": "terminal", "args": ["--login"], "env": [] }
+    ],
+    "required": true,
+    "logout": true
+  },
+  "prompts": [
+    {
+      "steps": [
+        { "message": "authorised" },
+        { "end": "end_turn" }
+      ]
+    }
+  ]
+}

@@ -1,11 +1,16 @@
 //! Scenario file format: serde types and prompt matching.
 
+mod caps;
+mod controls_spec;
+mod steps_spec;
+
+pub use caps::*;
+pub use controls_spec::*;
+pub use steps_spec::*;
+
 use std::path::PathBuf;
 
-use agent_client_protocol::v1::schema::{
-    PermissionOptionKind, PlanEntryPriority, PlanEntryStatus, SessionUpdate, StopReason, ToolCallStatus,
-    ToolKind,
-};
+use agent_client_protocol::v1::schema::{SessionUpdate, StopReason};
 use anyhow::Context;
 use serde::Deserialize;
 
@@ -25,13 +30,37 @@ pub struct Scenario {
     /// Prompt entries. The first entry whose `match` fits the prompt wins.
     #[serde(default)]
     pub prompts: Vec<PromptEntry>,
+    /// Optional P1 capabilities advertised at `initialize`.
+    #[serde(default)]
+    pub capabilities: Capabilities,
+    /// Commands sent as `available_commands_update` after `session/new`, `session/resume` and `session/load`.
+    #[serde(default)]
+    pub commands: Vec<CommandSpec>,
+    /// History replayed by `session/load` before its response.
+    #[serde(default)]
+    pub history: Vec<HistoryEntry>,
+    /// When `true`, `session/resume` fails with a JSON-RPC error.
+    #[serde(default)]
+    pub fail_resume: bool,
+    /// Title sent as `session_info_update` after `session/new`.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Authentication methods, required state and logout support.
+    #[serde(default)]
+    pub auth: Option<crate::login::AuthSpec>,
+    /// Modes, config options and legacy models returned by `session/new`.
+    #[serde(default)]
+    pub controls: Option<ControlsSpec>,
+    /// Delay before `initialize` answers, in milliseconds.
+    #[serde(default)]
+    pub initialize_delay_ms: u64,
+    /// When `true`, the process exits with code 1 before reading any request.
+    #[serde(default)]
+    pub crash_on_start: bool,
     /// When set, the agent advertises `loadSession` and answers `session/load` by replaying the entry that matches
     /// this text (its updates, before the response). `None`: `session/load` is not supported.
     #[serde(default)]
     pub load_replay: Option<String>,
-    /// Milliseconds the agent waits before it answers `initialize` (a slow start-up, as Hermes has).
-    #[serde(default)]
-    pub initialize_delay_ms: u64,
 }
 
 /// One prompt entry: an optional substring matcher and the steps to run.
@@ -75,98 +104,16 @@ pub enum Step {
     /// Asks the client for structured input with `elicitation/create` when it advertised `elicitation.form`;
     /// otherwise runs `fallback` (a permission request), as Hermes does.
     Elicitation(ElicitationSpec),
-}
-
-/// A structured question sent with `elicitation/create`, plus the permission used without form support.
-#[derive(Debug, Clone, Deserialize)]
-pub struct ElicitationSpec {
-    /// Question shown to the user.
-    pub message: String,
-    /// Allowed answers; empty means free text.
-    #[serde(default)]
-    pub choices: Vec<String>,
-    /// Permission request used when the client does not support elicitation forms.
-    pub fallback: PermissionSpec,
-}
-
-/// A tool call announcement.
-#[derive(Debug, Clone, Deserialize)]
-pub struct ToolCallSpec {
-    /// Tool call identifier, unique within the session.
-    pub id: String,
-    /// Human-readable title.
-    pub title: String,
-    /// Tool category; defaults to `other`.
-    #[serde(default)]
-    pub kind: ToolKind,
-    /// Initial status; defaults to `pending`.
-    #[serde(default)]
-    pub status: ToolCallStatus,
-}
-
-/// A tool call update. Absent fields are left unchanged.
-#[derive(Debug, Clone, Deserialize)]
-pub struct ToolUpdateSpec {
-    /// Identifier of the tool call being updated.
-    pub id: String,
-    /// New status, if any.
-    #[serde(default)]
-    pub status: Option<ToolCallStatus>,
-    /// Text content to attach, if any.
-    #[serde(default)]
-    pub text: Option<String>,
-    /// File diff to attach, if any.
-    #[serde(default)]
-    pub diff: Option<DiffSpec>,
-}
-
-/// A file diff attached to a tool call update.
-#[derive(Debug, Clone, Deserialize)]
-pub struct DiffSpec {
-    /// Absolute path of the modified file.
-    pub path: PathBuf,
-    /// Previous content; `null` for new files.
-    #[serde(default)]
-    pub old_text: Option<String>,
-    /// New content.
-    pub new_text: String,
-}
-
-/// One entry of a plan.
-#[derive(Debug, Clone, Deserialize)]
-pub struct PlanEntrySpec {
-    /// Task description.
-    pub content: String,
-    /// Relative importance.
-    pub priority: PlanEntryPriority,
-    /// Current status.
-    pub status: PlanEntryStatus,
-}
-
-/// A permission request to the client.
-#[derive(Debug, Clone, Deserialize)]
-pub struct PermissionSpec {
-    /// Tool call the permission is about.
-    pub tool_call_id: String,
-    /// Title shown to the user.
-    pub title: String,
-    /// Options offered to the user.
-    pub options: Vec<PermissionOptionSpec>,
-    /// Stop reason to end the turn with when a reject option is chosen.
-    /// `None` means the scenario continues after a rejection.
-    #[serde(default)]
-    pub on_reject: Option<StopReason>,
-}
-
-/// One option of a permission request.
-#[derive(Debug, Clone, Deserialize)]
-pub struct PermissionOptionSpec {
-    /// Option identifier returned by the client.
-    pub id: String,
-    /// Label shown to the user.
-    pub name: String,
-    /// Kind of option.
-    pub kind: PermissionOptionKind,
+    /// Sends a `usage_update` with token numbers and an optional cost.
+    Usage(UsageSpec),
+    /// Sends `available_commands_update` in the middle of a turn.
+    Commands(Vec<CommandSpec>),
+    /// Sends `compaction_update` frames; only when the client advertised `session.compaction`.
+    Compaction(CompactionSpec),
+    /// Sends a `session_info_update` with a new title.
+    Title(String),
+    /// Sends a `user_message_chunk` with the given text.
+    UserChunk(String),
 }
 
 impl Scenario {
@@ -175,8 +122,16 @@ impl Scenario {
     pub fn echo() -> Self {
         Self {
             chunk_delay_ms: DEFAULT_CHUNK_DELAY_MS,
-            load_replay: None,
+            capabilities: Capabilities::default(),
+            commands: Vec::new(),
+            history: Vec::new(),
+            fail_resume: false,
+            title: None,
+            auth: None,
+            controls: None,
             initialize_delay_ms: 0,
+            crash_on_start: false,
+            load_replay: None,
             prompts: vec![PromptEntry {
                 match_text: None,
                 steps: vec![Step::Message(String::from("{prompt}"))],
@@ -191,7 +146,15 @@ impl Scenario {
     pub fn load(path: &std::path::Path) -> anyhow::Result<Self> {
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading scenario {}", path.display()))?;
-        serde_json::from_str(&text).with_context(|| format!("parsing scenario {}", path.display()))
+        let mut de = serde_json::Deserializer::from_str(&text);
+        serde_path_to_error::deserialize(&mut de).map_err(|error| {
+            anyhow::anyhow!(
+                "parsing scenario {}: field `{}`: {}",
+                path.display(),
+                error.path(),
+                error.inner()
+            )
+        })
     }
 
     /// Returns the first entry whose `match` is a substring of `prompt`, or one without `match`.

@@ -1,0 +1,9 @@
+{
+  "chunk_delay_ms": 0,
+  "auth": {
+    "methods": [ { "id": "api-key", "name": "API key", "type": "agent" } ],
+    "required": true,
+    "expire_after_turns": 1
+  },
+  "prompts": [ { "steps": [ { "message": "authorised" }, { "end": "end_turn" } ] } ]
+}

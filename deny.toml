@@ -45,3 +45,5 @@ highlight = "all"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# pa-types (dev-dependency of dirigent-prime only, conformance oracle), pinned to tag v0.10.5 in the root Cargo.toml.
+allow-git = ["https://github.com/PrimeIntellect-ai/prime-agent"]

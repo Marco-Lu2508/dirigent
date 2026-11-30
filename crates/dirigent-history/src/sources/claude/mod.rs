@@ -15,11 +15,12 @@ mod tools;
 use std::path::{Path, PathBuf};
 
 use dirigent_types::AgentId;
+use serde_json::Value;
 
 use crate::env::SourceEnv;
 use crate::error::HistoryError;
 use crate::jsonl;
-use crate::meta::{SessionKey, SessionMeta, SourceLocation};
+use crate::meta::{SessionKey, SessionMeta, SourceLocation, SourceStamp};
 use crate::scan::{file_stamp, has_extension, scan_files};
 use crate::source::{HistorySource, LoadedSession, ScanEntry};
 
@@ -70,29 +71,57 @@ impl ClaudeCodeSource {
         let stamp = file_stamp(&location.path)?;
         let mut builder = builder::Builder::new(collect);
         let stats = jsonl::read_file(&location.path, |record| builder.feed(&record))?;
-        let finished = builder.finish();
-        let native_id = location.path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
-        let cwd = finished.cwd.or_else(|| {
-            let dir = location.path.parent()?.file_name()?.to_str()?;
-            Some(decode_project_dir(dir))
-        });
-        let updated_at_ms = finished.last_ms.unwrap_or(stamp.modified_ms);
-        let meta = SessionMeta {
-            key: SessionKey::new(self.agent_id.clone(), native_id),
-            title: finished.title,
-            cwd,
-            git_branch: finished.git_branch,
-            models: finished.models,
-            created_at_ms: finished.first_ms.unwrap_or(updated_at_ms),
-            updated_at_ms,
-            message_count: finished.message_count,
-            usage: finished.usage,
-            parent: None,
-            location: location.clone(),
-            stamp,
-        };
-        Ok(LoadedSession { meta, transcript: finished.transcript, skipped_lines: stats.skipped })
+        Ok(assemble(&self.agent_id, location, stamp, builder.finish(), stats.skipped))
     }
+}
+
+/// Folds records that the caller has already read and ordered (file order, sidechains and abandoned branches
+/// removed) into a session, with the same rules as [`ClaudeCodeSource`]. Used by sources that share Claude
+/// Code's record shape, such as Qoder, which must pick the branch of a conversation graph before folding.
+pub(crate) fn build_session(
+    agent_id: &AgentId,
+    location: &SourceLocation,
+    stamp: SourceStamp,
+    records: &[Value],
+    skipped: u32,
+    collect: bool,
+) -> LoadedSession {
+    let mut builder = builder::Builder::new(collect);
+    for record in records {
+        builder.feed(record);
+    }
+    assemble(agent_id, location, stamp, builder.finish(), skipped)
+}
+
+/// Turns a finished pass into the session's summary and transcript.
+fn assemble(
+    agent_id: &AgentId,
+    location: &SourceLocation,
+    stamp: SourceStamp,
+    finished: builder::Finished,
+    skipped: u32,
+) -> LoadedSession {
+    let native_id = location.path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+    let cwd = finished.cwd.or_else(|| {
+        let dir = location.path.parent()?.file_name()?.to_str()?;
+        Some(decode_project_dir(dir))
+    });
+    let updated_at_ms = finished.last_ms.unwrap_or(stamp.modified_ms);
+    let meta = SessionMeta {
+        key: SessionKey::new(agent_id.clone(), native_id),
+        title: finished.title,
+        cwd,
+        git_branch: finished.git_branch,
+        models: finished.models,
+        created_at_ms: finished.first_ms.unwrap_or(updated_at_ms),
+        updated_at_ms,
+        message_count: finished.message_count,
+        usage: finished.usage,
+        parent: None,
+        location: location.clone(),
+        stamp,
+    };
+    LoadedSession { meta, transcript: finished.transcript, skipped_lines: skipped }
 }
 
 /// Claude Code names a project directory after the working directory with every `/` (and `.`) replaced by `-`.

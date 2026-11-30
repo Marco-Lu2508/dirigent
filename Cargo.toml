@@ -63,6 +63,10 @@ tempfile = "3"
 # P1-H20 (history): full-text index over every session's turns (50 ms p95 at 100,000 sessions); no default features:
 # memory-mapped directory and lz4 document store only, without the stemmer, stop-word tables and zstd.
 tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression"] }
+# P1-H21 (history): file-change notifications for the agents' session stores (inotify, FSEvents, ReadDirectoryChanges),
+# debounced so a live agent appending to its file costs one refresh per window. Newest releases at the time of writing.
+notify = "9.0.0"
+notify-debouncer-full = "0.8.0"
 # P0-T5 (server): SHA-256 of the browser session cookie before it is stored; the store keeps only the digest.
 sha2 = "0.11.3"
 # P0-T5 (server): base64url encoding of random tokens (access token, cookie value, CSRF token).

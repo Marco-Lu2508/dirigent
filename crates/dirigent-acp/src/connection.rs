@@ -6,9 +6,9 @@ use std::sync::Arc;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
-    ClientCapabilities, FileSystemCapabilities, InitializeRequest, NewSessionRequest, ReadTextFileRequest,
-    ReadTextFileResponse, RequestPermissionRequest, SessionId, SessionNotification, WriteTextFileRequest,
-    WriteTextFileResponse,
+    ClientCapabilities, FileSystemCapabilities, InitializeRequest, LoadSessionRequest, NewSessionRequest,
+    ReadTextFileRequest, ReadTextFileResponse, RequestPermissionRequest, SessionId, SessionNotification,
+    WriteTextFileRequest, WriteTextFileResponse,
 };
 use agent_client_protocol::{Agent, Client, ConnectTo};
 use dirigent_types::AgentCapabilities;
@@ -37,10 +37,11 @@ pub(crate) async fn run(
     transport: impl ConnectTo<Client> + 'static,
     shared: Arc<Shared>,
     commands: mpsc::UnboundedReceiver<Command>,
+    load_session: Option<String>,
     ready: oneshot::Sender<Result<Handshake, AcpError>>,
     ended: oneshot::Sender<String>,
 ) {
-    let result = connect(transport, shared, commands, ready).await;
+    let result = connect(transport, shared, commands, load_session, ready).await;
     let reason = match result {
         Ok(()) => "agent connection closed".to_owned(),
         Err(error) => format!("agent connection failed: {error}"),
@@ -53,6 +54,7 @@ async fn connect(
     transport: impl ConnectTo<Client> + 'static,
     shared: Arc<Shared>,
     commands: mpsc::UnboundedReceiver<Command>,
+    load_session: Option<String>,
     ready: oneshot::Sender<Result<Handshake, AcpError>>,
 ) -> Result<(), agent_client_protocol::Error> {
     let notify_shared = shared.clone();
@@ -105,7 +107,7 @@ async fn connect(
             agent_client_protocol::on_receive_request!(),
         )
         .connect_with(transport, async move |cx: ConnectionTo<Agent>| {
-            let handshake = match handshake(&cx, &shared).await {
+            let handshake = match handshake(&cx, &shared, load_session).await {
                 Ok(handshake) => handshake,
                 Err(error) => {
                     let _ = ready.send(Err(AcpError::Initialize(error.to_string())));
@@ -121,10 +123,13 @@ async fn connect(
         .await
 }
 
-/// Sends `initialize` (protocol v1, fs read and write, no terminal) and `session/new` with the session cwd.
+/// Sends `initialize` (protocol v1, fs read and write, no terminal) and then `session/new` with the session cwd, or
+/// `session/load` for `load_session`. Elicitation is not advertised: an agent that wants an answer falls back to a
+/// permission request, which is how Hermes asks its clarifying questions.
 async fn handshake(
     cx: &ConnectionTo<Agent>,
     shared: &Shared,
+    load_session: Option<String>,
 ) -> Result<Handshake, agent_client_protocol::Error> {
     let fs_caps = FileSystemCapabilities::new().read_text_file(true).write_text_file(true);
     let client_caps = ClientCapabilities::new().fs(fs_caps).terminal(false);
@@ -132,9 +137,18 @@ async fn handshake(
         .send_request(InitializeRequest::new(ProtocolVersion::V1).client_capabilities(client_caps))
         .block_task()
         .await?;
-    let session = cx.send_request(NewSessionRequest::new(shared.cwd.clone())).block_task().await?;
-    Ok(Handshake {
-        capabilities: mapping::capabilities(&init.agent_capabilities),
-        session_id: session.session_id,
-    })
+    let session_id = match load_session {
+        Some(id) => {
+            if !init.agent_capabilities.load_session {
+                return Err(agent_client_protocol::Error::invalid_request()
+                    .data("the agent does not support loading sessions (session/load)"));
+            }
+            let id = SessionId::new(id);
+            // The agent replays the conversation as updates before it answers; they reach the consumer as events.
+            cx.send_request(LoadSessionRequest::new(id.clone(), shared.cwd.clone())).block_task().await?;
+            id
+        }
+        None => cx.send_request(NewSessionRequest::new(shared.cwd.clone())).block_task().await?.session_id,
+    };
+    Ok(Handshake { capabilities: mapping::capabilities(&init.agent_capabilities), session_id })
 }

@@ -10,7 +10,7 @@ use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
     CancelNotification, ContentBlock, PromptRequest, SessionId, TextContent,
 };
-use dirigent_types::StopReason;
+use dirigent_types::{NoticeLevel, SessionEventKind, StopReason, TranscriptItem};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::error::AcpError;
@@ -25,6 +25,14 @@ pub(crate) enum Command {
         /// The prompt text, sent as one text block.
         text: String,
         /// Receives the stop reason or the error that ended the turn.
+        reply: oneshot::Sender<Result<StopReason, AcpError>>,
+    },
+    /// Sends a prompt that is not a turn of its own: no busy flag, no turn bookkeeping. The reply arrives when the
+    /// agent answers it.
+    SidePrompt {
+        /// The prompt text, sent as one text block.
+        text: String,
+        /// Receives the stop reason or the error of the request.
         reply: oneshot::Sender<Result<StopReason, AcpError>>,
     },
     /// Sends `session/cancel` and resolves pending permission requests as cancelled.
@@ -44,6 +52,7 @@ pub(crate) async fn serve(
     while let Some(command) = commands.recv().await {
         match command {
             Command::Prompt { text, reply } => start_prompt(&cx, &shared, &session_id, text, reply),
+            Command::SidePrompt { text, reply } => start_side_prompt(&cx, &shared, &session_id, text, reply),
             Command::Cancel { reply } => {
                 let sent = cx
                     .send_notification(CancelNotification::new(session_id.clone()))
@@ -75,7 +84,10 @@ fn start_prompt(
         let mapped = match outcome {
             Ok(response) => Ok(stop_reason(response.stop_reason)),
             Err(_) if shared_task.closed.load(Ordering::SeqCst) => Err(AcpError::Closed),
-            Err(error) => Err(AcpError::Protocol(error.to_string())),
+            Err(error) => {
+                announce_recovery(&shared_task, &error);
+                Err(AcpError::Protocol(error.to_string()))
+            }
         };
         // The caller may have dropped its future; the turn has ended either way.
         let _ = reply.send(mapped);
@@ -83,5 +95,42 @@ fn start_prompt(
     });
     if spawned.is_err() {
         shared.busy.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Spawns a side prompt: the request goes out and its answer comes back, and nothing else about the session changes
+/// (no busy flag, no mapper reset, no permission cancellation: the turn that runs meanwhile is not affected).
+fn start_side_prompt(
+    cx: &ConnectionTo<Agent>,
+    shared: &Arc<Shared>,
+    session_id: &SessionId,
+    text: String,
+    reply: oneshot::Sender<Result<StopReason, AcpError>>,
+) {
+    let request = PromptRequest::new(session_id.clone(), vec![ContentBlock::Text(TextContent::new(text))]);
+    let cx_task = cx.clone();
+    let shared_task = shared.clone();
+    // If the task cannot be spawned the reply is dropped and the caller sees `Closed`.
+    let _ = cx.spawn(async move {
+        let mapped = match cx_task.send_request(request).block_task().await {
+            Ok(response) => Ok(stop_reason(response.stop_reason)),
+            Err(_) if shared_task.closed.load(Ordering::SeqCst) => Err(AcpError::Closed),
+            Err(error) => Err(AcpError::Protocol(error.to_string())),
+        };
+        // The caller may have dropped its future.
+        let _ = reply.send(mapped);
+        Ok(())
+    });
+}
+
+/// Hermes answers a prompt for a turn it lost in a gateway restart with an error that names `/discard <id>`.
+/// The text is shown as an error notice, so that the user sees the way out of the stuck session.
+fn announce_recovery(shared: &Shared, error: &agent_client_protocol::Error) {
+    let text = match &error.data {
+        Some(serde_json::Value::String(text)) => text.clone(),
+        _ => error.message.clone(),
+    };
+    if text.contains("/discard") {
+        shared.emit(SessionEventKind::ItemAdded(TranscriptItem::Notice { level: NoticeLevel::Error, text }));
     }
 }

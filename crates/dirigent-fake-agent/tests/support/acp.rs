@@ -26,15 +26,13 @@ pub fn fake_agent_config(cwd: &Path, script: Option<&Path>) -> AcpSessionConfig 
         args.push("--script".to_owned());
         args.push(script.display().to_string());
     }
-    AcpSessionConfig {
-        command: AgentCommand {
-            program: env!("CARGO_BIN_EXE_dirigent-fake-agent").to_owned(),
-            args,
-            env: Vec::new(),
-            env_remove_prefixes: Vec::new(),
-        },
-        cwd: cwd.to_path_buf(),
-    }
+    let command = AgentCommand {
+        program: env!("CARGO_BIN_EXE_dirigent-fake-agent").to_owned(),
+        args,
+        env: Vec::new(),
+        env_remove_prefixes: Vec::new(),
+    };
+    AcpSessionConfig::new(command, cwd)
 }
 
 /// Path of a checked-in scenario in `crates/dirigent-fake-agent/scenarios/`.

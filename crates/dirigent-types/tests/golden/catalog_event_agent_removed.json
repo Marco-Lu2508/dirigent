@@ -1,0 +1,6 @@
+{
+  "type": "agent_removed",
+  "data": {
+    "agent_id": "fake"
+  }
+}

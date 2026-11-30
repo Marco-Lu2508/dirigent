@@ -9,6 +9,9 @@ use support::{Client, TOKEN, TestServer};
 
 const LIMIT: Duration = Duration::from_secs(10);
 
+/// Argon2 verifications on a loaded CI machine need more than the default limit; this test performs six of them.
+const PAIR_RATE_LIMIT_WAIT: Duration = Duration::from_secs(30);
+
 /// Test 1: liveness answers 200 without authentication.
 #[tokio::test]
 async fn t01_healthz_is_public() {
@@ -55,7 +58,7 @@ async fn t02_api_requires_cookie() {
 /// Test 3: pairing. Wrong token 401; the sixth attempt within a minute 429, even with the right token.
 #[tokio::test]
 async fn t03_pairing_rate_limit() {
-    tokio::time::timeout(LIMIT, async {
+    tokio::time::timeout(PAIR_RATE_LIMIT_WAIT, async {
         let server = TestServer::start().await;
         let http = reqwest::Client::builder().cookie_store(true).build().expect("client");
         let pair_url = server.url(routes::PAIR);

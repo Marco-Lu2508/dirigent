@@ -1,17 +1,39 @@
 //! Sidebar: agents with a "New session" button, then the sessions grouped by project, with the per-session menu,
 //! inline rename, delete confirmation and the archived list.
 
+use std::time::Duration;
+
 use dirigent_types::{AgentId, ProjectId, SessionId, SessionInfo};
 use leptos::ev::KeyboardEvent;
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
 
 use crate::act_sessions::{archive, delete, load_archived, rename, restore, resume};
 use crate::actions::{create_session, open};
 use crate::app::Ctx;
 use crate::sidebar_sessions::{
-    DELETE_QUESTION, DeleteDialog, DeleteStep, Group, MenuItem, archive_disabled_reason, create_request,
-    group_sessions, menu_items, new_session_defaults, state_badge, step_delete, validate_title,
+    DELETE_DIALOG_BUTTONS, DELETE_QUESTION, DeleteDialog, DeleteStep, Group, MenuItem,
+    archive_disabled_reason, create_request, focus_cycle, group_sessions, menu_button_id, menu_item_id,
+    menu_items, new_session_defaults, next_menu_index, state_badge, step_delete, validate_title,
 };
+
+/// Moves keyboard focus to the element with `id`, when it exists.
+fn focus_by_id(id: &str) {
+    let Some(element) = document().get_element_by_id(id) else {
+        return;
+    };
+    if let Ok(html) = element.dyn_into::<web_sys::HtmlElement>() {
+        let _ = html.focus();
+    }
+}
+
+/// Tab or Shift+Tab inside the delete dialog: moves between its buttons and wraps at both ends.
+fn trap_tab(backwards: bool) {
+    let active = document().active_element().map(|el| el.id());
+    let current = DELETE_DIALOG_BUTTONS.iter().position(|b| active.as_deref() == Some(*b)).unwrap_or(0);
+    let next = focus_cycle(current, DELETE_DIALOG_BUTTONS.len(), backwards);
+    focus_by_id(DELETE_DIALOG_BUTTONS[next]);
+}
 
 /// Label for a menu entry.
 fn item_label(item: MenuItem) -> &'static str {
@@ -188,6 +210,12 @@ fn session_row(
     let row_title = session.title.clone();
     let session_for_menu = session.clone();
     let rename_slot = session.id.clone();
+    let trigger_id = menu_button_id(&session.id);
+    let trigger_dom = StoredValue::new(menu_button_id(&session.id));
+    let item_dom =
+        StoredValue::new((0..items.len()).map(|i| menu_item_id(&session.id, i)).collect::<Vec<String>>());
+    let item_count = items.len();
+    let focus_idx: RwSignal<usize> = RwSignal::new(0);
 
     view! {
         <li>
@@ -204,37 +232,73 @@ fn session_row(
                 </button>
                 <button
                     type="button"
+                    id=trigger_id
                     class="session-menu-button"
                     aria-haspopup="menu"
                     aria-expanded=expanded_open
                     aria-label=format!("Actions for {title}")
                     on:click=move |_| {
-                        let next = if menu_open.get() == Some(menu_id.clone()) { None } else { Some(menu_id.clone()) };
-                        menu_open.set(next);
+                        let opening = menu_open.get() != Some(menu_id.clone());
+                        menu_open.set(if opening { Some(menu_id.clone()) } else { None });
+                        if opening {
+                            focus_idx.set(0);
+                            let first = menu_item_id(&menu_id, 0);
+                            set_timeout(move || focus_by_id(&first), Duration::ZERO);
+                        }
                     }
                 >
                     "…"
                 </button>
             </div>
             <Show when=is_menu_open.clone()>
-                <ul class="session-menu" role="menu">
+                <ul
+                    class="session-menu"
+                    role="menu"
+                    on:keydown=move |ev: KeyboardEvent| {
+                        let pressed = ev.key();
+                        if pressed == "Escape" {
+                            ev.prevent_default();
+                            menu_open.set(None);
+                            trigger_dom.with_value(|id| focus_by_id(id));
+                        } else if let Some(next) = next_menu_index(focus_idx.get_untracked(), &pressed, item_count) {
+                            ev.prevent_default();
+                            focus_idx.set(next);
+                            item_dom.with_value(|ids| {
+                                if let Some(id) = ids.get(next) {
+                                    focus_by_id(id);
+                                }
+                            });
+                        }
+                    }
+                >
                     {items
                         .iter()
-                        .map(|item| {
-                            let item = *item;
+                        .copied()
+                        .enumerate()
+                        .map(|(index, item)| {
                             let sid = session_for_menu.id.clone();
                             let current = session_for_menu.title.clone();
                             let label = item_label(item);
                             let is_archive = item == MenuItem::Archive;
+                            let disabled = is_archive && !archive_hint.is_empty();
+                            let dom_id = menu_item_id(&sid, index);
                             view! {
                                 <li role="none">
                                     <button
                                         type="button"
                                         role="menuitem"
-                                        disabled=is_archive && !archive_hint.is_empty()
+                                        id=dom_id
+                                        tabindex=move || if focus_idx.get() == index { "0" } else { "-1" }
+                                        aria-disabled=if disabled { "true" } else { "false" }
                                         title=if is_archive { archive_hint } else { "" }
                                         on:click=move |_| {
+                                            if disabled {
+                                                return;
+                                            }
                                             menu_open.set(None);
+                                            if item != MenuItem::Delete {
+                                                focus_by_id(&menu_button_id(&sid));
+                                            }
                                             run_menu_item(ctx, item, sid.clone(), current.clone(), renaming, dialog);
                                         }
                                     >
@@ -325,47 +389,64 @@ fn rename_field(
     }
 }
 
-/// The delete confirmation dialog, rendered only while one is open.
+/// The delete confirmation dialog, rendered only while one is open. Focus is trapped inside it, Escape cancels, and
+/// focus returns to the menu trigger of the session it was opened for.
 fn delete_dialog(ctx: Ctx, dialog: RwSignal<DeleteDialog>) -> impl IntoView {
     move || match dialog.get() {
         DeleteDialog::Closed => None,
-        DeleteDialog::Confirming(_) => Some(view! {
-            <div
-                role="alertdialog"
-                aria-modal="true"
-                aria-labelledby="delete-session-question"
-                class="dialog"
-                on:keydown=move |ev: KeyboardEvent| {
-                    if ev.key() == "Escape" {
-                        let (next, _) = step_delete(dialog.get(), DeleteStep::Cancel);
-                        dialog.set(next);
-                    }
-                }
-            >
-                <p id="delete-session-question">{DELETE_QUESTION}</p>
-                <button
-                    type="button"
-                    on:click=move |_| {
-                        let (next, _) = step_delete(dialog.get(), DeleteStep::Cancel);
-                        dialog.set(next);
-                    }
-                >
-                    "Cancel"
-                </button>
-                <button
-                    type="button"
-                    class="danger"
-                    on:click=move |_| {
-                        let (next, done) = step_delete(dialog.get(), DeleteStep::Confirm);
-                        dialog.set(next);
-                        if let Some(session) = done {
-                            delete(ctx, session);
+        DeleteDialog::Confirming(id) => {
+            let return_to = menu_button_id(&id);
+            // Focus starts on Cancel, so an accidental Enter cannot delete.
+            set_timeout(move || focus_by_id(DELETE_DIALOG_BUTTONS[0]), Duration::ZERO);
+            let close = move || {
+                let (next, _) = step_delete(dialog.get(), DeleteStep::Cancel);
+                dialog.set(next);
+                focus_by_id(&return_to);
+            };
+            let close_for_escape = close.clone();
+            let close_for_button = close.clone();
+            Some(view! {
+                <div
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="delete-session-question"
+                    class="dialog"
+                    on:keydown=move |ev: KeyboardEvent| match ev.key().as_str() {
+                        "Escape" => {
+                            ev.prevent_default();
+                            close_for_escape();
                         }
+                        "Tab" => {
+                            ev.prevent_default();
+                            trap_tab(ev.shift_key());
+                        }
+                        _ => {}
                     }
                 >
-                    "Delete"
-                </button>
-            </div>
-        }),
+                    <p id="delete-session-question">{DELETE_QUESTION}</p>
+                    <button
+                        type="button"
+                        id=DELETE_DIALOG_BUTTONS[0]
+                        on:click=move |_| close_for_button()
+                    >
+                        "Cancel"
+                    </button>
+                    <button
+                        type="button"
+                        id=DELETE_DIALOG_BUTTONS[1]
+                        class="danger"
+                        on:click=move |_| {
+                            let (next, done) = step_delete(dialog.get(), DeleteStep::Confirm);
+                            dialog.set(next);
+                            if let Some(session) = done {
+                                delete(ctx, session);
+                            }
+                        }
+                    >
+                        "Delete"
+                    </button>
+                </div>
+            })
+        }
     }
 }

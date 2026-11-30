@@ -11,7 +11,7 @@ The sidebar lists your sessions grouped by project. Click a session to open it i
 
 ## Session menu
 
-Open a session's menu with the "…" button next to it. The items depend on the session:
+Open a session's menu with the "…" button next to it. Arrow Down and Arrow Up move between the items and wrap at the ends; Home and End jump to the first and last item. Enter or Space chooses the focused item, and Escape closes the menu and returns focus to the "…" button. The items depend on the session:
 
 - Rename: edit the name in place. Enter saves, Escape cancels. A name has 1 to 200 characters.
 - Archive: stops the session and moves it to the archived list. It is unavailable while the agent is working; stop the session first.
@@ -19,7 +19,7 @@ Open a session's menu with the "…" button next to it. The items depend on the 
 - Resume: starts a closed or failed session again without sending a message.
 - Delete: asks for confirmation, then removes the session, its transcript and its attachments permanently.
 
-Delete asks for confirmation in a dialog; press Cancel or Escape in the dialog to keep the session.
+Delete asks for confirmation in a dialog. Focus stays inside the dialog: Tab and Shift+Tab cycle between Cancel and Delete. Escape cancels. Cancel and Escape return focus to the "…" button of the session; after a delete, focus moves to the page because that button is removed with the session.
 
 ## New session
 

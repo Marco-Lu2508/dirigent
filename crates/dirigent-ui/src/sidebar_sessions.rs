@@ -268,6 +268,54 @@ pub fn create_request(agent: AgentId, project: Option<ProjectId>) -> CreateSessi
     CreateSessionRequest { project_id: project, ..CreateSessionRequest::new(agent) }
 }
 
+/// Index of the menu item a key moves the focus to, or `None` when the key does not move it.
+///
+/// `current` is the focused item; arrow keys wrap around, Home and End jump to the ends.
+#[must_use]
+pub fn next_menu_index(current: usize, key: &str, len: usize) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    let last = len - 1;
+    match key {
+        "ArrowDown" => Some(if current >= last { 0 } else { current + 1 }),
+        "ArrowUp" => Some(if current == 0 || current > last { last } else { current - 1 }),
+        "Home" => Some(0),
+        "End" => Some(last),
+        _ => None,
+    }
+}
+
+/// Index reached by Tab (or Shift+Tab, `backwards`) inside a focus trap of `len` elements. Wraps at both ends.
+#[must_use]
+pub fn focus_cycle(current: usize, len: usize, backwards: bool) -> usize {
+    if len == 0 {
+        return 0;
+    }
+    if backwards {
+        if current == 0 || current >= len { len - 1 } else { current - 1 }
+    } else if current + 1 >= len {
+        0
+    } else {
+        current + 1
+    }
+}
+
+/// DOM ids of the delete dialog's buttons, in Tab order.
+pub const DELETE_DIALOG_BUTTONS: [&str; 2] = ["delete-dialog-cancel", "delete-dialog-confirm"];
+
+/// DOM id of a session's menu trigger; focus returns here when its menu or dialog closes.
+#[must_use]
+pub fn menu_button_id(session: &SessionId) -> String {
+    format!("session-menu-btn-{session}")
+}
+
+/// DOM id of the menu item at `index` of a session's menu.
+#[must_use]
+pub fn menu_item_id(session: &SessionId, index: usize) -> String {
+    format!("session-menu-{session}-{index}")
+}
+
 #[cfg(test)]
 mod tests {
     use dirigent_types::{AgentInfo, AgentProtocol, GeneralSettings, ProjectInfo};
@@ -472,6 +520,41 @@ mod tests {
         let defaults = new_session_defaults(&general, &agents, &projects);
         assert_eq!(defaults.agent, Some(AgentId::new("b")));
         assert_eq!(defaults.project, None);
+    }
+
+    #[test]
+    fn next_menu_index_moves_wraps_and_jumps() {
+        assert_eq!(next_menu_index(0, "ArrowDown", 3), Some(1));
+        assert_eq!(next_menu_index(2, "ArrowDown", 3), Some(0));
+        assert_eq!(next_menu_index(0, "ArrowUp", 3), Some(2));
+        assert_eq!(next_menu_index(2, "ArrowUp", 3), Some(1));
+        assert_eq!(next_menu_index(1, "Home", 3), Some(0));
+        assert_eq!(next_menu_index(0, "End", 3), Some(2));
+        // A stale index past the end starts from the matching edge.
+        assert_eq!(next_menu_index(9, "ArrowDown", 3), Some(0));
+        assert_eq!(next_menu_index(9, "ArrowUp", 3), Some(2));
+        assert_eq!(next_menu_index(0, "Enter", 3), None);
+        assert_eq!(next_menu_index(0, "ArrowDown", 0), None);
+    }
+
+    #[test]
+    fn focus_cycle_wraps_in_both_directions() {
+        assert_eq!(focus_cycle(0, 2, false), 1);
+        assert_eq!(focus_cycle(1, 2, false), 0);
+        assert_eq!(focus_cycle(0, 2, true), 1);
+        assert_eq!(focus_cycle(1, 2, true), 0);
+        assert_eq!(focus_cycle(7, 2, false), 0);
+        assert_eq!(focus_cycle(0, 0, false), 0);
+    }
+
+    #[test]
+    fn menu_and_dialog_ids_are_distinct() {
+        let a = SessionId::new("a");
+        let b = SessionId::new("b");
+        assert_ne!(menu_item_id(&a, 0), menu_item_id(&a, 1));
+        assert_ne!(menu_item_id(&a, 0), menu_item_id(&b, 0));
+        assert_ne!(menu_button_id(&a), menu_item_id(&a, 0));
+        assert_eq!(DELETE_DIALOG_BUTTONS.len(), 2);
     }
 
     #[test]

@@ -4,12 +4,14 @@ use dirigent_history::index::Snippet;
 use dirigent_history::{CatalogEntry, SessionMeta};
 use dirigent_types::{HistorySession, HistorySnippet, SessionId};
 
-/// The wire form of a catalog entry. `resumable` stays false until `HISTORY_OPEN` exists.
+/// The wire form of a catalog entry. `resumable` is true for a top-level session with a working directory, which
+/// `HISTORY_OPEN` can continue through the agent's resume.
 #[must_use]
 pub(super) fn session(entry: &CatalogEntry) -> HistorySession {
     let mut out = meta_session(&entry.meta);
     out.project.clone_from(&entry.project);
     out.dirigent_session = entry.dirigent_session.as_deref().map(SessionId::new);
+    out.resumable = entry.meta.parent.is_none() && entry.meta.cwd.is_some();
     out
 }
 

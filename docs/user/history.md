@@ -1,7 +1,7 @@
 # History
 
 History lists the sessions your agents recorded in earlier runs, grouped by project. Search finds text inside them,
-and you can read a session's transcript. Continuing a past session in Dirigent is not available yet (see Not yet).
+you can read a session's transcript, and you can continue one in Dirigent (see Continuing a past session).
 
 ## Browsing
 
@@ -38,8 +38,16 @@ The status line under the controls shows one of these:
 
 The list reloads by itself when the index changes.
 
+## Continuing a past session
+
+Open a transcript and select "Open live session" to continue it in Dirigent. Dirigent creates a session for the same
+agent and folder, with the earlier conversation as its starting point, and shows it in the Sessions pane. Nothing
+starts until you send a message: then the agent resumes the earlier session. Opening the same past session again
+shows the session you already have, not a copy.
+
+The button is not shown for sub-agent sessions or for sessions with no working folder.
+
 ## Not yet
 
-- "Open live session" comes with HI-H22b. Until then a past session can be read but not continued in Dirigent.
 - There are no agent or model filters in the page yet.
 - Sessions older than the newest 200 are reachable through search only.

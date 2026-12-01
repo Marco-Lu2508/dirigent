@@ -4,10 +4,23 @@ use dirigent_protocol::api::{
     HistoryListRequest, HistoryListResponse, HistoryRef, HistorySearchRequest, HistorySearchResponse,
     HistoryStatusResponse, HistoryTranscriptResponse,
 };
-use dirigent_protocol::routes::{HISTORY_LIST, HISTORY_SEARCH, HISTORY_STATUS, HISTORY_TRANSCRIPT};
+use dirigent_protocol::routes::{
+    HISTORY_LIST, HISTORY_OPEN, HISTORY_SEARCH, HISTORY_STATUS, HISTORY_TRANSCRIPT,
+};
+use dirigent_types::SessionInfo;
 use serde_json::json;
 
 use crate::api::{CommandError, post};
+
+/// Opens a history session as a Dirigent session (`history/open`); the agent resumes on the first message.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures and non-2xx responses (for example a sub-agent session).
+pub async fn open(csrf: &str, key: &str) -> Result<SessionInfo, CommandError> {
+    let body = HistoryRef { key: key.to_owned() };
+    post(HISTORY_OPEN, Some(csrf), &body).await
+}
 
 /// One page of sessions, newest first (`history/list`).
 ///

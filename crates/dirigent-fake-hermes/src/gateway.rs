@@ -63,12 +63,29 @@ async fn peek_head(stream: &TcpStream) -> std::io::Result<String> {
 async fn handle(mut stream: TcpStream, gateway: Arc<Gateway>) -> std::io::Result<()> {
     let head = peek_head(&stream).await?;
     if head.to_ascii_lowercase().contains("upgrade: websocket") {
-        serve_ws(stream, gateway).await
-    } else {
-        let mut consumed = vec![0_u8; head.len().min(8192)];
-        stream.read_exact(&mut consumed).await?;
-        serve_http(stream, &head, &gateway).await
+        return serve_ws(stream, gateway).await;
     }
+    // Consume exactly the head, then the body that its Content-Length announces.
+    let head_len = head.find("\r\n\r\n").map_or(head.len(), |end| end + 4);
+    let mut consumed = vec![0_u8; head_len];
+    stream.read_exact(&mut consumed).await?;
+    let mut body = vec![0_u8; content_length(&head)];
+    stream.read_exact(&mut body).await?;
+    serve_http(stream, &head, &body, &gateway).await
+}
+
+/// The `Content-Length` of a request head, capped at 1 MiB; 0 when absent.
+fn content_length(head: &str) -> usize {
+    head.lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim()
+                .eq_ignore_ascii_case("content-length")
+                .then(|| value.trim().parse::<usize>().ok())
+                .flatten()
+        })
+        .unwrap_or(0)
+        .min(1 << 20)
 }
 
 /// Accepts the WebSocket upgrade, checking the subprotocols and the ticket, then answers JSON-RPC.
@@ -150,33 +167,59 @@ pub fn rpc_reply(text: &str, gateway: &Gateway) -> String {
     json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string()
 }
 
-/// Answers one native HTTP request. Requires a fresh `native-http` ticket and no browser `Origin`.
-async fn serve_http(mut stream: TcpStream, head: &str, gateway: &Gateway) -> std::io::Result<()> {
+/// Answers one native HTTP request. Requires a fresh `native-http` ticket and no browser `Origin`. A GET reads the
+/// model; any other method is a write, which the admin routes record and answer.
+async fn serve_http(
+    mut stream: TcpStream,
+    head: &str,
+    body: &[u8],
+    gateway: &Gateway,
+) -> std::io::Result<()> {
     let mut lines = head.split("\r\n");
-    let target = lines.next().unwrap_or_default().split_whitespace().nth(1).unwrap_or("/").to_owned();
+    let mut request_line = lines.next().unwrap_or_default().split_whitespace();
+    let method = request_line.next().unwrap_or("GET").to_owned();
+    let target = request_line.next().unwrap_or("/").to_owned();
     let headers: Vec<(String, String)> = lines
         .take_while(|l| !l.is_empty())
         .filter_map(|l| l.split_once(':').map(|(k, v)| (k.trim().to_ascii_lowercase(), v.trim().to_owned())))
         .collect();
     let header = |name: &str| headers.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
     let path = target.split('?').next().unwrap_or("/").to_owned();
+    let query = target.split_once('?').map_or("", |(_, query)| query).to_owned();
+    let ticket = header(HTTP_TICKET_HEADER).unwrap_or_default();
 
-    let (status, body) = if header("origin").is_some() {
-        ("403 Forbidden", json!({"error": "browser origin refused"}))
-    } else if !header(HTTP_TICKET_HEADER).is_some_and(|t| gateway.tickets.redeem(&t, "native-http")) {
-        ("401 Unauthorized", json!({"error": "ticket refused"}))
-    } else {
-        match model::http_body(&path, &gateway.home) {
-            Some(body) => ("200 OK", body),
-            None => ("404 Not Found", json!({"error": "no route"})),
+    let (status, reply) = if header("origin").is_some() {
+        (403, json!({"error": "browser origin refused"}))
+    } else if !gateway.tickets.redeem(&ticket, "native-http") {
+        (401, json!({"error": "ticket refused"}))
+    } else if method == "GET" {
+        match model::http_body(&path, &query, &gateway.home) {
+            Some(answer) => (200, answer),
+            None => (404, json!({"error": "no route"})),
         }
+    } else {
+        model::admin_write(&gateway.home, &method, &target, &ticket, body)
     };
-    let text = body.to_string();
+    let text = reply.to_string();
     let response = format!(
-        "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}",
+        "HTTP/1.1 {}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}",
+        status_line(status),
         text.len()
     );
     stream.write_all(response.as_bytes()).await
+}
+
+/// The status line of a status code the fake answers with.
+fn status_line(status: u16) -> &'static str {
+    match status {
+        200 => "200 OK",
+        400 => "400 Bad Request",
+        401 => "401 Unauthorized",
+        403 => "403 Forbidden",
+        404 => "404 Not Found",
+        405 => "405 Method Not Allowed",
+        _ => "500 Internal Server Error",
+    }
 }
 
 /// Builds a handshake rejection with a plain-text body.

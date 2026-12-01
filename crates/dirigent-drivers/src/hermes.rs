@@ -7,6 +7,7 @@
 //! start-up time. Memory, skills and cron jobs are reached through Hermes' own API only, never through its files.
 
 mod actor;
+mod admin;
 mod spare;
 mod subagents;
 
@@ -187,13 +188,13 @@ impl AgentDriver for HermesDriver {
 
     fn agent_request(
         &self,
-        _profile: Option<String>,
+        profile: Option<String>,
         request: AgentRequest,
     ) -> BoxFuture<'_, Result<AgentResponse, DriverError>> {
         Box::pin(async move {
             match request {
                 AgentRequest::Profiles => self.profiles().await.map(AgentResponse::Profiles),
-                other => Err(DriverError::Unsupported(other.feature_name().to_owned())),
+                other => admin::serve(self, profile, other).await,
             }
         })
     }

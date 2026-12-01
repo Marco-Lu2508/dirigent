@@ -1,0 +1,29 @@
+[package]
+name = "dirigent-fake-llm"
+description = "A scripted OpenAI-compatible chat completions server for tests. Loopback only, never calls a model."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[[bin]]
+name = "dirigent-fake-llm"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

@@ -31,6 +31,8 @@ mod session;
 mod shared;
 mod stderr;
 mod supervisor;
+#[cfg(feature = "test-seams")]
+pub mod tap;
 mod tool_map;
 mod transport;
 

@@ -1,0 +1,68 @@
+# Runs the real, pinned Hermes Agent contract suite nightly. Only this job installs Hermes; nothing else in CI does.
+# The committed fixtures (crates/dirigent-fake-hermes/tests/fixtures/hermes-contract) are compared with what the pinned
+# Hermes produces. When the directory does not exist yet, the job records it (DIRIGENT_RECORD=1), uploads it as the
+# artifact `hermes-contract-fixtures` and fails, so that a person commits the recording.
+name: hermes-contract
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hermes-contract-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FIXTURE_DIR: crates/dirigent-fake-hermes/tests/fixtures/hermes-contract
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - uses: astral-sh/setup-uv@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - name: Decide between recording and comparing
+        id: mode
+        run: |
+          if [[ -d "$FIXTURE_DIR" ]]; then
+              echo "record=0" >> "$GITHUB_OUTPUT"
+          else
+              echo "record=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Hermes contract suite
+        env:
+          CI: "true"
+          HERMES_VERSION: "0.23.3"
+          DIRIGENT_RECORD: ${{ steps.mode.outputs.record }}
+        run: just hermes-contract
+      - name: Check the recorded fixture set
+        if: steps.mode.outputs.record == '1'
+        run: |
+          count="$(find "$FIXTURE_DIR" -name '*.json' | wc -l)"
+          if [[ "$count" -ne 7 ]]; then
+              echo "expected 7 recorded fixtures, found $count in $FIXTURE_DIR" >&2
+              exit 1
+          fi
+      - name: Upload the recorded fixtures
+        if: steps.mode.outputs.record == '1'
+        uses: actions/upload-artifact@v7
+        with:
+          name: hermes-contract-fixtures
+          path: ${{ env.FIXTURE_DIR }}
+          if-no-files-found: error
+      - name: Fail until the recording is committed
+        if: steps.mode.outputs.record == '1'
+        run: |
+          echo "The fixture directory $FIXTURE_DIR is missing. The job recorded it and uploaded the artifact 'hermes-contract-fixtures'. Download it, commit the files to $FIXTURE_DIR, and run the job again." >&2
+          exit 1

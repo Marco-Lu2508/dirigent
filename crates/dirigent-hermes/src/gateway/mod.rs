@@ -208,6 +208,18 @@ impl GatewayClient {
         };
         let outcome =
             tokio::time::timeout(self.request_timeout, exchange).await.map_err(|_| RpcError::Timeout)??;
+        #[cfg(feature = "test-seams")]
+        crate::exchange_tap::note(
+            "rpc",
+            method,
+            &params,
+            &match &outcome {
+                Ok(result) => result.clone(),
+                Err(failure) => {
+                    serde_json::json!({ "error": { "code": failure.code, "message": failure.message } })
+                }
+            },
+        );
         match outcome {
             Ok(result) => serde_json::from_value(result).map_err(|error| RpcError::Decode(error.to_string())),
             Err(failure) if matches!(failure.code, 4000 | 4001) => {

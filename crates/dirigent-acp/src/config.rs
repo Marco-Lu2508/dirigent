@@ -22,7 +22,7 @@ pub const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(90);
 /// What a session needs to start: the agent command and the directory it works in.
 ///
 /// Build it with [`AcpSessionConfig::new`] and the `with_*` methods, so that fields added later do not break callers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct AcpSessionConfig {
     /// The agent process to start.
@@ -38,6 +38,9 @@ pub struct AcpSessionConfig {
     /// When set, the handshake restores this agent session with `session/resume`, else `session/load` with the
     /// replay discarded, else `session/new`. Set by [`crate::AcpSession::start_resuming`].
     pub resume_session: Option<String>,
+    /// Frame observer on the ACP streams: every frame is reported to it in order. Test seam only.
+    #[cfg(feature = "test-seams")]
+    pub frame_observer: Option<crate::tap::Observer>,
 }
 
 impl AcpSessionConfig {
@@ -50,7 +53,17 @@ impl AcpSessionConfig {
             handshake_timeout: DEFAULT_HANDSHAKE_TIMEOUT,
             load_session: None,
             resume_session: None,
+            #[cfg(feature = "test-seams")]
+            frame_observer: None,
         }
+    }
+
+    /// Reports every ACP frame to `observer`, in order (test seam, `test-seams` feature only).
+    #[cfg(feature = "test-seams")]
+    #[must_use]
+    pub fn with_frame_observer(mut self, observer: crate::tap::Observer) -> Self {
+        self.frame_observer = Some(observer);
+        self
     }
 
     /// Sets the handshake timeout.

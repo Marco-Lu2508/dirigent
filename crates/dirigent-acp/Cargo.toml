@@ -24,5 +24,10 @@ uuid.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 
+[features]
+# Frame observer on the ACP byte streams (HM-H9): lets the contract suite record the raw JSON-RPC frames. Never in
+# release builds.
+test-seams = []
+
 [lints]
 workspace = true

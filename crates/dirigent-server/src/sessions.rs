@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::catalog::AgentDirectory;
 use dirigent_drivers::{AgentDriver, DriverError, SessionCommand, StartSession};
 use dirigent_protocol::api::ErrorCode;
 use dirigent_store::{Store, StoreError};
@@ -89,7 +90,7 @@ pub struct NewSession {
 
 /// Owns every live session: the drivers, the store, the event hub and the session hooks.
 pub struct SessionManager {
-    agents: HashMap<AgentId, Arc<dyn AgentDriver>>,
+    directory: Arc<dyn AgentDirectory>,
     store: Arc<Store>,
     hub: Arc<EventHub>,
     default_cwd: PathBuf,
@@ -101,18 +102,17 @@ pub struct SessionManager {
 }
 
 impl SessionManager {
-    /// A manager over the given drivers and hooks. `default_cwd` is used by sessions that do not name a directory.
+    /// A manager over the given directory and hooks. `default_cwd` is used by sessions that do not name a directory.
     #[must_use]
     pub fn new(
-        agents: Vec<Arc<dyn AgentDriver>>,
+        directory: Arc<dyn AgentDirectory>,
         store: Arc<Store>,
         hub: Arc<EventHub>,
         default_cwd: PathBuf,
         hooks: Vec<Arc<dyn SessionHook>>,
     ) -> Self {
-        let agents = agents.into_iter().map(|a| (a.info().id.clone(), a)).collect();
         Self {
-            agents,
+            directory,
             store,
             hub,
             default_cwd,
@@ -178,19 +178,19 @@ impl SessionManager {
     /// The configured agents, in no particular order.
     #[must_use]
     pub fn agents(&self) -> Vec<dirigent_types::AgentInfo> {
-        self.agents.values().map(|d| d.info().clone()).collect()
+        self.directory.list()
     }
 
     /// The driver of one configured agent.
     #[must_use]
     pub(crate) fn driver(&self, id: &AgentId) -> Option<Arc<dyn AgentDriver>> {
-        self.agents.get(id).cloned()
+        self.directory.driver(id)
     }
 
     /// Every configured driver, in no particular order.
     #[must_use]
     pub(crate) fn drivers(&self) -> Vec<Arc<dyn AgentDriver>> {
-        self.agents.values().cloned().collect()
+        self.directory.fixed_drivers()
     }
 
     /// The event hub this manager publishes to.
@@ -220,20 +220,20 @@ impl SessionManager {
     /// As [`SessionManager::create`], plus `NotFound` for an unknown project and `BadRequest` for a folder outside it.
     pub async fn create_with(self: &Arc<Self>, request: NewSession) -> Result<SessionInfo, HttpError> {
         let NewSession { agent_id, cwd, project_id, profile, resume } = request;
-        let driver = self
-            .agents
-            .get(&agent_id)
-            .cloned()
+        let name = self
+            .directory
+            .list()
+            .into_iter()
+            .find(|info| info.id == agent_id)
+            .map(|info| info.name)
             .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "agent not found"))?;
-        if !driver.info().available {
-            return Err(HttpError::new(ErrorCode::AgentUnavailable, "agent is not available"));
-        }
         let (cwd, project_id) = self.resolve_location(cwd, project_id).await?;
+        let prepared = self.directory.prepare(&agent_id, &cwd, None).await?;
         let now = now_ms();
         let info = SessionInfo {
             id: SessionId::new(uuid::Uuid::now_v7().to_string()),
             agent_id,
-            title: driver.info().name.clone(),
+            title: name,
             cwd: cwd.display().to_string(),
             state: SessionState::Starting,
             created_at_ms: now,
@@ -275,7 +275,9 @@ impl SessionManager {
         );
         let manager = Arc::clone(self);
         let id = info.id.clone();
-        tokio::spawn(async move { manager.start_driver(driver, id, cwd, resume, profile).await });
+        tokio::spawn(async move {
+            manager.start_driver(prepared.driver, id, prepared.start, resume, profile).await;
+        });
         Ok(info)
     }
 
@@ -295,9 +297,9 @@ impl SessionManager {
         );
         let manager = Arc::clone(self);
         let id = info.id.clone();
-        let cwd = PathBuf::from(&info.cwd);
+        let start = StartSession::new(&info.cwd);
         let profile = info.profile.clone();
-        tokio::spawn(async move { manager.start_driver(driver, id, cwd, None, profile).await });
+        tokio::spawn(async move { manager.start_driver(driver, id, start, None, profile).await });
     }
 
     /// Works out where a session runs. A project supplies the default folder; an explicit folder must lie inside
@@ -521,9 +523,9 @@ impl SessionManager {
         }
         let manager = Arc::clone(self);
         let id = id.clone();
-        let cwd = PathBuf::from(&info.cwd);
+        let start = StartSession::new(&info.cwd);
         let profile = info.profile.clone();
-        tokio::spawn(async move { manager.start_driver(driver, id, cwd, Some(binding), profile).await });
+        tokio::spawn(async move { manager.start_driver(driver, id, start, Some(binding), profile).await });
         Ok(true)
     }
 
@@ -533,11 +535,10 @@ impl SessionManager {
         self: Arc<Self>,
         driver: Arc<dyn AgentDriver>,
         id: SessionId,
-        cwd: PathBuf,
+        mut params: StartSession,
         resume: Option<AgentBinding>,
         profile: Option<String>,
     ) {
-        let mut params = StartSession::new(cwd);
         params.resume = resume;
         params.profile = profile;
         let handle = match driver.start_session(params).await {
@@ -572,10 +573,17 @@ mod emit_tests {
     //! `emit` is crate-private, so its acceptance test (CV-07 test 7) lives next to it.
     #![allow(clippy::expect_used, clippy::unwrap_used)]
     use super::*;
+    use crate::catalog::FixedDirectory;
     use dirigent_types::{ContextUsage, SessionEventKind, SessionId, SessionState};
 
     fn manager(store: Arc<Store>) -> Arc<SessionManager> {
-        Arc::new(SessionManager::new(vec![], store, Arc::new(EventHub::new()), PathBuf::from("/"), vec![]))
+        Arc::new(SessionManager::new(
+            Arc::new(FixedDirectory::new(vec![])),
+            store,
+            Arc::new(EventHub::new()),
+            PathBuf::from("/"),
+            vec![],
+        ))
     }
 
     #[tokio::test]

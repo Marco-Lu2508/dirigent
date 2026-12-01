@@ -133,7 +133,9 @@ async fn start_stored(state: &AppState, id: &SessionId) -> Result<(), HttpError>
     let sid = id.clone();
     let cwd = PathBuf::from(&info.cwd);
     let profile = info.profile.clone();
-    tokio::spawn(async move { manager.start_driver(driver, sid, cwd, resume, profile).await });
+    tokio::spawn(async move {
+        manager.start_driver(driver, sid, dirigent_drivers::StartSession::new(cwd), resume, profile).await;
+    });
     Ok(())
 }
 

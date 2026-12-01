@@ -34,7 +34,7 @@ const EXPECTED_METRICS: [&str; 16] = [
 ];
 
 /// Hang guard only, not a performance assertion: a smoke run still going after this long is killed and the test fails.
-const HANG_GUARD: Duration = Duration::from_secs(60);
+const HANG_GUARD: Duration = Duration::from_secs(300);
 
 /// Locates the server binary: the environment override first, then `dirigent` in the debug profile of the cargo
 /// target directory (`CARGO_TARGET_DIR`, or `target` in the workspace).

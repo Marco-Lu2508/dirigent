@@ -21,6 +21,7 @@ pub fn handle(
     message: Dispatch,
     cx: &ConnectionTo<Client>,
 ) -> Result<Handled<Dispatch>, Error> {
+    log_request(shared, &message);
     let has_models = shared.scenario.controls.as_ref().is_some_and(|c| c.legacy_models.is_some());
     if !has_models {
         return Ok(Handled::No { message, retry: false });
@@ -61,4 +62,19 @@ fn set_model(shared: &Shared, params: &serde_json::Value) -> Result<serde_json::
     let mut sessions = shared.sessions.lock().map_err(|_| Error::internal_error())?;
     controls::set_legacy_model(&shared.scenario, sessions.get_mut(&session_id), &model_id)?;
     Ok(serde_json::json!({}))
+}
+
+/// Appends the method of a `session/set_*` request to the scenario's `request_log`, when it names one.
+fn log_request(shared: &Shared, message: &Dispatch) {
+    let Some(path) = shared.scenario.controls.as_ref().and_then(|c| c.request_log.as_ref()) else {
+        return;
+    };
+    if let Dispatch::Request(req, _) = message
+        && req.method().starts_with("session/set_")
+        && let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path)
+    {
+        use std::io::Write;
+        // A failed write only loses a log line of a test helper.
+        let _ = writeln!(file, "{}", req.method());
+    }
 }

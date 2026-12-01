@@ -8,15 +8,16 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
     AuthCapabilities, ClientCapabilities, ClientSessionCapabilities, CompactionCapabilities,
-    FileSystemCapabilities, InitializeRequest, LoadSessionRequest, NewSessionRequest, ReadTextFileRequest,
-    ReadTextFileResponse, RequestPermissionRequest, SessionId, SessionNotification, SessionUpdate,
-    WriteTextFileRequest, WriteTextFileResponse,
+    FileSystemCapabilities, InitializeRequest, LoadSessionRequest, ReadTextFileRequest, ReadTextFileResponse,
+    RequestPermissionRequest, SessionId, SessionNotification, SessionUpdate, WriteTextFileRequest,
+    WriteTextFileResponse,
 };
 use agent_client_protocol::{Agent, Client, ConnectTo};
-use dirigent_types::AgentCapabilities;
+use dirigent_types::{AgentCapabilities, ControlKind, ControlSource, SessionEventKind};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::actor::{self, Command};
+use crate::controls;
 use crate::error::AcpError;
 use crate::fs;
 use crate::mapping;
@@ -72,6 +73,10 @@ async fn connect(
             async move |notification: SessionNotification, _cx| {
                 if notify_shared.muted.load(Ordering::SeqCst) && is_history(&notification.update) {
                     return Ok(());
+                }
+                let changed = lock(&notify_shared.controls).fold(&notification.update);
+                if let Some(snapshot) = changed.filter(|_| !notify_shared.muted.load(Ordering::SeqCst)) {
+                    notify_shared.emit(SessionEventKind::ControlsChanged(snapshot));
                 }
                 let events = lock(&notify_shared.mapper).map_update(notification.update);
                 for event in events {
@@ -198,17 +203,30 @@ async fn handshake(
         // The agent replays the conversation as updates before it answers; they reach the consumer as events.
         let loaded =
             cx.send_request(LoadSessionRequest::new(id.clone(), shared.cwd.clone())).block_task().await;
-        loaded.map_err(fail)?;
+        let loaded = loaded.map_err(fail)?;
+        controls::remember(shared, loaded.modes, loaded.config_options);
         id
     } else if let Some(wanted) = start.resume {
         let (id, outcome) = restore(cx, shared, &init, wanted).await.map_err(fail)?;
         resume = Some(outcome);
         id
     } else {
-        let created = cx.send_request(NewSessionRequest::new(shared.cwd.clone())).block_task().await;
-        created.map_err(fail)?.session_id
+        controls::new_session(cx, shared).await.map_err(fail)?
     };
-    Ok(Handshake { capabilities: mapping::capabilities(&init.agent_capabilities), session_id, resume })
+    let mut capabilities = mapping::capabilities(&init.agent_capabilities);
+    capabilities.set_model = settable_model(shared);
+    Ok(Handshake { capabilities, session_id, resume })
+}
+
+/// Whether the agent reports a model Dirigent can change (a config option or the legacy model list).
+fn settable_model(shared: &Shared) -> bool {
+    let snapshot = lock(&shared.controls).snapshot();
+    snapshot.is_some_and(|controls| {
+        controls.options.iter().any(|option| {
+            option.kind == ControlKind::Model
+                && matches!(option.source, ControlSource::ConfigOption | ControlSource::LegacyModel)
+        })
+    })
 }
 
 /// Classifies a `session/new` or `session/load` error: the authentication-required code carries the methods.

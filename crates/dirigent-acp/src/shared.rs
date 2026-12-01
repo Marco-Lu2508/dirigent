@@ -8,6 +8,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use dirigent_types::{PermissionRequestId, SessionEventKind};
 use tokio::sync::mpsc;
 
+use crate::controls::ControlState;
 use crate::event::AcpEvent;
 use crate::mapping::Mapper;
 use crate::permissions::Pending;
@@ -31,6 +32,8 @@ pub(crate) struct Shared {
     pub closed: AtomicBool,
     /// True while the replay of a restored session is dropped (`session/load` of a resume).
     pub muted: AtomicBool,
+    /// What the agent reports as session controls, and the snapshot last announced.
+    pub controls: Mutex<ControlState>,
     /// Canonical session working directory; agent file access is confined to it.
     pub cwd: PathBuf,
 }
@@ -45,6 +48,7 @@ impl Shared {
             busy: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             muted: AtomicBool::new(false),
+            controls: Mutex::new(ControlState::default()),
             cwd,
         }
     }

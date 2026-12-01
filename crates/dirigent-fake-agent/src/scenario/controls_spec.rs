@@ -20,6 +20,9 @@ pub struct ControlsSpec {
     /// Appends `[model=<v> mode=<v> effort=<v>]` to every agent message.
     #[serde(default)]
     pub echo_state_in_reply: bool,
+    /// File that receives the method of every `session/set_*` request, one per line, before it is handled.
+    #[serde(default)]
+    pub request_log: Option<std::path::PathBuf>,
 }
 
 /// Session modes with the current one.

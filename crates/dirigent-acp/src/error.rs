@@ -28,4 +28,7 @@ pub enum AcpError {
     /// that is not UTF-8). Nothing was sent.
     #[error("not supported by this agent: {0}")]
     Unsupported(String),
+    /// A control change was refused: the id or value is not offered, or the agent said no. Nothing was changed.
+    #[error("control change rejected: {0}")]
+    Rejected(String),
 }

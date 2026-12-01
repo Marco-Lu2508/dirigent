@@ -111,7 +111,8 @@ impl Mapper {
                 self.compactions.chunk(&chunk);
                 Vec::new()
             }
-            // Modes and config options are handled by the controls task; until then they are logged.
+            // Config options and modes are folded into the controls snapshot by the connection before this runs.
+            SessionUpdate::ConfigOptionUpdate(_) | SessionUpdate::CurrentModeUpdate(_) => Vec::new(),
             other => {
                 tracing::debug!(update = ?other, "ignoring session update that needs a later phase");
                 Vec::new()
@@ -245,6 +246,7 @@ pub(crate) fn capabilities(caps: &AcpCapabilities) -> AgentCapabilities {
         embedded_context: caps.prompt_capabilities.embedded_context,
         // session/cancel is part of ACP v1 baseline, so every agent supports it.
         cancel: true,
+        // True only once the agent has reported a model control; the connection sets it after `session/new`.
         set_model: false,
         steer: false,
         // The P1 flags stay off until the driver implements them.

@@ -88,7 +88,7 @@ fn builtins_match_the_registry_and_include_the_demo_when_present() {
     let without = builtin_specs(None);
     assert!(without.iter().all(|s| s.id != "demo"));
     let ids: Vec<&str> = without.iter().map(|s| s.id.as_str()).collect();
-    for expected in ["claude-code", "codex", "gemini", "opencode", "pi", "hermes", "prime"] {
+    for expected in ["claude-code", "codex", "gemini", "opencode", "pi", "hermes", "prime-acp"] {
         assert!(ids.contains(&expected), "missing built-in {expected}");
     }
     let with = builtin_specs(Some(Path::new("/opt/x/dirigent-fake-agent")));
@@ -119,4 +119,17 @@ fn preflight_finds_executables_on_path_and_rejects_others() {
     assert!(!preflight("definitely-missing-agent-xyz", Some(&path_var)));
     assert!(!preflight("", Some(&path_var)));
     assert!(!preflight("my-agent", None), "no PATH means nothing resolves");
+}
+
+#[test]
+fn missing_file_gives_the_native_prime_entry_with_spawn_if_absent() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = dir.path().join("agents.toml");
+    let primes = dirigent_server::agents_config::load_prime_agents(&path).expect("missing is not an error");
+    assert_eq!(primes.len(), 1, "one native Prime entry: {primes:?}");
+    let native = &primes[0];
+    assert_eq!(native.id, "prime");
+    assert_eq!(native.name, "Prime Agent (native)");
+    assert_eq!(native.command, "prime-agent");
+    assert_eq!(native.spawn, dirigent_prime::SpawnPolicy::IfAbsent);
 }

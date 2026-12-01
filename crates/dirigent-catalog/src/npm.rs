@@ -199,7 +199,8 @@ async fn run_npm(
         .env("PATH", prepend_path(&node.bin_dir))
         .env("NPM_CONFIG_USERCONFIG", rc.join("user.npmrc"))
         .env("NPM_CONFIG_GLOBALCONFIG", rc.join("global.npmrc"))
-        .stdin(Stdio::null());
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
     if let Some(home) = &env.home {
         command.env("HOME", home);
     }

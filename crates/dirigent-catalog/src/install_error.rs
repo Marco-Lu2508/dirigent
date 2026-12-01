@@ -115,6 +115,24 @@ pub enum InstallError {
     /// A local file-system failure in the install prefix.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
+    /// Another install, update or uninstall of this agent holds the lock, possibly in another process.
+    #[error("another operation on this agent is running")]
+    Busy,
+    /// The new version started but failed its check. It was removed and the previous version stays active.
+    #[error("the new version failed its check: {0}")]
+    VerifyFailed(String),
+    /// The active version cannot be removed while others are installed.
+    #[error("version {0} is active; activate another version first")]
+    ActiveVersion(String),
+    /// The agent, or this version of it, has no managed install.
+    #[error("not installed: {0}")]
+    NotInstalled(String),
+    /// The job was cancelled.
+    #[error("cancelled")]
+    Cancelled,
+    /// A version or agent name is not one plain path component.
+    #[error("invalid name: {0:?}")]
+    InvalidName(String),
     /// This install method is not implemented for the requested setting.
     #[error("unsupported: {0}")]
     Unsupported(&'static str),

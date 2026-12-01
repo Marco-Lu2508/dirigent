@@ -178,6 +178,21 @@ pub fn finish_turn(shared: &Shared) {
     }
 }
 
+/// Handles `logout`: forgets the sign-in and removes the state file.
+///
+/// # Errors
+/// Returns `method_not_found` when the scenario does not advertise logout.
+pub fn logout(shared: &Shared) -> Result<(), Error> {
+    let Some(auth) = shared.scenario.auth.as_ref().filter(|a| a.logout) else {
+        return Err(Error::method_not_found());
+    };
+    shared.authenticated.store(false, Ordering::Relaxed);
+    if let Some(path) = &auth.state_file {
+        let _ = std::fs::remove_file(path);
+    }
+    Ok(())
+}
+
 /// Marks the agent authenticated, resets the turn counter and writes the state file, if any.
 pub fn mark_authenticated(shared: &Shared, state_file: Option<PathBuf>) {
     shared.authenticated.store(true, Ordering::Relaxed);

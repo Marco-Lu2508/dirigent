@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 
 use agent_client_protocol::v1::schema::{
     AuthenticateRequest, AuthenticateResponse, CancelNotification, ContentBlock, InitializeRequest,
-    LoadSessionRequest, NewSessionRequest, PromptRequest, PromptResponse, ResumeSessionRequest,
-    SetSessionConfigOptionRequest, SetSessionModeRequest, SetSessionModeResponse,
+    LoadSessionRequest, LogoutRequest, LogoutResponse, NewSessionRequest, PromptRequest, PromptResponse,
+    ResumeSessionRequest, SetSessionConfigOptionRequest, SetSessionModeRequest, SetSessionModeResponse,
 };
 use agent_client_protocol::v1::{ConnectionTo, Dispatch};
 use agent_client_protocol::{Agent, Client, Stdio};
@@ -46,8 +46,10 @@ pub struct Shared {
 ///
 /// # Errors
 /// Returns an error if the ACP connection fails.
+#[allow(clippy::too_many_lines)] // one flat list of handler registrations
 pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
     if scenario.crash_on_start {
+        eprintln!("dirigent-fake-agent: crash_on_start");
         std::process::exit(1);
     }
     let shared = Arc::new(Shared {
@@ -67,6 +69,7 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
     let legacy_shared = shared.clone();
     let resume_shared = shared.clone();
     let auth_shared = shared.clone();
+    let logout_shared = shared.clone();
     let mode_shared = shared.clone();
     let config_shared = shared.clone();
     let prompt_shared = shared.clone();
@@ -90,6 +93,13 @@ pub async fn serve(scenario: Scenario) -> agent_client_protocol::Result<()> {
                     login::mark_authenticated(&auth_shared, state_file);
                     responder.respond(AuthenticateResponse::new())
                 }
+                Err(error) => responder.respond_with_error(error),
+            },
+            agent_client_protocol::on_receive_request!(),
+        )
+        .on_receive_request(
+            async move |_req: LogoutRequest, responder, _cx| match login::logout(&logout_shared) {
+                Ok(()) => responder.respond(LogoutResponse::new()),
                 Err(error) => responder.respond_with_error(error),
             },
             agent_client_protocol::on_receive_request!(),

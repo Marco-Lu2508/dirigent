@@ -325,7 +325,7 @@ const OWN_ENV_PREFIX: &[u8] = b"DIRIGENT_";
 /// A spawn that fails with `ETXTBSY` is retried briefly: an executable that is still open for writing somewhere cannot
 /// be executed, which happens while an upgrade replaces the agent's launcher script, and in tests when another thread
 /// forks while a script is being written (the forked child holds the write descriptor until its own `exec`).
-async fn spawn_agent(command: &AgentCommand, cwd: &Path) -> Result<Child, AcpError> {
+pub(crate) async fn spawn_agent(command: &AgentCommand, cwd: &Path) -> Result<Child, AcpError> {
     const ETXTBSY: i32 = 26;
     const ATTEMPTS: u32 = 6;
     let mut attempt = 0;

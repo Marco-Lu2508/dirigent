@@ -31,6 +31,7 @@ pub async fn initialize(shared: &Shared, req: &InitializeRequest) -> InitializeR
     InitializeResponse::new(req.protocol_version)
         .agent_capabilities(login::agent_capabilities(&shared.scenario))
         .auth_methods(login::auth_methods(&shared.scenario, caps.auth.terminal))
+        .agent_info(agent_client_protocol::v1::schema::Implementation::new("dirigent-fake-agent", "0.1.0"))
 }
 
 /// Handles `session/resume`.

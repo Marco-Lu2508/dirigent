@@ -98,11 +98,19 @@ impl Actor {
                 self.close().await;
                 false
             }
-            // Attachments, steering, compaction, controls and questions arrive with the P1 ACP tasks (CV-03,
+            SessionCommand::SetControl { control_id, value, reply } => {
+                // Switching during a turn is allowed; the snapshot (`ControlsChanged`) confirms it.
+                let session = self.session.clone();
+                tokio::spawn(async move {
+                    let result = session.set_control(&control_id, value).await.map_err(control_error);
+                    let _ = reply.send(result);
+                });
+                true
+            }
+            // Steering, compaction and questions arrive with the P1 ACP tasks (CV-03,
             // CV-04, CV-07, AGT-03, H4); until then the caller learns that this driver does not support them.
             command @ (SessionCommand::Steer { .. }
             | SessionCommand::Compact { .. }
-            | SessionCommand::SetControl { .. }
             | SessionCommand::AnswerQuestion { .. }
             | SessionCommand::Subagent { .. }
             | SessionCommand::Extension { .. }
@@ -195,6 +203,15 @@ impl Actor {
             AcpEvent::Exited { reason } => self.fail(reason).await,
             AcpEvent::Update(kind) => self.forward_update(kind).await,
         }
+    }
+}
+
+/// Maps a failed control change: a refusal stays a refusal, a gone agent is `Closed`.
+fn control_error(error: AcpError) -> DriverError {
+    match error {
+        AcpError::Rejected(reason) => DriverError::Rejected(reason),
+        AcpError::Closed => DriverError::Closed,
+        other => DriverError::Protocol(other.to_string()),
     }
 }
 

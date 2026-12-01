@@ -4,11 +4,12 @@ use std::sync::atomic::Ordering;
 
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
-    InitializeResponse, LoadSessionRequest, NewSessionRequest, ResumeSessionRequest, SessionId,
+    InitializeResponse, LoadSessionRequest, ResumeSessionRequest, SessionId,
 };
 use agent_client_protocol::{Agent, Error};
 
 use crate::connection::AUTH_REQUIRED_CODE;
+use crate::controls;
 use crate::shared::Shared;
 
 /// The agent call that restored a session.
@@ -48,12 +49,22 @@ pub(crate) async fn restore(
     let caps = &init.agent_capabilities;
     let attempt = if caps.session_capabilities.resume.is_some() {
         let request = ResumeSessionRequest::new(id.clone(), shared.cwd.clone());
-        Some((ResumeVia::Resume, cx.send_request(request).block_task().await.map(|_| ())))
+        Some((
+            ResumeVia::Resume,
+            cx.send_request(request)
+                .block_task()
+                .await
+                .map(|r| controls::remember(shared, r.modes, r.config_options)),
+        ))
     } else if caps.load_session {
         // The replayed history must not reach the consumer: mute until the agent has answered.
         shared.muted.store(true, Ordering::SeqCst);
         let request = LoadSessionRequest::new(id.clone(), shared.cwd.clone());
-        let loaded = cx.send_request(request).block_task().await.map(|_| ());
+        let loaded = cx
+            .send_request(request)
+            .block_task()
+            .await
+            .map(|r| controls::remember(shared, r.modes, r.config_options));
         shared.muted.store(false, Ordering::SeqCst);
         Some((ResumeVia::Load, loaded))
     } else {
@@ -65,8 +76,8 @@ pub(crate) async fn restore(
         Some((_, Err(error))) => describe(&error),
         None => "the agent supports neither session/resume nor session/load".to_owned(),
     };
-    let created = cx.send_request(NewSessionRequest::new(shared.cwd.clone())).block_task().await?;
-    Ok((created.session_id, ResumeOutcome::Fresh { reason }))
+    let created = controls::new_session(cx, shared).await?;
+    Ok((created, ResumeOutcome::Fresh { reason }))
 }
 
 /// The agent's message of an error, with its data when that is a string.

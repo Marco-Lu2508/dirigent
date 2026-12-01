@@ -5,10 +5,13 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use agent_client_protocol::Agent;
 use agent_client_protocol::v1::ConnectionTo;
-use agent_client_protocol::v1::schema::{CancelNotification, ContentBlock, PromptRequest, SessionId};
-use dirigent_types::{NoticeLevel, SessionEventKind, StopReason, TranscriptItem};
+use agent_client_protocol::v1::schema::{
+    CancelNotification, ContentBlock, PromptRequest, SessionConfigOptionValue, SessionId,
+    SetSessionConfigOptionRequest, SetSessionModeRequest,
+};
+use agent_client_protocol::{Agent, UntypedMessage};
+use dirigent_types::{NoticeLevel, SessionControls, SessionEventKind, StopReason, TranscriptItem};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::error::AcpError;
@@ -38,6 +41,29 @@ pub(crate) enum Command {
         /// Receives the outcome of sending the notification.
         reply: oneshot::Sender<Result<(), AcpError>>,
     },
+    /// Changes one control with the call its source needs. The reply arrives when the agent has answered.
+    SetControl {
+        /// The validated change.
+        change: ControlChange,
+        /// Receives the outcome.
+        reply: oneshot::Sender<Result<(), AcpError>>,
+    },
+}
+
+/// A validated control change, ready to be sent.
+#[derive(Debug, Clone)]
+pub(crate) enum ControlChange {
+    /// `session/set_config_option`.
+    Config {
+        /// The option id.
+        id: String,
+        /// The new value.
+        value: SessionConfigOptionValue,
+    },
+    /// `session/set_mode`.
+    Mode(String),
+    /// The untyped `session/set_model`.
+    LegacyModel(String),
 }
 
 /// Serves commands until every sender is dropped. Each prompt is driven from its own spawned task.
@@ -52,6 +78,9 @@ pub(crate) async fn serve(
             Command::Prompt { blocks, reply } => start_prompt(&cx, &shared, &session_id, blocks, reply),
             Command::SidePrompt { blocks, reply } => {
                 start_side_prompt(&cx, &shared, &session_id, blocks, reply);
+            }
+            Command::SetControl { change, reply } => {
+                start_set_control(&cx, &shared, &session_id, change, reply);
             }
             Command::Cancel { reply } => {
                 let sent = cx
@@ -135,5 +164,60 @@ fn announce_recovery(shared: &Shared, error: &agent_client_protocol::Error) {
     };
     if text.contains("/discard") {
         shared.emit(SessionEventKind::ItemAdded(TranscriptItem::Notice { level: NoticeLevel::Error, text }));
+    }
+}
+
+/// Spawns the control change so that turns, cancels and answers are served meanwhile. On success the snapshot is
+/// updated before the caller is answered, and `ControlsChanged` is emitted when it differs.
+fn start_set_control(
+    cx: &ConnectionTo<Agent>,
+    shared: &Arc<Shared>,
+    session_id: &SessionId,
+    change: ControlChange,
+    reply: oneshot::Sender<Result<(), AcpError>>,
+) {
+    let (cx_task, shared_task, session_id) = (cx.clone(), shared.clone(), session_id.clone());
+    // If the task cannot be spawned the reply is dropped and the caller sees `Closed`.
+    let _ = cx.spawn(async move {
+        let outcome = send_change(&cx_task, &shared_task, session_id, change).await;
+        let mapped = match outcome {
+            Ok(snapshot) => {
+                if let Some(snapshot) = snapshot {
+                    shared_task.emit(SessionEventKind::ControlsChanged(snapshot));
+                }
+                Ok(())
+            }
+            Err(_) if shared_task.closed.load(Ordering::SeqCst) => Err(AcpError::Closed),
+            Err(error) => Err(AcpError::Rejected(error.message)),
+        };
+        // The caller may have dropped its future.
+        let _ = reply.send(mapped);
+        Ok(())
+    });
+}
+
+/// Sends the change and folds the agent's answer into the snapshot; returns the snapshot when it changed.
+async fn send_change(
+    cx: &ConnectionTo<Agent>,
+    shared: &Shared,
+    session_id: SessionId,
+    change: ControlChange,
+) -> Result<Option<SessionControls>, agent_client_protocol::Error> {
+    match change {
+        ControlChange::Config { id, value } => {
+            let request = SetSessionConfigOptionRequest::new(session_id, id, value);
+            let response = cx.send_request(request).block_task().await?;
+            Ok(lock(&shared.controls).set_options(response.config_options))
+        }
+        ControlChange::Mode(mode) => {
+            cx.send_request(SetSessionModeRequest::new(session_id, mode.clone())).block_task().await?;
+            Ok(lock(&shared.controls).set_mode(mode.into()))
+        }
+        ControlChange::LegacyModel(model) => {
+            let params = serde_json::json!({"sessionId": session_id, "modelId": model});
+            let message = UntypedMessage::new("session/set_model", params)?;
+            cx.send_request(message).block_task().await?;
+            Ok(lock(&shared.controls).set_legacy_model(&model))
+        }
     }
 }

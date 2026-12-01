@@ -84,6 +84,10 @@ async fn start(config: &AcpAgentConfig, params: StartSession) -> Result<SessionH
     if let Some(outcome) = session.resume_outcome() {
         startup.push(SessionEventKind::ItemAdded(resume_notice(&outcome)));
     }
+    // The pickers are known before the session is usable (event contract: before `Idle`).
+    if let Some(controls) = session.controls() {
+        startup.push(SessionEventKind::ControlsChanged(controls));
+    }
     startup.push(SessionEventKind::StateChanged(SessionState::Idle));
     let (command_tx, commands) = mpsc::channel(COMMAND_BUFFER);
     let (event_tx, events) = mpsc::channel(EVENT_BUFFER);

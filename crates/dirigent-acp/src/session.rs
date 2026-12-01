@@ -8,16 +8,21 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use agent_client_protocol::ByteStreams;
+use agent_client_protocol::v1::schema::SessionConfigOptionValue;
 use agent_client_protocol::v1::schema::{ContentBlock, TextContent};
-use dirigent_types::{AgentCapabilities, PermissionRequestId, PromptInput, StopReason};
+use dirigent_types::{
+    AgentCapabilities, ControlSource, ControlValue, PermissionRequestId, PromptInput, SessionControls,
+    StopReason,
+};
 use tokio::process::{Child, Command as ProcessCommand};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
-use crate::actor::Command;
+use crate::actor::{Command, ControlChange};
 use crate::config::{AcpSessionConfig, AgentCommand};
 use crate::connection::{self, Start};
+use crate::controls;
 use crate::error::AcpError;
 use crate::event::AcpEvent;
 use crate::permissions;
@@ -268,6 +273,47 @@ impl AcpSession {
                 blocks: vec![ContentBlock::Text(TextContent::new(text))],
                 reply: reply_tx,
             })
+            .map_err(|_| AcpError::Closed)?;
+        reply_rx.await.unwrap_or(Err(AcpError::Closed))
+    }
+
+    /// The latest session controls; `None` when the agent reports none.
+    #[must_use]
+    pub fn controls(&self) -> Option<SessionControls> {
+        lock(&self.inner.shared.controls).snapshot()
+    }
+
+    /// Changes control `control_id`: `session/set_config_option` for a config option, `session/set_mode` for the
+    /// modes, the untyped `session/set_model` for the legacy model list. The id and the value are checked against
+    /// the latest snapshot first; when they do not fit, nothing is sent. Allowed during a turn. On success the
+    /// snapshot already holds the new value and a `ControlsChanged` event has been queued if it differed.
+    ///
+    /// # Errors
+    /// [`AcpError::Rejected`] for an unknown id, a value that is not offered, a control Dirigent cannot set, or an
+    /// error answer of the agent; [`AcpError::Closed`] if the agent is gone.
+    pub async fn set_control(&self, control_id: &str, value: ControlValue) -> Result<(), AcpError> {
+        if self.inner.shared.closed.load(Ordering::SeqCst) {
+            return Err(AcpError::Closed);
+        }
+        let snapshot = self.controls().unwrap_or_default();
+        let option = controls::validate(&snapshot, control_id, &value).map_err(AcpError::Rejected)?;
+        let change = match (option.source, value) {
+            (ControlSource::ConfigOption, ControlValue::Select(id)) => ControlChange::Config {
+                id: control_id.to_owned(),
+                value: SessionConfigOptionValue::value_id(id),
+            },
+            (ControlSource::ConfigOption, ControlValue::Toggle(on)) => ControlChange::Config {
+                id: control_id.to_owned(),
+                value: SessionConfigOptionValue::boolean(on),
+            },
+            (ControlSource::Mode, ControlValue::Select(mode)) => ControlChange::Mode(mode),
+            (ControlSource::LegacyModel, ControlValue::Select(model)) => ControlChange::LegacyModel(model),
+            _ => return Err(AcpError::Rejected(format!("`{control_id}` cannot be set through ACP"))),
+        };
+        let (reply_tx, reply_rx) = oneshot::channel();
+        self.inner
+            .commands
+            .send(Command::SetControl { change, reply: reply_tx })
             .map_err(|_| AcpError::Closed)?;
         reply_rx.await.unwrap_or(Err(AcpError::Closed))
     }

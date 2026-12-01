@@ -154,7 +154,9 @@ fn ItemView(item: TranscriptItem, ctx: Ctx, complete: bool) -> impl IntoView {
             </div>
         }
         .into_any(),
-        TranscriptItem::Compaction(_) => view! { <CompactionItem /> }.into_any(),
+        TranscriptItem::Compaction(compaction) => {
+            view! { <CompactionItem ctx=ctx compaction=compaction /> }.into_any()
+        }
         TranscriptItem::Thought { text, .. } => view! {
             <details class="thought">
                 <summary>"Thinking"</summary>

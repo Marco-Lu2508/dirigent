@@ -277,8 +277,8 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
             <div class="composer-footer">
                 <AttachButton ctx=ctx entries=attachments />
                 <ControlsBar />
-                <ContextMeter />
-                <CompactButton />
+                <ContextMeter ctx=ctx />
+                <CompactButton ctx=ctx />
                 <div class="composer-actions">
                     <Show when=busy>
                         <button type="button" class="btn" on:click=move |_| run(ComposerAction::Queue)>

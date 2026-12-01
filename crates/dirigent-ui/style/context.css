@@ -1,1 +1,67 @@
-/* context styles. Filled in by the P1 tasks that draw this slot. */
+/* Context meter and compact button. Colours come from the tokens in main.css and theme.css. */
+
+.context-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.context-meter::before {
+  content: "";
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: conic-gradient(currentColor calc(var(--percent, 0) * 1%), var(--border) 0);
+  color: var(--accent);
+}
+
+.context-meter-warn {
+  color: var(--text);
+}
+
+.context-meter-warn::before {
+  color: var(--tok-number);
+}
+
+.context-meter-high {
+  color: var(--danger);
+}
+
+.context-meter-high::before {
+  color: var(--danger);
+}
+
+.compact-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.compact-reason {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.compaction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+}
+
+.compaction-note {
+  width: 100%;
+  margin: 0;
+  color: var(--danger);
+}
+
+.compaction-summary {
+  width: 100%;
+}

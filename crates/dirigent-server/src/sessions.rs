@@ -279,6 +279,27 @@ impl SessionManager {
         Ok(info)
     }
 
+    /// Starts the driver of a fork that `create_fork` already stored. The fork has no agent binding yet and runs
+    /// in the source's folder and profile.
+    pub(crate) fn launch_fork(self: &Arc<Self>, info: &SessionInfo, driver: Arc<dyn AgentDriver>) {
+        self.live_map().insert(
+            info.id.clone(),
+            Live {
+                lock: Arc::new(Mutex::new(())),
+                commands: None,
+                caps: None,
+                agent_session_id: None,
+                turns: TurnTracker::default(),
+                settling: false,
+            },
+        );
+        let manager = Arc::clone(self);
+        let id = info.id.clone();
+        let cwd = PathBuf::from(&info.cwd);
+        let profile = info.profile.clone();
+        tokio::spawn(async move { manager.start_driver(driver, id, cwd, None, profile).await });
+    }
+
     /// Works out where a session runs. A project supplies the default folder; an explicit folder must lie inside
     /// the project's. Without a project the folder is the requested one or the server's default workspace.
     async fn resolve_location(

@@ -359,8 +359,13 @@ async fn resume(
     let target = req.session_id.clone();
     run(move || store.queue_set_paused(&target, false)).await?;
     changed(&state, &req.session_id).await?;
+    // A closed or failed session has no driver: start it lazily (resolves once Idle), then flush below.
+    let stopped = matches!(info.state, SessionState::Closed | SessionState::Failed { .. });
+    if stopped && !state.sessions.is_live(&req.session_id) {
+        crate::resume::ensure_live(&state, &req.session_id).await?;
+    }
     // A running turn flushes the queue itself when it ends; sending now would only be refused as busy.
-    if info.state == SessionState::Idle && state.sessions.is_live(&req.session_id) {
+    if (stopped || info.state == SessionState::Idle) && state.sessions.is_live(&req.session_id) {
         flush(state.clone(), req.session_id.clone()).await;
     }
     let queue = changed(&state, &req.session_id).await?;

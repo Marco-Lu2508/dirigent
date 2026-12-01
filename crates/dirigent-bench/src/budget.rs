@@ -19,8 +19,8 @@ pub struct Budget {
     pub description: &'static str,
 }
 
-/// The five P0 budgets. Megabytes are mebibytes (2^20 bytes).
-pub const BUDGETS: [Budget; 5] = [
+/// The P0 budgets and the history search budget. Megabytes are mebibytes (2^20 bytes).
+pub const BUDGETS: [Budget; 6] = [
     Budget {
         metric: "server_cold_start_ms_median",
         limit: 50.0,
@@ -45,6 +45,11 @@ pub const BUDGETS: [Budget; 5] = [
         metric: "transcript_load_ms",
         limit: 300.0,
         description: "10 MiB transcript returned in full (median)",
+    },
+    Budget {
+        metric: "history_search_p95_ms",
+        limit: 50.0,
+        description: "history full-text search at 100,000 sessions (p95 of 200 queries)",
     },
 ];
 
@@ -158,6 +163,17 @@ mod tests {
     }
 
     #[test]
+    fn history_search_budget_is_strict_at_fifty_ms() {
+        let at_limit = metrics(&[("history_search_p95_ms", 50.0)]);
+        let found = check_budgets(&at_limit);
+        let history = found.iter().find(|r| r.metric == "history_search_p95_ms");
+        assert!(history.is_some_and(|r| (r.limit - 50.0).abs() < 1e-9 && !r.pass));
+        let under = metrics(&[("history_search_p95_ms", 49.9)]);
+        let found = check_budgets(&under);
+        assert!(found.iter().any(|r| r.metric == "history_search_p95_ms" && r.pass));
+    }
+
+    #[test]
     fn budget_is_strict_and_missing_metric_fails() {
         let all_pass = metrics(&[
             ("server_cold_start_ms_median", 49.9),
@@ -165,6 +181,7 @@ mod tests {
             ("event_added_latency_us_p95", 15_999.0),
             ("wasm_gzip_bytes", 2_000_000.0),
             ("transcript_load_ms", 299.0),
+            ("history_search_p95_ms", 49.0),
         ]);
         assert!(check_budgets(&all_pass).iter().all(|r| r.pass));
 

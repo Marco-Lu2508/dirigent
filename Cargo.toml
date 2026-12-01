@@ -40,6 +40,7 @@ dirigent-fake-prime = { path = "crates/dirigent-fake-prime", version = "0.0.1" }
 dirigent-prime = { path = "crates/dirigent-prime", version = "0.0.1" }
 dirigent-store = { path = "crates/dirigent-store", version = "0.0.1" }
 dirigent-hermes = { path = "crates/dirigent-hermes", version = "0.0.1" }
+dirigent-history = { path = "crates/dirigent-history", version = "0.0.1" }
 
 # Shared
 serde = { version = "1.0.229", features = ["derive"] }

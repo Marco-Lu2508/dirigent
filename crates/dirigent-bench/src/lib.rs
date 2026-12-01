@@ -6,6 +6,7 @@
 pub mod budget;
 pub mod cold_start;
 pub mod harness;
+pub mod history_search;
 pub mod latency;
 pub mod latency_driver;
 pub mod report;

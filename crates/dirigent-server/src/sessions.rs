@@ -67,6 +67,9 @@ pub(crate) struct Live {
     pub(crate) agent_session_id: Option<String>,
     /// Turn tracking for the hooks; kept per session across batches.
     pub(crate) turns: TurnTracker,
+    /// True from storing a batch that makes the session idle until its hooks have run. In that gap the stored state
+    /// already says `Idle` while the queue has not yet decided to pause or to send; see [`SessionManager::is_settling`].
+    pub(crate) settling: bool,
 }
 
 /// What a client asks for when it creates a session.
@@ -137,6 +140,13 @@ impl SessionManager {
     #[must_use]
     pub fn is_live(&self, id: &SessionId) -> bool {
         self.live_map().contains_key(id)
+    }
+
+    /// Whether a batch that made the session idle is stored but its hooks have not finished. Callers that act on an
+    /// idle state (the queue sending a message at once) treat such a session as busy.
+    #[must_use]
+    pub(crate) fn is_settling(&self, id: &SessionId) -> bool {
+        self.live_map().get(id).is_some_and(|live| live.settling)
     }
 
     /// The command channel and capabilities of a running session. `None` while it is starting or unknown here.
@@ -254,7 +264,14 @@ impl SessionManager {
         }
         self.live_map().insert(
             info.id.clone(),
-            Live { lock, commands: None, caps: None, agent_session_id: None, turns: TurnTracker::default() },
+            Live {
+                lock,
+                commands: None,
+                caps: None,
+                agent_session_id: None,
+                turns: TurnTracker::default(),
+                settling: false,
+            },
         );
         let manager = Arc::clone(self);
         let id = info.id.clone();
@@ -359,7 +376,12 @@ impl SessionManager {
                 }
             }
             let ended = batch.iter().any(|k| matches!(k, SessionEventKind::Closed));
-            let turn_end = self.live_map().get_mut(&id).and_then(|live| live.turns.observe(&batch));
+            let settles =
+                batch.iter().any(|k| matches!(k, SessionEventKind::StateChanged(SessionState::Idle)));
+            let turn_end = self.live_map().get_mut(&id).and_then(|live| {
+                live.settling |= settles;
+                live.turns.observe(&batch)
+            });
             let stored = batch.clone();
             let guard = lock.lock().await;
             if let Err(err) = self.persist_and_publish(&id, batch).await {
@@ -368,6 +390,9 @@ impl SessionManager {
             drop(guard);
             let state = self.server_state();
             run_after(&self.hooks, state.as_ref(), &id, turn_end, &stored).await;
+            if settles && let Some(live) = self.live_map().get_mut(&id) {
+                live.settling = false;
+            }
             if ended {
                 break;
             }
@@ -519,6 +544,7 @@ mod emit_tests {
                 caps: None,
                 agent_session_id: None,
                 turns: TurnTracker::default(),
+                settling: false,
             },
         );
         let mut live = manager.hub().subscribe(None).live;

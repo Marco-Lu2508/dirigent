@@ -73,19 +73,34 @@ impl Events {
     ///
     /// Panics with a message naming `what` if no matching frame arrives within `timeout`.
     pub async fn wait_for(&mut self, what: &str, pred: impl Fn(&Value) -> bool, timeout: Duration) -> Value {
+        // The kinds of the frames skipped while waiting, so a timeout shows what arrived instead.
+        let mut skipped: Vec<String> = Vec::new();
         let search = async {
             loop {
                 let frame = self.read_frame().await;
                 match frame {
                     Some(frame) if pred(&frame) => return Some(frame),
-                    Some(_) => {}
+                    Some(frame) => skipped.push(frame_summary(&frame)),
                     None => return None,
                 }
             }
         };
         let Ok(outcome) = tokio::time::timeout(timeout, search).await else {
-            panic!("timed out after {timeout:?} waiting for {what}");
+            let tail = skipped.len().saturating_sub(12);
+            panic!(
+                "timed out after {timeout:?} waiting for {what}; skipped frames (last 12): {:?}",
+                &skipped[tail..]
+            );
         };
         outcome.unwrap_or_else(|| panic!("the event stream closed while waiting for {what}"))
+    }
+}
+
+/// A short description of a frame for timeout messages: its event kind and, for state changes, the state.
+fn frame_summary(frame: &Value) -> String {
+    let kind = frame["event"]["kind"]["type"].as_str().or_else(|| frame["type"].as_str()).unwrap_or("?");
+    match frame["event"]["kind"]["data"]["state"].as_str() {
+        Some(state) => format!("{kind}:{state}"),
+        None => kind.to_owned(),
     }
 }

@@ -109,12 +109,31 @@ async fn add_message(state: &AppState, req: QueueAddRequest) -> Result<QueueStat
     let caps = load_capabilities(state, &req.session_id).await?;
     let metas = check_attachments(state, &req.attachments, &caps).await?;
 
+    // Decide under the flush lock, on a fresh state. A session turns idle by storing the state first and flushing
+    // after, so with the lock held either that flush runs after the push below and sends the message, or the state
+    // read here already sees `Idle` and the message goes out at once. Without the lock, a session that turned idle
+    // during the reads above left the message queued with no flush to come.
+    let lock = flush_lock(&req.session_id);
+    let _guard = lock.lock().await;
+    let info = load_session(state, &req.session_id).await?;
+    // Read after the state and before the queue: a turn end stores `Idle` first and pauses or flushes after, and
+    // `settling` covers that gap, so an `Idle` seen here with `settling` false comes with the queue's final pause flag.
+    let settling = state.sessions.is_settling(&req.session_id);
     let queue = load_queue(state, &req.session_id).await?;
-    let idle = info.state == SessionState::Idle && state.sessions.is_live(&req.session_id);
+    let idle = info.state == SessionState::Idle && state.sessions.is_live(&req.session_id) && !settling;
     if idle && queue.items.is_empty() && !queue.paused {
-        let call = PromptCall { text, attachments: req.attachments, origin: PromptOrigin::Queue };
-        send_prompt(state, &req.session_id, call).await?;
-        return changed(state, &req.session_id).await;
+        let call = PromptCall {
+            text: text.clone(),
+            attachments: req.attachments.clone(),
+            origin: PromptOrigin::Queue,
+        };
+        match send_prompt(state, &req.session_id, call).await {
+            Ok(()) => return changed(state, &req.session_id).await,
+            // The stored state lagged behind the agent (a turn just started, or the session is still starting):
+            // queue the message instead; the turn end sends it.
+            Err(err) if err.0.code == ErrorCode::Conflict => {}
+            Err(err) => return Err(err),
+        }
     }
 
     let item = QueuedMessage {
@@ -378,6 +397,10 @@ async fn flush(state: AppState, id: SessionId) {
                 return;
             }
             let _ = changed(&state, &id).await;
+        }
+        // Busy, still starting or closed: the message stays queued, and the next turn end or resume sends it.
+        Err(err) if err.0.code == ErrorCode::Conflict => {
+            tracing::debug!(session = %id, error = %err.0.message, "queued message not sent yet");
         }
         Err(err) => {
             pause(&state, &id).await;

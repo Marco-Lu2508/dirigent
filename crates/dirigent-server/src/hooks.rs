@@ -96,11 +96,6 @@ pub fn all_hooks() -> Vec<Arc<dyn SessionHook>> {
     ]
 }
 
-/// A hook that does nothing. Placeholder for the feature hooks that later tasks fill in.
-pub(crate) struct NoopHook;
-
-impl SessionHook for NoopHook {}
-
 /// Runs every hook's `filter` on a batch, in order.
 pub(crate) async fn run_filters(
     hooks: &[Arc<dyn SessionHook>],

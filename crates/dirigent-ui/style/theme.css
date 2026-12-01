@@ -1,1 +1,17 @@
-/* theme styles. Filled in by the P1 tasks that draw this slot. */
+/* Light palette: overrides the dark tokens of main.css when <html data-theme="light">. Keep one declaration per line. */
+[data-theme="light"] {
+  --bg: #f7f8fb;
+  --surface: #ffffff;
+  --border: #d5d9e2;
+  --text: #1a1d24;
+  --muted: #5b6475;
+  --accent: #2f5fd0;
+  --danger: #b3263c;
+  --ok: #2d7a2d;
+  --tok-comment: #5b6475;
+  --tok-string: #2d7a2d;
+  --tok-keyword: #7b3fb0;
+  --tok-number: #b35c00;
+  --tok-function: #2f5fd0;
+  --tok-type: #00758a;
+}

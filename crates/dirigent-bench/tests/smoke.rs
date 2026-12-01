@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use dirigent_bench::report::read_report;
 
 /// Every metric a complete run writes.
-const EXPECTED_METRICS: [&str; 11] = [
+const EXPECTED_METRICS: [&str; 16] = [
     "server_cold_start_ms_median",
     "server_cold_start_ms_p95",
     "server_first_start_ms_median",
@@ -26,6 +26,11 @@ const EXPECTED_METRICS: [&str; 11] = [
     "event_added_latency_us_p99",
     "event_burst_per_s",
     "transcript_load_ms",
+    "history_index_ms",
+    "history_search_hits_mean",
+    "history_search_p50_ms",
+    "history_search_p95_ms",
+    "history_search_p99_ms",
 ];
 
 /// Hang guard only, not a performance assertion: a smoke run still going after this long is killed and the test fails.

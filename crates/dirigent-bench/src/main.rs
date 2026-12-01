@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use anyhow::Context;
 use clap::Parser;
 use dirigent_bench::cold_start::{self, ServerLaunch};
+use dirigent_bench::history_search;
 use dirigent_bench::latency;
 use dirigent_bench::latency_driver::LatencyDriver;
 use dirigent_bench::report::{self, Report};
@@ -42,6 +43,9 @@ struct Args {
     /// Exit 1 when a budget fails too. By default only regressions against an existing baseline exit 1.
     #[arg(long)]
     strict_budgets: bool,
+    /// Sessions in the history search corpus. Defaults to 100,000 in a full run and 1,000 with `--smoke`.
+    #[arg(long)]
+    history_sessions: Option<usize>,
 }
 
 /// Measurement sizes of one run.
@@ -55,10 +59,12 @@ struct Plan {
     transcript_bytes: usize,
     transcript_warmup: usize,
     transcript_runs: usize,
+    history_sessions: usize,
 }
 
 impl Plan {
-    /// The plan of a real run: 10 restarts after 2 warm-ups, 1,000 paced latency samples, 10 MiB transcript, 5 runs.
+    /// The plan of a real run: 10 restarts after 2 warm-ups, 1,000 paced latency samples, 10 MiB transcript, 5 runs,
+    /// and the 100,000-session history corpus.
     const FULL: Self = Self {
         cold_warmup: 2,
         cold_runs: 10,
@@ -68,6 +74,7 @@ impl Plan {
         transcript_bytes: transcript::TARGET_BYTES,
         transcript_warmup: 1,
         transcript_runs: 5,
+        history_sessions: history_search::DEFAULT_SESSIONS,
     };
 
     /// The plan of the smoke test: a few runs with tiny sizes.
@@ -80,13 +87,15 @@ impl Plan {
         transcript_bytes: 64 * 1024,
         transcript_warmup: 0,
         transcript_runs: 1,
+        history_sessions: history_search::SMOKE_SESSIONS,
     };
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
-    let plan = if args.smoke { Plan::SMOKE } else { Plan::FULL };
+    let base = if args.smoke { Plan::SMOKE } else { Plan::FULL };
+    let plan = Plan { history_sessions: args.history_sessions.unwrap_or(base.history_sessions), ..base };
     let report = run_all(&args, plan).await?;
     let stamped = Report { unix_time: report::unix_now(), ..report };
 
@@ -174,6 +183,13 @@ async fn run_all(args: &Args, plan: Plan) -> anyhow::Result<Report> {
     )
     .await?;
     metrics.insert("transcript_load_ms".to_owned(), stats::median(&mut tr).unwrap_or(f64::NAN));
+
+    // Blocking work (generation, indexing, searching) stays off the async runtime.
+    let sessions = plan.history_sessions;
+    let history = tokio::task::spawn_blocking(move || history_search::run(sessions))
+        .await
+        .context("history search task failed")??;
+    metrics.extend(history);
 
     Ok(Report { unix_time: 0, metrics })
 }

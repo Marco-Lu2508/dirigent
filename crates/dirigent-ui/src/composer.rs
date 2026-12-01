@@ -275,10 +275,10 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
                 <p class="composer-error" role="alert">{move || error.get().unwrap_or_default()}</p>
             </Show>
             <div class="composer-footer">
-                <AttachButton ctx=ctx entries=attachments />
-                <ControlsBar />
-                <ContextMeter ctx=ctx />
-                <CompactButton ctx=ctx />
+            <AttachButton ctx=ctx entries=attachments />
+            <ControlsBar ctx=ctx />
+            <ContextMeter ctx=ctx />
+            <CompactButton ctx=ctx />
                 <div class="composer-actions">
                     <Show when=busy>
                         <button type="button" class="btn" on:click=move |_| run(ComposerAction::Queue)>

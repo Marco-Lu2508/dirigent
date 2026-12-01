@@ -1,1 +1,86 @@
-/* controls styles. Filled in by the P1 tasks that draw this slot. */
+/* Composer control bar: model, reasoning, mode and speed pickers, and the "More" list. */
+
+.controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.controls-bar .control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.controls-bar .control-name {
+  color: var(--muted, #6b7280);
+}
+
+.control-pending {
+  opacity: 0.6;
+}
+
+.control-hint {
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--muted, #6b7280);
+}
+
+.controls-more {
+  position: relative;
+}
+
+.controls-more summary {
+  cursor: pointer;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+}
+
+.controls-more summary:focus-visible,
+.controls-bar button:focus-visible,
+.controls-bar select:focus-visible,
+.controls-bar input:focus-visible {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 2px;
+}
+
+.choice-search {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 14rem;
+}
+
+.choice-search ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.choice-search .choice-group {
+  padding: 0.25rem 0.5rem;
+  font-weight: 600;
+  color: var(--muted, #6b7280);
+}
+
+.choice-search button {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0.25rem 0.5rem;
+  cursor: pointer;
+}
+
+.choice-search button[aria-selected="true"] {
+  font-weight: 600;
+}
+
+.choice-search button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

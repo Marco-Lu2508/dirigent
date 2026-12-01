@@ -12,7 +12,7 @@ use crate::code_block::MarkdownBody;
 use crate::compaction::CompactionItem;
 use crate::items::{notice, permission, plan, tool_card, turn_end};
 use crate::message_actions::{MessageActions, MessageRole, fork_anchor_for};
-use crate::question::question;
+use crate::question::question_dialog;
 use crate::user_message::UserMessageView;
 use crate::windowing::{self, ESTIMATED_HEIGHT, OVERSCAN, WINDOW_THRESHOLD};
 
@@ -175,7 +175,7 @@ fn ItemView(item: TranscriptItem, ctx: Ctx, complete: bool, anchor: Option<ForkA
         TranscriptItem::TurnEnded { stop_reason } => turn_end(&stop_reason).into_any(),
         TranscriptItem::Notice { level, text } => notice(level, text).into_any(),
         TranscriptItem::AgentNote { kind, text } => agent_note(&kind, &text).into_any(),
-        TranscriptItem::Question(request) => question(&request).into_any(),
+        TranscriptItem::Question(request) => question_dialog(&request, ctx).into_any(),
         // An item type from a newer server is skipped.
         TranscriptItem::Unknown => ().into_any(),
     }

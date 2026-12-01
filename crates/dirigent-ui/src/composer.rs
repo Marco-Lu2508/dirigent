@@ -224,7 +224,7 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
     let run = move |action: ComposerAction| {
         let body = text.get_untracked().trim().to_owned();
         let sent = body.clone();
-        let attachments = attachment_ids();
+        let ids = attachment_ids();
         let done = Callback::new(move |result: Result<(), String>| match result {
             Ok(()) => {
                 text.update(|draft| {
@@ -239,9 +239,9 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
             Err(message) => error.set(Some(message)),
         });
         match action {
-            ComposerAction::Send => act_queue::send(ctx, SendKind::Prompt, body, attachments, done),
-            ComposerAction::Queue => act_queue::send(ctx, SendKind::Queue, body, attachments, done),
-            ComposerAction::Steer => act_queue::send(ctx, SendKind::Steer, body, attachments, done),
+            ComposerAction::Send => act_queue::send(ctx, SendKind::Prompt, body, ids, done),
+            ComposerAction::Queue => act_queue::send(ctx, SendKind::Queue, body, ids, done),
+            ComposerAction::Steer => act_queue::send(ctx, SendKind::Steer, body, ids, done),
             ComposerAction::Cancel => crate::actions::cancel_turn(ctx),
             ComposerAction::Newline | ComposerAction::None => {}
         }

@@ -236,18 +236,24 @@ pub fn run_script(
     });
 }
 
-/// Uploads the selected output text as a terminal-output attachment and adds it to the composer tray.
+/// Uploads the selected output text as a terminal-output attachment and adds it to the composer's attachments. The
+/// upload runs in the background; its failure goes to the error banner.
 ///
 /// # Errors
 ///
-/// Returns the reason the upload failed, for the error banner. Reports an error when nothing is selected.
+/// Reports an error when nothing is selected.
 pub fn attach_selection(ctx: Ctx) -> Result<(), String> {
     let text = selected_text().unwrap_or_default();
     if text.trim().is_empty() {
         return Err("Select some output first.".to_owned());
     }
-    let meta = upload_text("terminal-output.txt", &text, AttachmentKind::TerminalOutput)?;
-    ctx.state.update(|s| s.composer.attachments.push(meta));
+    let csrf = ctx.csrf.get_untracked();
+    spawn_local(async move {
+        match upload_text(&csrf, "terminal-output.txt", &text, AttachmentKind::TerminalOutput).await {
+            Ok(meta) => ctx.state.update(|s| s.composer.attachments.push(meta)),
+            Err(message) => ctx.error.set(Some(message)),
+        }
+    });
     Ok(())
 }
 

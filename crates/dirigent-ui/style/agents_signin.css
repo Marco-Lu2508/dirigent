@@ -1,1 +1,49 @@
-/* Agent sign-in styles. Placeholder until CAT-18. */
+/* Sign-in panel, add-agent dialog and sign-in console. Colours come from the theme variables. */
+
+.add-agent,
+.signin-console {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.signin-output {
+    max-height: 16rem;
+    overflow-y: auto;
+    font-family: ui-monospace, monospace;
+    white-space: pre-wrap;
+    border: 1px solid currentColor;
+    padding: 0.5rem;
+}
+
+.signin-output a {
+    text-decoration: underline;
+}
+
+.signin-rows {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.signin-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: end;
+}
+
+.signin button:focus-visible,
+.add-agent button:focus-visible,
+.signin-console button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.signin button:disabled,
+.add-agent button:disabled,
+.signin-console button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}

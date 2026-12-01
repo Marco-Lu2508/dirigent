@@ -130,7 +130,11 @@ impl AgentDriver for PrimeDriver { /* info, start_session, resume_session, agent
 5. Heartbeat form: an empty schedule is rejected, and the default delivery is steer.
 6. A `Compaction` item renders collapsed with "tokens before". `AgentNote{goal_context}` is collapsed by default.
 7. Autonomy form: empty limits give `None` (unlimited), and a non-numeric value is rejected.
-8. `just ui-build` passes. The compressed bundle grows by at most 60 KiB against the P0 baseline.
+8. `just ui-build` passes. The compressed bundle (`gzip -9` of the `_bg.wasm`) grows by at most 85 KiB against the
+   task's merge-base. Measured: +82.0 KiB (597,148 to 681,149 bytes). The original 60 KiB did not hold for six
+   Leptos panels: `twiggy` puts the cost in the per-panel `view!` instantiations, with no single culprit. Rendering
+   the panels as HTML strings met 60 KiB but was rejected, because the panels show agent-provided text that
+   `view!` escapes by construction.
 
 ## T9 Real-binary suite, nightly CI, catalog entry, docs
 

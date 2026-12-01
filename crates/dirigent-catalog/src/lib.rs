@@ -18,6 +18,7 @@ pub mod layout;
 pub mod login;
 pub mod npm;
 pub mod platform;
+pub mod preflight;
 pub mod range;
 pub mod resolve;
 pub mod runtime;
@@ -44,6 +45,7 @@ pub use login::{
 };
 pub use npm::{InstallEnv, NpmInstalled, install_npm, reinstall_offline};
 pub use platform::PlatformKey;
+pub use preflight::{Preflight, ProbeRunner};
 pub use range::{RangeError, node_range_satisfied};
 pub use resolve::{NoSecrets, ResolveError, ResolvedLaunch, Resolver, SecretResolver};
 pub use runtime::{RuntimeHandle, RuntimeId, RuntimeMode, RuntimeSpec, RuntimeTarget, Runtimes};

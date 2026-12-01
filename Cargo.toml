@@ -48,6 +48,8 @@ serde_json = "1"
 # Names the scenario field that fails to parse; the serde message alone does not.
 serde_path_to_error = "0.1.20"
 thiserror = "2.0.21"
+# P1-CAT11 (catalog): version order for pins and update offers; calver such as 2026.11.12 parses as semver.
+semver = "1.0.28"
 anyhow = "1"
 futures = "0.3"
 tracing = "0.1.44"

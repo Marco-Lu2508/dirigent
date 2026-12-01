@@ -16,6 +16,7 @@ testkit = []
 [dependencies]
 bzip2.workspace = true
 base64.workspace = true
+dirigent-acp.workspace = true
 dirigent-types.workspace = true
 flate2.workspace = true
 futures.workspace = true
@@ -23,12 +24,14 @@ futures.workspace = true
 # Streamed bodies and the system proxy variables the install policy honours.
 reqwest = { workspace = true, features = ["rustls", "stream", "system-proxy"] }
 serde.workspace = true
+semver.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 shell-words.workspace = true
 tar.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 zip.workspace = true
 

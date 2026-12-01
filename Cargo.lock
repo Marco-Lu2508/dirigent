@@ -1281,6 +1281,7 @@ version = "0.0.1"
 dependencies = [
  "base64 0.23.1",
  "bzip2",
+ "dirigent-acp",
  "dirigent-catalog",
  "dirigent-types",
  "flate2",
@@ -1288,6 +1289,7 @@ dependencies = [
  "pty-process",
  "reqwest",
  "rustix",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -1296,6 +1298,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "tracing-subscriber",
  "zip",

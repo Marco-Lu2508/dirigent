@@ -10,16 +10,21 @@ pub mod builtin;
 pub mod error;
 pub mod fetch;
 pub mod import;
+pub mod install;
 pub mod install_error;
+pub mod jobs;
+pub mod layout;
 #[cfg(unix)]
 pub mod login;
 pub mod npm;
 pub mod platform;
 pub mod range;
+pub mod resolve;
 pub mod runtime;
 pub mod script;
 #[cfg(feature = "testkit")]
 pub mod testkit;
+pub mod update;
 pub mod uv;
 pub mod validate;
 
@@ -27,7 +32,12 @@ pub use archive::{ArchiveFormat, UnpackLimits, UnpackReport, unpack};
 pub use builtin::{Catalog, parse_jsonl};
 pub use error::{ArchiveError, FetchError};
 pub use fetch::{DownloadPolicy, Downloader, FetchRequest, FetchSource, Fetched, Mirror, Progress};
+pub use install::{
+    InstallEvents, InstallOptions, InstalledRecord, Installer, NoEvents, RuntimeUsed, Verifier,
+};
 pub use install_error::InstallError;
+pub use jobs::{JobContext, JobHandle, JobResult, Jobs};
+pub use layout::Layout;
 #[cfg(unix)]
 pub use login::{
     LoginCommand, LoginError, LoginHandle, LoginLimits, LoginRunner, LoginStatus, find_urls, strip_ansi,
@@ -35,7 +45,9 @@ pub use login::{
 pub use npm::{InstallEnv, NpmInstalled, install_npm, reinstall_offline};
 pub use platform::PlatformKey;
 pub use range::{RangeError, node_range_satisfied};
+pub use resolve::{NoSecrets, ResolveError, ResolvedLaunch, Resolver, SecretResolver};
 pub use runtime::{RuntimeHandle, RuntimeId, RuntimeMode, RuntimeSpec, RuntimeTarget, Runtimes};
 pub use script::{ScriptInstalled, ScriptOpts, install_script};
+pub use update::{UpdateCheck, UpdateChecker, UpdateError};
 pub use uv::{UvInstalled, install_uv};
 pub use validate::{Rules, SpecError, SpecIssue, validate_spec};

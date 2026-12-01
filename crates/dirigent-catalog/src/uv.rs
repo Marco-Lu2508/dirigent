@@ -40,7 +40,7 @@ pub async fn install_uv(
     std::fs::create_dir_all(&bin_dir)?;
     std::fs::create_dir_all(dest)?;
     let mut command = Command::new(&uv.program);
-    command.args(install_args(spec)).current_dir(dest).env_clear().stdin(Stdio::null());
+    command.args(install_args(spec)).current_dir(dest).env_clear().stdin(Stdio::null()).kill_on_drop(true);
     for (key, value) in install_env(env, &root, &uv.bin_dir) {
         command.env(key, value);
     }

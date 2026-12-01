@@ -223,6 +223,27 @@ fn activity_marks_clear_and_skip_busy_sessions() {
     assert_eq!(store.clear_activity(&[]).expect("again").len(), 0);
 }
 
+// 7. recover_after_restart leaves busy sessions of reattachable agents untouched; other busy sessions still fail.
+#[test]
+fn restart_recovery_skips_reattachable_agents() {
+    let (_dir, store) = store();
+    let prime = session("prime-run", SessionState::Running, 1);
+    let mut prime = prime;
+    prime.agent_id = AgentId::new("prime");
+    store.insert_session(&prime).expect("prime");
+    let mut acp = session("acp-run", SessionState::Running, 1);
+    acp.agent_id = AgentId::new("claude");
+    store.insert_session(&acp).expect("acp");
+
+    assert_eq!(store.recover_after_restart(500, &[AgentId::new("prime")]).expect("recover"), 1);
+
+    let kept = store.get_session(&SessionId::new("prime-run")).expect("get").expect("row");
+    assert_eq!(kept.state, SessionState::Running, "reattachable session keeps its state");
+    assert_eq!(kept.updated_at_ms, 1, "reattachable session keeps its timestamp");
+    let failed = store.get_session(&SessionId::new("acp-run")).expect("get").expect("row");
+    assert_eq!(failed.state, SessionState::Failed { reason: "server restarted".to_owned() });
+}
+
 // 6. recover_after_restart fails busy sessions, pauses queues, marks them; idle sessions are untouched.
 #[test]
 fn restart_recovery_fails_busy_and_pauses_queues() {
@@ -233,7 +254,7 @@ fn restart_recovery_fails_busy_and_pauses_queues() {
     store.insert_session(&session("closed", SessionState::Closed, 1)).expect("closed");
     store.queue_push(&SessionId::new("run"), &queued("q1", "next")).expect("queue");
 
-    assert_eq!(store.recover_after_restart(500).expect("recover"), 2);
+    assert_eq!(store.recover_after_restart(500, &[]).expect("recover"), 2);
 
     let run = store.get_session(&SessionId::new("run")).expect("get").expect("row");
     assert_eq!(run.state, SessionState::Failed { reason: "server restarted".to_owned() });
@@ -255,7 +276,7 @@ fn detach_closes_only_idle_sessions() {
     let (_dir, store) = store();
     store.insert_session(&session("idle", SessionState::Idle, 1)).expect("idle");
     store.insert_session(&session("run", SessionState::Running, 1)).expect("run");
-    assert_eq!(store.detach_idle_sessions(700).expect("detach"), 1);
+    assert_eq!(store.detach_idle_sessions(700, &[]).expect("detach"), 1);
     let idle = store.get_session(&SessionId::new("idle")).expect("get").expect("row");
     assert_eq!(idle.state, SessionState::Closed);
     assert_eq!(idle.updated_at_ms, 700);
@@ -435,4 +456,37 @@ fn list_by_archived_is_fast_at_ten_thousand_rows() {
     let elapsed = started.elapsed();
     assert_eq!(archived.len(), 5_000);
     assert!(elapsed.as_millis() < 100, "took {elapsed:?}");
+}
+
+// PRT7: extras events are folded into the stored detail, and later capability patches keep them.
+#[test]
+fn apply_detail_events_keeps_extras_across_patches() {
+    let (_dir, store) = store();
+    let s = SessionId::new("extras");
+    store.insert_session(&session("extras", SessionState::Idle, 1)).expect("insert");
+    let job = dirigent_types::ScheduledJob {
+        id: "hb-1".into(),
+        name: None,
+        schedule: "every 1h".into(),
+        prompt: "beat".into(),
+        status: dirigent_types::ScheduleStatus::Active,
+        delivery: Some(dirigent_types::ScheduleDelivery::Steer),
+        owner: None,
+        next_run_at_ms: None,
+        last_run_at_ms: None,
+        run_count: 0,
+        last_error: None,
+    };
+    store.apply_detail_events(&s, &[SessionEventKind::HeartbeatUpdated(Some(job.clone()))]).expect("apply");
+    store
+        .put_detail(
+            &s,
+            &DetailPatch { capabilities: Some(AgentCapabilities::default()), ..DetailPatch::default() },
+        )
+        .expect("patch");
+    assert_eq!(store.get_detail(&s).expect("detail").heartbeat, Some(job));
+    assert!(matches!(
+        store.apply_detail_events(&SessionId::new("ghost"), &[]),
+        Err(StoreError::SessionNotFound(_))
+    ));
 }

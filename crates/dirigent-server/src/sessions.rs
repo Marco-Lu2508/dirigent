@@ -462,6 +462,50 @@ impl SessionManager {
         Ok((commands, Arc::clone(&live.lock)))
     }
 
+    /// Starts the driver of a stored session again and re-attaches it to its agent session through the stored binding.
+    /// Does nothing when the session is already live. Returns `false` when it cannot be re-attached: unknown, no
+    /// stored binding, or an agent that is not configured.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the store cannot be read.
+    pub(crate) async fn reattach(self: &Arc<Self>, id: &SessionId) -> Result<bool, HttpError> {
+        let store = Arc::clone(&self.store);
+        let lookup = id.clone();
+        let (info, binding) =
+            blocking(move || Ok((store.get_session(&lookup)?, store.agent_binding(&lookup)?))).await?;
+        let (Some(info), Some(binding)) = (info, binding) else {
+            return Ok(false);
+        };
+        let Some(driver) = self.driver(&info.agent_id) else {
+            return Ok(false);
+        };
+        {
+            // Check and insert under one lock, so two concurrent resumes start one driver.
+            let mut map = self.live_map();
+            if map.contains_key(id) {
+                return Ok(true);
+            }
+            map.insert(
+                id.clone(),
+                Live {
+                    lock: Arc::new(Mutex::new(())),
+                    commands: None,
+                    caps: None,
+                    agent_session_id: Some(binding.agent_session_id.clone()),
+                    turns: TurnTracker::default(),
+                    settling: false,
+                },
+            );
+        }
+        let manager = Arc::clone(self);
+        let id = id.clone();
+        let cwd = PathBuf::from(&info.cwd);
+        let profile = info.profile.clone();
+        tokio::spawn(async move { manager.start_driver(driver, id, cwd, Some(binding), profile).await });
+        Ok(true)
+    }
+
     /// Runs in a background task: starts the driver, installs its command channel and runs the forwarder.
     /// `resume` re-attaches to an earlier agent session when set.
     async fn start_driver(

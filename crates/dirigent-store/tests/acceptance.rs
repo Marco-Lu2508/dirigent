@@ -176,7 +176,7 @@ fn recover_after_restart_changes_only_busy_sessions() -> Result<(), StoreError> 
         store.insert_session(&session(id, state.clone(), 10))?;
     }
 
-    assert_eq!(store.recover_after_restart(999)?, 4);
+    assert_eq!(store.recover_after_restart(999, &[])?, 4);
 
     for (id, original) in &states {
         let now =
@@ -189,7 +189,7 @@ fn recover_after_restart_changes_only_busy_sessions() -> Result<(), StoreError> 
             assert_eq!(now.updated_at_ms, 10, "{id} must keep its timestamp");
         }
     }
-    assert_eq!(store.recover_after_restart(1_000)?, 0, "second run finds nothing busy");
+    assert_eq!(store.recover_after_restart(1_000, &[])?, 0, "second run finds nothing busy");
     Ok(())
 }
 

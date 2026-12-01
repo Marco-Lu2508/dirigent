@@ -1,6 +1,8 @@
 //! Session lifecycle operations (CV-09): activity marks, idle detaching, forks and full deletion.
 
-use dirigent_types::{ActivityOutcome, AttachmentId, SessionEventKind, SessionId, SessionInfo, SessionState};
+use dirigent_types::{
+    ActivityOutcome, AgentId, AttachmentId, SessionEventKind, SessionId, SessionInfo, SessionState,
+};
 use rusqlite::{OptionalExtension, params};
 
 use crate::attachments;
@@ -65,19 +67,29 @@ impl Store {
         Ok(candidates.into_iter().map(SessionId::new).collect())
     }
 
-    /// Closes every idle session (`Idle` becomes `Closed`) and returns how many changed.
+    /// Closes every idle session (`Idle` becomes `Closed`) except those of reattachable agents, and returns how many
+    /// changed. Idle sessions of reattachable agents stay Idle so the start-up re-attach can resume them.
     ///
     /// # Errors
     ///
     /// Fails if the database cannot be written.
-    pub fn detach_idle_sessions(&self, now_ms: i64) -> Result<usize, StoreError> {
+    pub fn detach_idle_sessions(&self, now_ms: i64, reattachable: &[AgentId]) -> Result<usize, StoreError> {
         let json = serde_json::to_string(&SessionState::Closed)?;
+        let keep = match reattachable.len() {
+            0 => String::new(),
+            n => format!(
+                " AND agent_id NOT IN ({})",
+                std::iter::repeat_n("?", n).collect::<Vec<_>>().join(", ")
+            ),
+        };
+        let mut values: Vec<String> = vec![json, now_ms.to_string()];
+        values.extend(reattachable.iter().map(|id| id.as_str().to_owned()));
         let conn = self.conn()?;
         let changed = conn
-            .prepare_cached(
-                "UPDATE sessions SET state = ?1, state_kind = 'closed', updated_at_ms = ?2 WHERE state_kind = 'idle'",
-            )?
-            .execute(params![json, now_ms])?;
+            .prepare(&format!(
+                "UPDATE sessions SET state = ?1, state_kind = 'closed', updated_at_ms = ?2 WHERE state_kind = 'idle'{keep}"
+            ))?
+            .execute(rusqlite::params_from_iter(values))?;
         Ok(changed)
     }
 

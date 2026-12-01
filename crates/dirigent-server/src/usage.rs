@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
+use dirigent_drivers::SessionCommand;
 use dirigent_protocol::api::{Ack, ErrorCode};
 use dirigent_store::DetailPatch;
 use dirigent_types::context::compaction_command;
@@ -49,6 +50,21 @@ impl SessionHook for UsageHook {
         Box::pin(async move {
             let mut patch = DetailPatch::default();
             let mut binding = None;
+            let extras: Vec<SessionEventKind> = batch
+                .iter()
+                .filter(|kind| {
+                    matches!(
+                        kind,
+                        SessionEventKind::ControlsChanged(_)
+                            | SessionEventKind::GoalUpdated(_)
+                            | SessionEventKind::AutonomyUpdated(_)
+                            | SessionEventKind::RefinementUpdated(_)
+                            | SessionEventKind::HeartbeatUpdated(_)
+                            | SessionEventKind::SubagentsUpdated { .. }
+                    )
+                })
+                .cloned()
+                .collect();
             for kind in batch {
                 match kind {
                     SessionEventKind::UsageUpdated(usage) => patch.usage = Some(usage.clone()),
@@ -58,7 +74,7 @@ impl SessionHook for UsageHook {
                     _ => {}
                 }
             }
-            if patch == DetailPatch::default() && binding.is_none() {
+            if patch == DetailPatch::default() && binding.is_none() && extras.is_empty() {
                 return;
             }
             let store = Arc::clone(&ctx.state.store);
@@ -69,6 +85,9 @@ impl SessionHook for UsageHook {
                 }
                 if patch != DetailPatch::default() {
                     store.put_detail(&id, &patch)?;
+                }
+                if !extras.is_empty() {
+                    store.apply_detail_events(&id, &extras)?;
                 }
                 Ok(())
             })
@@ -90,7 +109,7 @@ async fn compact(
     State(state): State<AppState>,
     Json(req): Json<dirigent_protocol::api::CompactRequest>,
 ) -> Result<Json<Ack>, HttpError> {
-    let id = req.session_id;
+    let id = req.session_id.clone();
     let lookup = id.clone();
     let store = Arc::clone(&state.store);
     let loaded = blocking(move || {
@@ -103,6 +122,16 @@ async fn compact(
     let Some((session, detail)) = loaded else {
         return Err(HttpError::new(ErrorCode::NotFound, "session not found"));
     };
+    if detail.capabilities.compact {
+        // The agent compacts natively (Prime): no slash command to send.
+        if session.state != SessionState::Idle {
+            return Err(HttpError::new(ErrorCode::Conflict, "Wait for the current turn to finish."));
+        }
+        let instructions = req.instructions;
+        crate::passthrough::dispatch(&state, &id, |reply| SessionCommand::Compact { instructions, reply })
+            .await?;
+        return Ok(Json(Ack::OK));
+    }
     let Some(command) = compaction_command(&detail.commands) else {
         return Err(HttpError::new(ErrorCode::Unsupported, "This agent has no compaction command."));
     };

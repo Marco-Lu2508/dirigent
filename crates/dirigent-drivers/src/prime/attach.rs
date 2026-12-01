@@ -100,6 +100,9 @@ impl Actor {
         self.frames = self.client.session_frames(&self.handle);
         self.frames_open = true;
         let resume_cursor = if fresh { None } else { resume_cursor(&self.map) };
+        // Without a cursor the daemon has nothing to replay from, so the snapshot is the only history (an adopted
+        // session, or one resumed from a binding that never saw an event).
+        let no_cursor = resume_cursor.is_none();
         let command = AttachCommand {
             active_session_id: self.handle.clone(),
             client_id: None,
@@ -120,7 +123,10 @@ impl Actor {
                 Err(error) => return Err(error),
             }
         };
-        let attached: AttachData = serde_json::from_value(data).unwrap_or_default();
+        let mut attached: AttachData = serde_json::from_value(data).unwrap_or_default();
+        if no_cursor {
+            "unavailable".clone_into(&mut attached.replay.status);
+        }
         let snapshot = &attached.snapshot;
         self.floor = (snapshot.last_event_cursor.generation.clone(), snapshot.last_event_cursor.sequence);
         if let Some(file) =

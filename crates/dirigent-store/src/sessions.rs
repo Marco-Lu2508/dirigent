@@ -2,7 +2,8 @@
 
 use dirigent_types::{
     ActivityMark, ActivityOutcome, AgentBinding, AgentCapabilities, AgentCommandInfo, AgentId, ContextUsage,
-    ForkOrigin, ProjectId, QueueState, SessionDetail, SessionId, SessionInfo, SessionState, TitleSource,
+    ForkOrigin, ProjectId, QueueState, SessionDetail, SessionEventKind, SessionId, SessionInfo, SessionState,
+    TitleSource,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -306,19 +307,29 @@ impl Store {
     /// # Errors
     ///
     /// Fails if the database cannot be written.
-    pub fn recover_after_restart(&self, now_ms: i64) -> Result<usize, StoreError> {
+    pub fn recover_after_restart(&self, now_ms: i64, reattachable: &[AgentId]) -> Result<usize, StoreError> {
         let failed = SessionState::Failed { reason: "server restarted".to_owned() };
         let json = serde_json::to_string(&failed)?;
         let kind = state_kind(&failed)?;
         let outcome = snake(&ActivityOutcome::Failed)?;
+        // Sessions of agents that can re-attach keep their state; the start-up re-attach decides their fate.
+        let keep = match reattachable.len() {
+            0 => String::new(),
+            n => format!(
+                " AND agent_id NOT IN ({})",
+                std::iter::repeat_n("?", n).collect::<Vec<_>>().join(", ")
+            ),
+        };
+        let mut values: Vec<String> = vec![json, kind, now_ms.to_string(), outcome];
+        values.extend(reattachable.iter().map(|id| id.as_str().to_owned()));
         let conn = self.conn()?;
         let changed = conn
-            .prepare_cached(&format!(
+            .prepare(&format!(
                 "UPDATE sessions SET state = ?1, state_kind = ?2, updated_at_ms = ?3, queue_paused = 1,
                      activity_at_ms = ?3, activity_outcome = ?4, activity_unhandled = 1
-                 WHERE state_kind IN ({BUSY_KINDS})"
+                 WHERE state_kind IN ({BUSY_KINDS}){keep}"
             ))?
-            .execute(params![json, kind, now_ms, outcome])?;
+            .execute(rusqlite::params_from_iter(values))?;
         Ok(changed)
     }
 }
@@ -462,6 +473,36 @@ impl Store {
         }
         if let Some(usage) = &patch.usage {
             detail.usage = Some(usage.clone());
+        }
+        detail.queue = QueueState::default();
+        let json = serde_json::to_string(&detail)?;
+        tx.prepare_cached("UPDATE sessions SET detail = ?1 WHERE id = ?2")?
+            .execute(params![json, id.as_str()])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Folds extras events (controls, goal, autonomy, refinement, heartbeat, sub-agents) into the stored
+    /// [`SessionDetail`] with [`SessionDetail::apply`]. These events are not in the event log, so a reload reads them
+    /// from here.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::SessionNotFound`] if the session does not exist, or [`StoreError::Json`] if the stored
+    /// detail is corrupt.
+    pub fn apply_detail_events(&self, id: &SessionId, events: &[SessionEventKind]) -> Result<(), StoreError> {
+        let mut conn = self.conn()?;
+        let tx = conn.transaction()?;
+        require_session(&tx, id)?;
+        let stored: Option<String> = tx
+            .prepare_cached("SELECT detail FROM sessions WHERE id = ?1")?
+            .query_row([id.as_str()], |row| row.get(0))?;
+        let mut detail: SessionDetail = match stored {
+            Some(text) => serde_json::from_str(&text)?,
+            None => SessionDetail::default(),
+        };
+        for event in events {
+            detail.apply(event);
         }
         detail.queue = QueueState::default();
         let json = serde_json::to_string(&detail)?;

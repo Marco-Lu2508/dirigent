@@ -136,6 +136,14 @@ impl AcpSession {
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let (finished_tx, finished_rx) = oneshot::channel();
 
+        #[cfg(feature = "test-seams")]
+        let (reader, writer) = match config.frame_observer.clone().or_else(crate::tap::global_observer) {
+            Some(observer) => (
+                Box::pin(crate::tap::TapRead::new(reader, observer.clone())) as crate::transport::BoxRead,
+                Box::pin(crate::tap::TapWrite::new(writer, observer)) as crate::transport::BoxWrite,
+            ),
+            None => (reader, writer),
+        };
         let transport = ByteStreams::new(writer.compat_write(), reader.compat());
         tokio::spawn(connection::run(
             transport,

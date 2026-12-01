@@ -21,9 +21,12 @@ uuid.workspace = true
 futures.workspace = true
 
 [dev-dependencies]
+# HM-H9: the frame taps of the contract fixtures (test seams, never in release builds).
+dirigent-acp = { workspace = true, features = ["test-seams"] }
 dirigent-drivers.workspace = true
-dirigent-hermes.workspace = true
+dirigent-hermes = { workspace = true, features = ["test-seams"] }
 dirigent-types.workspace = true
+rusqlite.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true

@@ -33,3 +33,7 @@ run *ARGS: ui-build
 bench *ARGS: ui-build
     cargo build --release -p dirigent-server --bin dirigent
     cargo run --release -p dirigent-bench -- {{ARGS}}
+
+# Real-Hermes contract suite (HM-H9): pinned Hermes and the fake LLM in a clean CI container. Refuses outside CI.
+hermes-contract:
+    scripts/hermes-contract/run.sh

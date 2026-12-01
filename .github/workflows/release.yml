@@ -76,7 +76,7 @@ jobs:
         run: cargo about generate about.hbs > dist/THIRD_PARTY_LICENSES.html
       - name: Checksums
         working-directory: dist
-        run: sha256sum *.tar.gz THIRD_PARTY_LICENSES.html > SHA256SUMS.txt
+        run: sha256sum -- *.tar.gz THIRD_PARTY_LICENSES.html > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v3
         with:
           files: |

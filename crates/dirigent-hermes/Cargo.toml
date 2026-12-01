@@ -22,6 +22,11 @@ tokio.workspace = true
 tokio-tungstenite.workspace = true
 tracing.workspace = true
 
+[features]
+# Forwards the frame observer of dirigent-acp (HM-H9): the contract suite records the raw ACP frames. Never in
+# release builds.
+test-seams = ["dirigent-acp/test-seams"]
+
 [dev-dependencies]
 # P1-HMH6: the local `state.db` reader (HI-H16) is checked against the same Hermes projection.
 dirigent-history = { path = "../dirigent-history", version = "0.0.1" }

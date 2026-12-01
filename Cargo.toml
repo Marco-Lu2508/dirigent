@@ -16,6 +16,7 @@ members = [
     "crates/dirigent-fake-prime",
     "crates/dirigent-catalog",
     "crates/dirigent-fake-hermes",
+    "crates/dirigent-fake-llm",
 ]
 
 [workspace.package]

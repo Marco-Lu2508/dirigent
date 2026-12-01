@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Runs the real-Hermes contract suite. Meant only for the hermes-contract CI job, inside its clean container.
+# Refuses to run on a machine with a live Hermes: it requires CI=true and a throwaway HERMES_HOME it creates itself.
+set -euo pipefail
+
+if [[ "${CI:-}" != "true" ]]; then
+    echo "run.sh: refusing to run outside CI (CI=true not set). The contract suite never touches a local Hermes." >&2
+    exit 2
+fi
+
+# Pinned Hermes Agent release the driver targets (docs/plans/P1-hermes-interfaces.md, v0.23.3).
+HERMES_VERSION="${HERMES_VERSION:-0.23.3}"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+# Throwaway home. Every variable Hermes reads is pointed here, never at the caller's home.
+WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/hermes-contract.XXXXXX")"
+export HOME="$WORK/home"
+export HERMES_HOME="$WORK/hermes-home"
+export XDG_CONFIG_HOME="$WORK/xdg-config"
+export XDG_DATA_HOME="$WORK/xdg-data"
+export XDG_CACHE_HOME="$WORK/xdg-cache"
+mkdir -p "$HOME" "$HERMES_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+
+FAKE_LLM_PID=""
+cleanup() {
+    if [[ -n "$FAKE_LLM_PID" ]]; then
+        kill "$FAKE_LLM_PID" 2>/dev/null || true
+        wait "$FAKE_LLM_PID" 2>/dev/null || true
+    fi
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+# Dummy key: the fake LLM does not check it, and no real provider is contacted.
+export DIRIGENT_CONTRACT_KEY="contract-dummy-key"
+
+# Venv with the pinned Hermes, installed with uv.
+uv venv --quiet "$WORK/venv"
+# shellcheck disable=SC1091
+source "$WORK/venv/bin/activate"
+uv pip install --quiet "hermes-agent==${HERMES_VERSION}"
+HERMES_BIN="$(command -v hermes)"
+echo "hermes: $("$HERMES_BIN" --version)"
+
+# Fake LLM on loopback, serving the scripted replies from the committed script.
+cargo build --quiet -p dirigent-fake-llm --manifest-path "$REPO_ROOT/Cargo.toml"
+FAKE_LLM_BIN="$REPO_ROOT/target/debug/dirigent-fake-llm"
+PORT_FILE="$WORK/fake-llm.port"
+"$FAKE_LLM_BIN" --script "$REPO_ROOT/scripts/hermes-contract/fake-llm-script.json" \
+    --addr 127.0.0.1:0 --port-file "$PORT_FILE" &
+FAKE_LLM_PID=$!
+for _ in $(seq 1 50); do
+    [[ -s "$PORT_FILE" ]] && break
+    sleep 0.1
+done
+FAKE_PORT="$(cat "$PORT_FILE")"
+
+# Throwaway config.yaml: a custom OpenAI-compatible provider at the fake LLM, with the dummy key from the environment.
+cat > "$HERMES_HOME/config.yaml" <<EOF
+model:
+  provider: dirigent-fake
+  default: fake-a
+providers:
+  dirigent-fake:
+    api: http://127.0.0.1:${FAKE_PORT}/v1
+    key_env: DIRIGENT_CONTRACT_KEY
+    models:
+      fake-a: {}
+      fake-b: {}
+EOF
+
+export DIRIGENT_HERMES_CONTRACT_BIN="$HERMES_BIN"
+export DIRIGENT_HERMES_CONTRACT_HOME="$HERMES_HOME"
+export DIRIGENT_HERMES_CONTRACT_CWD="$WORK/cwd"
+mkdir -p "$DIRIGENT_HERMES_CONTRACT_CWD"
+
+cd "$REPO_ROOT"
+cargo test -p dirigent-fake-hermes --test hermes_contract -- --ignored --test-threads=1

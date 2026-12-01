@@ -6,6 +6,8 @@
 mod attach;
 mod config;
 mod error;
+#[cfg(feature = "test-seams")]
+pub mod exchange_tap;
 pub mod gateway;
 pub mod history;
 mod instance;

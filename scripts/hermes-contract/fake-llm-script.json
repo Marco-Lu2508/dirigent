@@ -1,0 +1,11 @@
+{
+  "models": ["fake-a", "fake-b"],
+  "replies": [
+    { "content": "Hello from the fake model.", "chunks": ["Hello ", "from the fake model."] },
+    { "tool_calls": [ { "id": "call_terminal_1", "name": "terminal", "arguments": { "command": "echo hi" } } ] },
+    { "content": "Done." },
+    { "tool_calls": [ { "id": "call_write_1", "name": "write_file", "arguments": { "path": "notes.txt", "content": "hi" } } ] },
+    { "content": "Written." },
+    { "content": "Blue it is." }
+  ]
+}

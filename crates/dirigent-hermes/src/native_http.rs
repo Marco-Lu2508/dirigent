@@ -129,6 +129,19 @@ impl NativeHttp {
                 refused = status;
                 continue;
             }
+            #[cfg(feature = "test-seams")]
+            crate::exchange_tap::note(
+                "http",
+                method.as_str(),
+                &serde_json::json!({
+                    "path": path,
+                    "body": body.as_deref().and_then(|b| serde_json::from_slice::<Value>(b).ok()),
+                }),
+                &serde_json::json!({
+                    "status": status.as_u16(),
+                    "body": serde_json::from_slice::<Value>(&bytes).ok(),
+                }),
+            );
             return decode(status, &bytes);
         }
         Err(HermesError::Ticket(format!(

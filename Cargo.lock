@@ -1353,10 +1353,12 @@ dependencies = [
 name = "dirigent-fake-hermes"
 version = "0.0.1"
 dependencies = [
+ "dirigent-acp",
  "dirigent-drivers",
  "dirigent-hermes",
  "dirigent-types",
  "futures",
+ "rusqlite",
  "serde_json",
  "tempfile",
  "tokio",
@@ -1364,6 +1366,19 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "dirigent-fake-llm"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "axum",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

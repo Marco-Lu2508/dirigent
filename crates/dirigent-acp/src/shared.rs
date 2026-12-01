@@ -29,6 +29,8 @@ pub(crate) struct Shared {
     pub busy: AtomicBool,
     /// True once the agent process has exited or the session was shut down.
     pub closed: AtomicBool,
+    /// True while the replay of a restored session is dropped (`session/load` of a resume).
+    pub muted: AtomicBool,
     /// Canonical session working directory; agent file access is confined to it.
     pub cwd: PathBuf,
 }
@@ -42,6 +44,7 @@ impl Shared {
             pending: Mutex::new(HashMap::new()),
             busy: AtomicBool::new(false),
             closed: AtomicBool::new(false),
+            muted: AtomicBool::new(false),
             cwd,
         }
     }

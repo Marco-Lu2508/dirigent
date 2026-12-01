@@ -2,14 +2,15 @@
 //! client-side handlers (notifications, permission requests and confined file access).
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::v1::schema::{
     AuthCapabilities, ClientCapabilities, ClientSessionCapabilities, CompactionCapabilities,
     FileSystemCapabilities, InitializeRequest, LoadSessionRequest, NewSessionRequest, ReadTextFileRequest,
-    ReadTextFileResponse, RequestPermissionRequest, SessionId, SessionNotification, WriteTextFileRequest,
-    WriteTextFileResponse,
+    ReadTextFileResponse, RequestPermissionRequest, SessionId, SessionNotification, SessionUpdate,
+    WriteTextFileRequest, WriteTextFileResponse,
 };
 use agent_client_protocol::{Agent, Client, ConnectTo};
 use dirigent_types::AgentCapabilities;
@@ -20,14 +21,17 @@ use crate::error::AcpError;
 use crate::fs;
 use crate::mapping;
 use crate::permissions;
+use crate::resume::{ResumeOutcome, restore};
 use crate::shared::{Shared, lock};
 
 /// What the agent reported during the handshake.
 pub(crate) struct Handshake {
     /// Capabilities mapped to Dirigent's type.
     pub capabilities: AgentCapabilities,
-    /// The session created with `session/new`.
+    /// The session created with `session/new`, or the one that was resumed or loaded.
     pub session_id: SessionId,
+    /// How a requested resume ended; `None` when none was requested.
+    pub resume: Option<ResumeOutcome>,
 }
 
 /// Runs the connection until the agent goes away.
@@ -38,11 +42,11 @@ pub(crate) async fn run(
     transport: impl ConnectTo<Client> + 'static,
     shared: Arc<Shared>,
     commands: mpsc::UnboundedReceiver<Command>,
-    load_session: Option<String>,
+    start: Start,
     ready: oneshot::Sender<Result<Handshake, AcpError>>,
     ended: oneshot::Sender<String>,
 ) {
-    let result = connect(transport, shared, commands, load_session, ready).await;
+    let result = connect(transport, shared, commands, start, ready).await;
     let reason = match result {
         Ok(()) => "agent connection closed".to_owned(),
         Err(error) => format!("agent connection failed: {error}"),
@@ -55,7 +59,7 @@ async fn connect(
     transport: impl ConnectTo<Client> + 'static,
     shared: Arc<Shared>,
     commands: mpsc::UnboundedReceiver<Command>,
-    load_session: Option<String>,
+    start: Start,
     ready: oneshot::Sender<Result<Handshake, AcpError>>,
 ) -> Result<(), agent_client_protocol::Error> {
     let notify_shared = shared.clone();
@@ -66,6 +70,9 @@ async fn connect(
         .v1()
         .on_receive_notification(
             async move |notification: SessionNotification, _cx| {
+                if notify_shared.muted.load(Ordering::SeqCst) && is_history(&notification.update) {
+                    return Ok(());
+                }
                 let events = lock(&notify_shared.mapper).map_update(notification.update);
                 for event in events {
                     notify_shared.emit(event);
@@ -108,7 +115,7 @@ async fn connect(
             agent_client_protocol::on_receive_request!(),
         )
         .connect_with(transport, async move |cx: ConnectionTo<Agent>| {
-            let handshake = match handshake(&cx, &shared, load_session).await {
+            let handshake = match handshake(&cx, &shared, start).await {
                 Ok(handshake) => handshake,
                 Err(failure) => {
                     let Failure { error, auth } = *failure;
@@ -141,16 +148,38 @@ impl From<agent_client_protocol::Error> for Box<Failure> {
 }
 
 /// ACP error code for "authentication required".
-const AUTH_REQUIRED_CODE: i32 = -32000;
+pub(crate) const AUTH_REQUIRED_CODE: i32 = -32000;
 
-/// Sends `initialize` (protocol v1, fs read and write, no terminal) and then `session/new` with the session cwd, or
-/// `session/load` for `load_session`. Elicitation is not advertised: an agent that wants an answer falls back to a
-/// permission request, which is how Hermes asks its clarifying questions. The client advertises terminal
-/// authentication and context compaction (`session.compaction`).
+/// How the session is opened: a fresh one, one loaded with `session/load` (history replayed as events), or one the
+/// caller wants restored (resume, else load with the replay muted, else new).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Start {
+    /// `session/load` this id and keep the replay (HM-H4).
+    pub load: Option<String>,
+    /// Restore this id without replay events.
+    pub resume: Option<String>,
+}
+
+/// Whether an update belongs to the replayed conversation (as opposed to state like commands or the title).
+fn is_history(update: &SessionUpdate) -> bool {
+    matches!(
+        update,
+        SessionUpdate::UserMessageChunk(_)
+            | SessionUpdate::AgentMessageChunk(_)
+            | SessionUpdate::AgentThoughtChunk(_)
+            | SessionUpdate::ToolCall(_)
+            | SessionUpdate::ToolCallUpdate(_)
+            | SessionUpdate::Plan(_)
+    )
+}
+
+/// Sends `initialize` (protocol v1, fs read and write, no terminal) and then opens the session (see [`Start`]).
+/// Elicitation is not advertised: an agent that wants an answer falls back to a permission request, which is how
+/// Hermes asks its clarifying questions. The client advertises terminal authentication and context compaction.
 async fn handshake(
     cx: &ConnectionTo<Agent>,
     shared: &Shared,
-    load_session: Option<String>,
+    start: Start,
 ) -> Result<Handshake, Box<Failure>> {
     let fs_caps = FileSystemCapabilities::new().read_text_file(true).write_text_file(true);
     let client_caps = ClientCapabilities::new()
@@ -162,7 +191,9 @@ async fn handshake(
         .send_request(InitializeRequest::new(ProtocolVersion::V1).client_capabilities(client_caps))
         .block_task()
         .await?;
-    let session_id = if let Some(id) = load_session {
+    let fail = |error| Box::new(auth_failure(error, &init.auth_methods));
+    let mut resume = None;
+    let session_id = if let Some(id) = start.load {
         if !init.agent_capabilities.load_session {
             return Err(agent_client_protocol::Error::invalid_request()
                 .data("the agent does not support loading sessions (session/load)")
@@ -172,13 +203,17 @@ async fn handshake(
         // The agent replays the conversation as updates before it answers; they reach the consumer as events.
         let loaded =
             cx.send_request(LoadSessionRequest::new(id.clone(), shared.cwd.clone())).block_task().await;
-        loaded.map_err(|error| Box::new(auth_failure(error, &init.auth_methods)))?;
+        loaded.map_err(fail)?;
+        id
+    } else if let Some(wanted) = start.resume {
+        let (id, outcome) = restore(cx, shared, &init, wanted).await.map_err(fail)?;
+        resume = Some(outcome);
         id
     } else {
         let created = cx.send_request(NewSessionRequest::new(shared.cwd.clone())).block_task().await;
-        created.map_err(|error| Box::new(auth_failure(error, &init.auth_methods)))?.session_id
+        created.map_err(fail)?.session_id
     };
-    Ok(Handshake { capabilities: mapping::capabilities(&init.agent_capabilities), session_id })
+    Ok(Handshake { capabilities: mapping::capabilities(&init.agent_capabilities), session_id, resume })
 }
 
 /// Classifies a `session/new` or `session/load` error: the authentication-required code carries the methods.

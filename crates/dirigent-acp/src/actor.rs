@@ -7,9 +7,7 @@ use std::sync::atomic::Ordering;
 
 use agent_client_protocol::Agent;
 use agent_client_protocol::v1::ConnectionTo;
-use agent_client_protocol::v1::schema::{
-    CancelNotification, ContentBlock, PromptRequest, SessionId, TextContent,
-};
+use agent_client_protocol::v1::schema::{CancelNotification, ContentBlock, PromptRequest, SessionId};
 use dirigent_types::{NoticeLevel, SessionEventKind, StopReason, TranscriptItem};
 use tokio::sync::{mpsc, oneshot};
 
@@ -22,16 +20,16 @@ use crate::shared::{Shared, lock};
 pub(crate) enum Command {
     /// Starts a prompt turn. The reply arrives when the turn ends.
     Prompt {
-        /// The prompt text, sent as one text block.
-        text: String,
+        /// The content blocks of the prompt.
+        blocks: Vec<ContentBlock>,
         /// Receives the stop reason or the error that ended the turn.
         reply: oneshot::Sender<Result<StopReason, AcpError>>,
     },
     /// Sends a prompt that is not a turn of its own: no busy flag, no turn bookkeeping. The reply arrives when the
     /// agent answers it.
     SidePrompt {
-        /// The prompt text, sent as one text block.
-        text: String,
+        /// The content blocks of the prompt.
+        blocks: Vec<ContentBlock>,
         /// Receives the stop reason or the error of the request.
         reply: oneshot::Sender<Result<StopReason, AcpError>>,
     },
@@ -51,8 +49,10 @@ pub(crate) async fn serve(
 ) {
     while let Some(command) = commands.recv().await {
         match command {
-            Command::Prompt { text, reply } => start_prompt(&cx, &shared, &session_id, text, reply),
-            Command::SidePrompt { text, reply } => start_side_prompt(&cx, &shared, &session_id, text, reply),
+            Command::Prompt { blocks, reply } => start_prompt(&cx, &shared, &session_id, blocks, reply),
+            Command::SidePrompt { blocks, reply } => {
+                start_side_prompt(&cx, &shared, &session_id, blocks, reply);
+            }
             Command::Cancel { reply } => {
                 let sent = cx
                     .send_notification(CancelNotification::new(session_id.clone()))
@@ -70,10 +70,10 @@ fn start_prompt(
     cx: &ConnectionTo<Agent>,
     shared: &Arc<Shared>,
     session_id: &SessionId,
-    text: String,
+    blocks: Vec<ContentBlock>,
     reply: oneshot::Sender<Result<StopReason, AcpError>>,
 ) {
-    let request = PromptRequest::new(session_id.clone(), vec![ContentBlock::Text(TextContent::new(text))]);
+    let request = PromptRequest::new(session_id.clone(), blocks);
     let cx_task = cx.clone();
     let shared_task = shared.clone();
     let spawned = cx.spawn(async move {
@@ -107,10 +107,10 @@ fn start_side_prompt(
     cx: &ConnectionTo<Agent>,
     shared: &Arc<Shared>,
     session_id: &SessionId,
-    text: String,
+    blocks: Vec<ContentBlock>,
     reply: oneshot::Sender<Result<StopReason, AcpError>>,
 ) {
-    let request = PromptRequest::new(session_id.clone(), vec![ContentBlock::Text(TextContent::new(text))]);
+    let request = PromptRequest::new(session_id.clone(), blocks);
     let cx_task = cx.clone();
     let shared_task = shared.clone();
     // If the task cannot be spawned the reply is dropped and the caller sees `Closed`.

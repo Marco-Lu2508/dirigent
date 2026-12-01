@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use agent_client_protocol::ByteStreams;
-use dirigent_types::{AgentCapabilities, PermissionRequestId, StopReason};
+use agent_client_protocol::v1::schema::{ContentBlock, TextContent};
+use dirigent_types::{AgentCapabilities, PermissionRequestId, PromptInput, StopReason};
 use tokio::process::{Child, Command as ProcessCommand};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
@@ -16,10 +17,12 @@ use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 
 use crate::actor::Command;
 use crate::config::{AcpSessionConfig, AgentCommand};
-use crate::connection;
+use crate::connection::{self, Start};
 use crate::error::AcpError;
 use crate::event::AcpEvent;
 use crate::permissions;
+use crate::prompt::build_blocks;
+use crate::resume::ResumeOutcome;
 use crate::shared::{Shared, lock};
 use crate::stderr::{self, StderrTail};
 use crate::supervisor::{self, Wiring};
@@ -40,6 +43,7 @@ struct Inner {
     commands: mpsc::UnboundedSender<Command>,
     capabilities: AgentCapabilities,
     agent_session_id: String,
+    resume: Option<ResumeOutcome>,
     process_id: Option<u32>,
     /// Sends a shutdown request to the supervisor, which acknowledges once the agent is gone.
     shutdown: std::sync::Mutex<Option<oneshot::Sender<oneshot::Sender<()>>>>,
@@ -57,6 +61,21 @@ impl AcpSession {
         let cwd = tokio::fs::canonicalize(&config.cwd).await.map_err(AcpError::Spawn)?;
         let child = spawn_agent(&config.command, &cwd).await?;
         Self::start_over(&config, cwd, AttachedStream::from_child(child)?).await
+    }
+
+    /// Like [`AcpSession::start`], but restores the agent session `agent_session_id`: `session/resume` if the agent
+    /// announces it, else `session/load` with the replayed history discarded, else `session/new`. An error of the
+    /// restore call also falls back to `session/new`. [`AcpSession::resume_outcome`] tells which happened and
+    /// [`AcpSession::agent_session_id`] is the id that runs.
+    ///
+    /// # Errors
+    /// As [`AcpSession::start`].
+    pub async fn start_resuming(
+        mut config: AcpSessionConfig,
+        agent_session_id: impl Into<String>,
+    ) -> Result<(AcpSession, mpsc::Receiver<AcpEvent>), AcpError> {
+        config.resume_session = Some(agent_session_id.into());
+        Self::start(config).await
     }
 
     /// Like [`AcpSession::start`], for an agent that already runs at the other end of `stream` (a command in a
@@ -117,7 +136,7 @@ impl AcpSession {
             transport,
             shared.clone(),
             command_rx,
-            config.load_session.clone(),
+            Start { load: config.load_session.clone(), resume: config.resume_session.clone() },
             ready_tx,
             ended_tx,
         ));
@@ -158,6 +177,7 @@ impl AcpSession {
                 commands: command_tx,
                 capabilities: handshake.capabilities,
                 agent_session_id: handshake.session_id.0.to_string(),
+                resume: handshake.resume,
                 process_id,
                 shutdown: std::sync::Mutex::new(Some(shutdown_tx)),
             }),
@@ -190,6 +210,29 @@ impl AcpSession {
     /// [`AcpError::Busy`] if a turn is already running (returned immediately), [`AcpError::Closed`] if the agent is
     /// gone, and [`AcpError::Protocol`] for other failures.
     pub async fn prompt(&self, text: String) -> Result<StopReason, AcpError> {
+        self.run_turn(vec![ContentBlock::Text(TextContent::new(text))]).await
+    }
+
+    /// Sends `session/prompt` with the blocks of `input` (hidden context, text, attachments; see the crate
+    /// documentation) and resolves when the turn ends.
+    ///
+    /// # Errors
+    /// [`AcpError::Unsupported`] if the agent cannot take an attachment (nothing is sent), and the errors of
+    /// [`AcpSession::prompt`].
+    pub async fn prompt_input(&self, input: PromptInput) -> Result<StopReason, AcpError> {
+        let blocks = build_blocks(&input, &self.inner.capabilities)?;
+        self.run_turn(blocks).await
+    }
+
+    /// How the requested resume ended; `None` unless the session was started with
+    /// [`AcpSession::start_resuming`].
+    #[must_use]
+    pub fn resume_outcome(&self) -> Option<ResumeOutcome> {
+        self.inner.resume.clone()
+    }
+
+    /// Runs one turn with `blocks`.
+    async fn run_turn(&self, blocks: Vec<ContentBlock>) -> Result<StopReason, AcpError> {
         let shared = &self.inner.shared;
         if shared.closed.load(Ordering::SeqCst) {
             return Err(AcpError::Closed);
@@ -198,7 +241,7 @@ impl AcpSession {
             return Err(AcpError::Busy);
         }
         let (reply_tx, reply_rx) = oneshot::channel();
-        if self.inner.commands.send(Command::Prompt { text, reply: reply_tx }).is_err() {
+        if self.inner.commands.send(Command::Prompt { blocks, reply: reply_tx }).is_err() {
             shared.busy.store(false, Ordering::SeqCst);
             return Err(AcpError::Closed);
         }
@@ -221,7 +264,10 @@ impl AcpSession {
         let (reply_tx, reply_rx) = oneshot::channel();
         self.inner
             .commands
-            .send(Command::SidePrompt { text, reply: reply_tx })
+            .send(Command::SidePrompt {
+                blocks: vec![ContentBlock::Text(TextContent::new(text))],
+                reply: reply_tx,
+            })
             .map_err(|_| AcpError::Closed)?;
         reply_rx.await.unwrap_or(Err(AcpError::Closed))
     }

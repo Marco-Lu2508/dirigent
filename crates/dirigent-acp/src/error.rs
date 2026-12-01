@@ -24,4 +24,8 @@ pub enum AcpError {
     /// The agent needs a sign-in first (ACP error `-32000`); carries the methods its `initialize` announced.
     #[error("sign-in required")]
     AuthRequired(Vec<dirigent_types::AuthMethodView>),
+    /// The input cannot be sent to this agent (`"images"`: no image support; `"binary file"`: a text attachment
+    /// that is not UTF-8). Nothing was sent.
+    #[error("not supported by this agent: {0}")]
+    Unsupported(String),
 }

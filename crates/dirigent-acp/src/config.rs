@@ -35,13 +35,22 @@ pub struct AcpSessionConfig {
     /// When set, the handshake sends `session/load` for this agent session id instead of `session/new`. The updates
     /// the agent replays before it answers arrive as ordinary events and form the initial transcript.
     pub load_session: Option<String>,
+    /// When set, the handshake restores this agent session with `session/resume`, else `session/load` with the
+    /// replay discarded, else `session/new`. Set by [`crate::AcpSession::start_resuming`].
+    pub resume_session: Option<String>,
 }
 
 impl AcpSessionConfig {
     /// A configuration with the defaults: a 90 second handshake timeout and a new session.
     #[must_use]
     pub fn new(command: AgentCommand, cwd: impl Into<PathBuf>) -> Self {
-        Self { command, cwd: cwd.into(), handshake_timeout: DEFAULT_HANDSHAKE_TIMEOUT, load_session: None }
+        Self {
+            command,
+            cwd: cwd.into(),
+            handshake_timeout: DEFAULT_HANDSHAKE_TIMEOUT,
+            load_session: None,
+            resume_session: None,
+        }
     }
 
     /// Sets the handshake timeout.

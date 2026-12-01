@@ -63,6 +63,7 @@ fn ordering_places_model_reasoning_mode_speed_then_others_and_hides_nothing_abse
     ]);
     let vm = ControlsVm::from(&c, &PendingPicks::default(), &SessionState::Idle);
     assert_eq!(ids(&vm), vec!["model", "reason", "mode", "speed", "other"]);
+    assert_eq!(vm.items[3].name, "Fast");
     assert!(vm.items[..4].iter().all(|item| item.in_toolbar));
     assert!(!vm.items[4].in_toolbar, "Other goes under More");
 }

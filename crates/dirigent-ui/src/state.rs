@@ -241,6 +241,9 @@ impl AppState {
             SessionEventKind::CommandsChanged(commands) => {
                 self.detail_mut(&event.session_id).commands.clone_from(commands);
             }
+            SessionEventKind::ControlsChanged(controls) => {
+                self.detail_mut(&event.session_id).controls = Some(controls.clone());
+            }
             SessionEventKind::ActivityChanged(mark) => {
                 if let Some(session) = self.session_mut(&event.session_id) {
                     session.activity = Some(*mark);
@@ -390,6 +393,35 @@ mod tests {
 
     fn event(seq: u64, session_id: &str, kind: SessionEventKind) -> ServerMessage {
         ServerMessage::Event { seq, event: SessionEvent { session_id: SessionId::new(session_id), kind } }
+    }
+
+    fn controls(value: &str) -> dirigent_types::SessionControls {
+        dirigent_types::SessionControls {
+            options: vec![dirigent_types::ControlOption {
+                id: "model".into(),
+                name: "Model".into(),
+                description: None,
+                kind: dirigent_types::ControlKind::Model,
+                source: dirigent_types::ControlSource::ConfigOption,
+                value: dirigent_types::ControlValue::Select(value.into()),
+                choices: vec![],
+            }],
+        }
+    }
+
+    #[test]
+    fn reload_fills_controls_and_a_later_controls_changed_replaces_them() {
+        let mut state = bootstrapped(5);
+        state.load_transcript(&TranscriptResponse {
+            session: session("s1", "old"),
+            items: vec![],
+            event_seq: 5,
+            detail: SessionDetail { controls: Some(controls("a")), ..SessionDetail::default() },
+        });
+        assert_eq!(state.details[&SessionId::new("s1")].controls, Some(controls("a")));
+
+        state.on_server_message(event(6, "s1", SessionEventKind::ControlsChanged(controls("b"))));
+        assert_eq!(state.details[&SessionId::new("s1")].controls, Some(controls("b")));
     }
 
     #[test]

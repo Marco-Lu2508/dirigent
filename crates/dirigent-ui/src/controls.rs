@@ -53,6 +53,8 @@ pub fn ControlsBar(ctx: Ctx) -> impl IntoView {
         };
         let token = pending.try_update_untracked(|p| p.pick(&control_id, value.clone())).unwrap_or_default();
         send_pick(ctx, pending, session_id, control_id.clone(), value);
+        // The UI has no toast component yet: a failed or unconfirmed pick reverts with a banner message instead of
+        // the 10 s toast the spec describes.
         set_timeout(
             move || {
                 if pending.try_update_untracked(|p| p.expire(&control_id, token)) == Some(true) {

@@ -164,7 +164,8 @@ fn picker(option: &ControlOption, pending: Option<&ControlValue>, live: bool) ->
     };
     PickerVm {
         id: option.id.clone(),
-        name: option.name.clone(),
+        // The spec's toolbar label for the speed control.
+        name: if option.kind == ControlKind::Speed { "Fast".to_owned() } else { option.name.clone() },
         kind: option.kind,
         widget,
         in_toolbar: shows_in_toolbar(option.kind),

@@ -271,6 +271,19 @@ async fn prompt(client: &Client, id: &str, text: &str) {
     assert_eq!(status, 200, "prompt: {body}");
 }
 
+/// Polls the session listing until `id` is stored in state `want`, for up to about 30 seconds.
+async fn wait_listed_state(client: &Client, id: &str, want: &str) {
+    for _ in 0..3000 {
+        let (_, body) = client.post_json(routes::LIST_SESSIONS, &json!({})).await;
+        let found = body["sessions"].as_array().into_iter().flatten().find(|s| s["id"] == id);
+        if found.is_some_and(|s| s["state"]["state"] == want) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("{id} never listed as {want}");
+}
+
 /// The activity mark of a session as listed, polling up to 30 seconds for it to appear (generous: a loaded CI machine
 /// stalls for seconds, and the limit only bounds a hang).
 async fn activity_of(client: &Client, id: &str) -> Value {
@@ -357,6 +370,8 @@ async fn activity_marks_survive_restart() {
     assert_eq!(status, 200);
     let running = new_session(&client).await;
     prompt(&client, &running, "slow").await;
+    // The stored state trails the accepted prompt by a moment; this test is about a session stored as running.
+    wait_listed_state(&client, &running, "running").await;
 
     let dir = server.shutdown();
     let server = TestServer::start_on(Some(dir)).await;

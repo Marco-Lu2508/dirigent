@@ -152,12 +152,7 @@ async fn handshake(
     shared: &Shared,
     load_session: Option<String>,
 ) -> Result<Handshake, Box<Failure>> {
-    let fs_caps = FileSystemCapabilities::new().read_text_file(true).write_text_file(true);
-    let client_caps = ClientCapabilities::new()
-        .fs(fs_caps)
-        .terminal(false)
-        .auth(AuthCapabilities::new().terminal(true))
-        .session(ClientSessionCapabilities::new().compaction(CompactionCapabilities::new()));
+    let client_caps = client_capabilities();
     let init = cx
         .send_request(InitializeRequest::new(ProtocolVersion::V1).client_capabilities(client_caps))
         .block_task()
@@ -188,4 +183,15 @@ fn auth_failure(
 ) -> Failure {
     let auth = (i32::from(error.code) == AUTH_REQUIRED_CODE).then(|| mapping::auth_methods(methods));
     Failure { error, auth }
+}
+
+/// What this client announces in `initialize`: fs read and write, no terminal, terminal authentication and context
+/// compaction. Shared with the probe so that both see the same agent behaviour.
+pub(crate) fn client_capabilities() -> ClientCapabilities {
+    let fs_caps = FileSystemCapabilities::new().read_text_file(true).write_text_file(true);
+    ClientCapabilities::new()
+        .fs(fs_caps)
+        .terminal(false)
+        .auth(AuthCapabilities::new().terminal(true))
+        .session(ClientSessionCapabilities::new().compaction(CompactionCapabilities::new()))
 }

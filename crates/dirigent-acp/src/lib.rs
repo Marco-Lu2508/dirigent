@@ -12,6 +12,7 @@
 //! Everything above behaves the same over both.
 
 mod actor;
+mod auth;
 mod compaction;
 mod config;
 mod connection;
@@ -20,6 +21,7 @@ mod event;
 mod fs;
 mod mapping;
 mod permissions;
+mod probe;
 mod session;
 mod shared;
 mod stderr;
@@ -27,8 +29,10 @@ mod supervisor;
 mod tool_map;
 mod transport;
 
+pub use auth::AcpAuth;
 pub use config::{AcpSessionConfig, AgentCommand};
 pub use error::AcpError;
 pub use event::AcpEvent;
+pub use probe::{AcpProbe, ProbeOptions, ProbeReport};
 pub use session::AcpSession;
 pub use transport::{AgentLifecycle, AttachedStream};

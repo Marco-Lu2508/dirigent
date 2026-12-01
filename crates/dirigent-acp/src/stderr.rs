@@ -29,7 +29,7 @@ impl StderrTail {
     }
 
     /// The kept lines joined with " | ", or an empty string when there are none.
-    fn snapshot(&self) -> String {
+    pub(crate) fn snapshot(&self) -> String {
         let lines = lock(&self.lines);
         lines.iter().map(String::as_str).collect::<Vec<_>>().join(" | ")
     }

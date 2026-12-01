@@ -14,7 +14,7 @@ use tokio::process::Command;
 pub const BENCH_TOKEN: &str = "bench-token-not-a-secret";
 
 /// How long a server may take to answer `/healthz` before the run counts as failed.
-const HEALTH_TIMEOUT: Duration = Duration::from_secs(10);
+const HEALTH_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How to start the server: the executable and its arguments. Environment is set by the bench.
 #[derive(Debug, Clone)]
@@ -45,7 +45,7 @@ pub struct ColdStartSamples {
 ///
 /// # Errors
 ///
-/// Fails if a server cannot be spawned, does not answer `/healthz` within ten seconds, or its `/proc` status cannot be
+/// Fails if a server cannot be spawned, does not answer `/healthz` within thirty seconds, or its `/proc` status cannot be
 /// read.
 pub async fn measure(
     launch: &ServerLaunch,

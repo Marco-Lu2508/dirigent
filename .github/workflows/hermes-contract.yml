@@ -66,3 +66,20 @@ jobs:
         run: |
           echo "The fixture directory $FIXTURE_DIR is missing. The job recorded it and uploaded the artifact 'hermes-contract-fixtures'. Download it, commit the files to $FIXTURE_DIR, and run the job again." >&2
           exit 1
+
+  ssh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - name: Remote Hermes suite over the SSH pair
+        env:
+          CI: "true"
+          HERMES_VERSION: "0.23.3"
+        run: scripts/hermes-contract/ssh/run-ssh.sh

@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Runs the remote Hermes suite (H10) against the SSH container pair. Meant only for the hermes-contract CI job.
+# The Hermes container runs sshd and the fake LLM (scripts/hermes-contract/ssh/setup.sh is its entrypoint); this
+# runner is the Dirigent client. The key pair is generated per run, and the host key is confirmed through the
+# first-connection flow (ssh-keyscan once, then StrictHostKeyChecking=yes against that file, never accept-new).
+# Everything is built in a scratch context under RUNNER_TEMP; nothing is written into the repository tree.
+set -euo pipefail
+
+if [[ "${CI:-}" != "true" ]]; then
+    echo "run-ssh.sh: refusing to run outside CI (CI=true not set). The SSH suite never touches a local Hermes or sshd." >&2
+    exit 2
+fi
+
+HERMES_VERSION="${HERMES_VERSION:-0.23.3}"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+PAIR_DIR="$REPO_ROOT/scripts/hermes-contract/ssh"
+WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/hermes-remote.XXXXXX")"
+CTX="$WORK/context"
+SUFFIX="$$"
+NET="dirigent-remote-net-$SUFFIX"
+CONTAINER="dirigent-remote-hermes-$SUFFIX"
+IMAGE="dirigent-remote-hermes:$SUFFIX"
+
+cleanup() {
+    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    docker network rm "$NET" >/dev/null 2>&1 || true
+    docker image rm -f "$IMAGE" >/dev/null 2>&1 || true
+    rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+# Per-run client key pair, kept only in the throwaway directory.
+mkdir -p "$WORK/client" "$WORK/control" "$CTX"
+chmod 700 "$WORK/client" "$WORK/control"
+ssh-keygen -q -t ed25519 -N "" -C "dirigent-ci-$SUFFIX" -f "$WORK/client/id_ed25519"
+
+# Build context: the committed pair files, the fake LLM binary, and the per-run public key.
+cp "$PAIR_DIR/Dockerfile" "$PAIR_DIR/sshd_config" "$PAIR_DIR/setup.sh" "$CTX/"
+cp "$REPO_ROOT/scripts/hermes-contract/fake-llm-script.json" "$CTX/fake-llm-script.json"
+cp "$WORK/client/id_ed25519.pub" "$CTX/authorized_keys"
+cargo build --quiet -p dirigent-fake-llm --manifest-path "$REPO_ROOT/Cargo.toml"
+cp "$REPO_ROOT/target/debug/dirigent-fake-llm" "$CTX/dirigent-fake-llm"
+
+docker build --quiet --build-arg "HERMES_VERSION=$HERMES_VERSION" -t "$IMAGE" "$CTX" >/dev/null
+docker network create "$NET" >/dev/null
+docker run -d --name "$CONTAINER" --network "$NET" \
+    -e DIRIGENT_CONTRACT_KEY="contract-dummy-key" "$IMAGE" >/dev/null
+
+# Wait until sshd accepts TCP on port 22 (the container's network name is the SSH destination).
+for _ in $(seq 1 60); do
+    if docker exec "$CONTAINER" sh -c 'bash -c "</dev/tcp/127.0.0.1/22"' 2>/dev/null; then break; fi
+    sleep 1
+done
+
+# First-connection flow: scan the host key once into a Dirigent-managed known_hosts. Every later connection checks it
+# with StrictHostKeyChecking=yes, so a changed host key is refused.
+KNOWN_HOSTS="$WORK/known_hosts"
+ssh-keyscan -t ed25519 -p 22 "$CONTAINER" >"$KNOWN_HOSTS" 2>/dev/null
+if [[ ! -s "$KNOWN_HOSTS" ]]; then
+    echo "run-ssh.sh: sshd in the container did not present a host key" >&2
+    exit 1
+fi
+
+# sshd only accepts the dirigent user (AllowUsers in sshd_config).
+export DIRIGENT_REMOTE_DESTINATION="dirigent@$CONTAINER"
+# Port the Hermes gateway listens on inside the container. Not yet checked against the pinned Hermes; the first CI run
+# of the tunnel test is the check.
+export DIRIGENT_REMOTE_GATEWAY_PORT="${DIRIGENT_REMOTE_GATEWAY_PORT:-8642}"
+export DIRIGENT_REMOTE_HERMES="hermes"
+export DIRIGENT_REMOTE_HOME="/home/dirigent/hermes-home"
+export DIRIGENT_REMOTE_CWD="/home/dirigent/cwd"
+export DIRIGENT_REMOTE_KNOWN_HOSTS="$KNOWN_HOSTS"
+export DIRIGENT_REMOTE_CONTROL_DIR="$WORK/control"
+export DIRIGENT_REMOTE_KEY="$WORK/client/id_ed25519"
+export DIRIGENT_HERMES_CONTRACT_BIN="hermes"
+
+cd "$REPO_ROOT"
+cargo test -p dirigent-fake-hermes --test hermes_remote -- --ignored --test-threads=1

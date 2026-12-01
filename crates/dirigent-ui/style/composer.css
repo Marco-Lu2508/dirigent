@@ -1,1 +1,44 @@
-/* composer styles. Filled in by the P1 tasks that draw this slot. */
+/* composer styles: the prompt area, its hint, the footer and the send, queue and stop buttons. */
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-top: 1px solid var(--border, #d0d0d0);
+}
+
+.composer textarea {
+  width: 100%;
+  min-height: 3rem;
+  resize: vertical;
+  font: inherit;
+}
+
+.composer textarea:focus-visible,
+.composer button:focus-visible {
+  outline: 2px solid var(--focus, #1a6fd6);
+  outline-offset: 2px;
+}
+
+.composer-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted, #555);
+}
+
+.composer-error {
+  margin: 0;
+  color: var(--danger, #b00020);
+}
+
+.composer-footer,
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.composer-actions {
+  margin-left: auto;
+}

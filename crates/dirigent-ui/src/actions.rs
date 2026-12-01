@@ -1,8 +1,7 @@
 //! Commands the UI sends to the server, as fire-and-forget async helpers that report failures to the error banner.
 
 use dirigent_protocol::api::{
-    Ack, BootstrapResponse, CreateSessionRequest, PermissionAnswerRequest, PromptRequest, SessionRef,
-    TranscriptResponse,
+    Ack, BootstrapResponse, CreateSessionRequest, PermissionAnswerRequest, SessionRef, TranscriptResponse,
 };
 use dirigent_protocol::routes;
 use dirigent_types::{PermissionRequestId, SessionId, SessionInfo};
@@ -94,20 +93,6 @@ pub fn create_session(ctx: Ctx, request: CreateSessionRequest) {
 pub fn open(ctx: Ctx, session_id: SessionId) {
     ctx.state.update(|s| s.open = Some(session_id.clone()));
     spawn_local(load_transcript(ctx, session_id));
-}
-
-/// Sends a prompt to the open session. The server answers with events; the UI does not add the item itself.
-pub fn submit_prompt(ctx: Ctx, text: String) {
-    let Some(session_id) = open_session(ctx) else {
-        return;
-    };
-    spawn_local(async move {
-        let token = csrf(ctx);
-        let body = PromptRequest { session_id, text, attachments: Vec::new() };
-        if let Err(err) = post::<_, Ack>(routes::PROMPT, Some(token.as_str()), &body).await {
-            report(ctx, &err);
-        }
-    });
 }
 
 /// Cancels the running turn of the open session.

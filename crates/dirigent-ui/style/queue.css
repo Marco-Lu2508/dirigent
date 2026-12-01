@@ -1,1 +1,62 @@
-/* queue styles. Filled in by the P1 tasks that draw this slot. */
+/* queue styles: the list of waiting messages above the composer and its paused banner. */
+.queue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.queue h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.queue-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.queue-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.queue-text {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+.queue-attachments {
+  font-size: 0.85rem;
+  color: var(--muted, #555);
+}
+
+.queue-item textarea {
+  flex: 1 1 16rem;
+  min-height: 2.5rem;
+}
+
+.queue-paused {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 4px;
+  background: var(--warn-bg, #fff4d6);
+}
+
+.queue-paused p {
+  margin: 0;
+  flex: 1 1 14rem;
+}
+
+.queue button:focus-visible {
+  outline: 2px solid var(--focus, #1a6fd6);
+  outline-offset: 2px;
+}

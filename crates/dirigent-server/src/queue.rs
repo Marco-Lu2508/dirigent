@@ -230,7 +230,7 @@ async fn steer_message(state: &AppState, req: SteerRequest) -> Result<SteerMode,
         ));
     }
     check_attachments(state, &req.attachments, &caps).await?;
-    let resolved = attachments::resolve(state, &req.attachments, &caps)?;
+    let resolved = attachments::resolve(state, &req.attachments, &caps).await?;
     let (reply, outcome) = oneshot::channel();
     let input = PromptInput { text: req.text.clone(), attachments: resolved, context: None };
     let closed = || HttpError::new(ErrorCode::Conflict, "session is closed");

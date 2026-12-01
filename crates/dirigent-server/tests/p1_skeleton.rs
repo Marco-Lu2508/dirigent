@@ -343,8 +343,8 @@ async fn user_prompt_on_idle_session_and_unknown_attachment() {
     )
     .await
     .expect_err("unknown attachment");
-    assert_eq!(missing.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(missing.0.code, ErrorCode::Unsupported);
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    assert_eq!(missing.0.code, ErrorCode::NotFound);
 }
 
 /// Test 5: the bootstrap body carries empty projects and no script runs, and the stored settings rather than the

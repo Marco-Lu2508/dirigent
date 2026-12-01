@@ -53,7 +53,7 @@ pub async fn send_prompt(state: &AppState, id: &SessionId, call: PromptCall) -> 
         .sessions
         .live_commands(id)
         .ok_or_else(|| HttpError::new(ErrorCode::Conflict, "session is still starting"))?;
-    let resolved = attachments::resolve(state, &call.attachments, &caps)?;
+    let resolved = attachments::resolve(state, &call.attachments, &caps).await?;
     let context = fork::take_pending_context(state, id);
     let delivers_context = context.is_some();
 

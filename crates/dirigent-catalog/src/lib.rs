@@ -17,8 +17,10 @@ pub mod npm;
 pub mod platform;
 pub mod range;
 pub mod runtime;
+pub mod script;
 #[cfg(feature = "testkit")]
 pub mod testkit;
+pub mod uv;
 pub mod validate;
 
 pub use archive::{ArchiveFormat, UnpackLimits, UnpackReport, unpack};
@@ -34,4 +36,6 @@ pub use npm::{InstallEnv, NpmInstalled, install_npm, reinstall_offline};
 pub use platform::PlatformKey;
 pub use range::{RangeError, node_range_satisfied};
 pub use runtime::{RuntimeHandle, RuntimeId, RuntimeMode, RuntimeSpec, RuntimeTarget, Runtimes};
+pub use script::{ScriptInstalled, ScriptOpts, install_script};
+pub use uv::{UvInstalled, install_uv};
 pub use validate::{Rules, SpecError, SpecIssue, validate_spec};

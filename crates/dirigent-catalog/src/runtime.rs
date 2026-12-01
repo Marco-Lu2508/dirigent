@@ -94,6 +94,12 @@ impl Runtimes {
         Self { root, catalog, downloader, mode, system_path: None }
     }
 
+    /// The downloader the runtimes use. Install steps that fetch their own artifacts (scripts) share its cache.
+    #[must_use]
+    pub fn downloader(&self) -> &Arc<Downloader> {
+        &self.downloader
+    }
+
     /// Searches this `PATH` instead of the process's, in system mode. No process-wide state is changed.
     #[must_use]
     pub fn with_system_path(mut self, path: OsString) -> Self {

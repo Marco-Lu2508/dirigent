@@ -5,10 +5,12 @@ use std::collections::HashMap;
 
 use dirigent_protocol::api::CatalogResponse;
 use dirigent_types::{
-    AgentEvent, AgentEventKind, AgentId, CatalogEntry, CatalogEvent, JobView, RegistryInfo, RosterEntry,
+    AgentEvent, AgentEventKind, AgentId, CatalogEntry, CatalogEvent, JobView, LoginEvent, RegistryInfo,
+    RosterEntry,
 };
 
 use super::card::CardVm;
+use super::console::ConsoleState;
 
 /// What the agents page must do after a catalog event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +48,8 @@ pub struct AgentsState {
     pub admin_revision: HashMap<AgentId, u64>,
     /// Bumped when the server reports that many catalog entries changed; the agents page refetches when it grows.
     pub reloads: u64,
+    /// Sign-in console per login id, folded from `CatalogEvent::Login`.
+    pub consoles: HashMap<String, ConsoleState>,
 }
 
 impl AgentsState {
@@ -65,9 +69,19 @@ impl AgentsState {
                 self.jobs.push(job.clone());
             }
             CatalogEvent::Registry(info) => self.registry = Some(info.clone()),
-            CatalogEvent::Login(_) => {}
+            CatalogEvent::Login(login) => self.apply_login(login),
             CatalogEvent::Reload => self.reloads += 1,
         }
+    }
+
+    /// Folds one sign-in event into the console of its login.
+    fn apply_login(&mut self, event: &LoginEvent) {
+        let login_id = match event {
+            LoginEvent::Output { login_id, .. }
+            | LoginEvent::Link { login_id, .. }
+            | LoginEvent::Finished { login_id, .. } => login_id.clone(),
+        };
+        self.consoles.entry(login_id).or_default().apply(event);
     }
 
     /// Folds one agent event in. Runtime status is stored on the agent by the server and reaches the UI with the

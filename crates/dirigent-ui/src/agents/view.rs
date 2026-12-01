@@ -2,20 +2,23 @@
 //! dialog. Logic lives in `state`, `card` and `dialog`; this file renders and wires events to `api`.
 
 use dirigent_protocol::api::{InstallRequest, PinRequest, UninstallRequest};
+use dirigent_types::AgentId;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
 
+use crate::agents::add::AddAgentDialog;
 use crate::agents::api;
 use crate::agents::card::{CardAction, CardVm, Chip, Progress, StatusFilter, actions_for};
 use crate::agents::dialog::{Confirm, Key, closes_on, next_row};
+use crate::agents::signin::SignInPanel;
 use crate::app::Ctx;
 
 /// The card a confirmation dialog is about, with the dialog state.
 type Pending = Option<(CardVm, Confirm)>;
 
 /// Loads the catalog into the shared state. Errors go to the banner.
-fn refetch(ctx: Ctx) {
+pub(crate) fn refetch(ctx: Ctx) {
     spawn_local(async move {
         let csrf = ctx.csrf.get_untracked();
         match api::list(&csrf).await {
@@ -78,6 +81,8 @@ fn focus_row(list: &web_sys::Element, index: usize) {
 /// Agents page: the filter, the cards, the offline banner and the confirmation dialog.
 #[component]
 pub fn AgentsPage(ctx: Ctx) -> impl IntoView {
+    let adding = RwSignal::new(false);
+    let signing_in: RwSignal<Option<AgentId>> = RwSignal::new(None);
     let filter = RwSignal::new(StatusFilter::All);
     let focused = RwSignal::new(0_usize);
     let pending: RwSignal<Pending> = RwSignal::new(None);
@@ -154,6 +159,7 @@ pub fn AgentsPage(ctx: Ctx) -> impl IntoView {
                             .collect_view()}
                     </select>
                 </label>
+                <button type="button" on:click=move |_| adding.set(true)>"Add agent"</button>
                 <button type="button" on:click=move |_| refetch(ctx)>"Reload"</button>
                 <button type="button" on:click=move |_| {
                     let csrf = ctx.csrf.get_untracked();
@@ -170,9 +176,18 @@ pub fn AgentsPage(ctx: Ctx) -> impl IntoView {
             </Show>
             <ul class="agent-list" aria-label="Catalog" on:keydown=on_list_key>
                 <For each=cards key=|card| card.agent_id.clone() let:card>
-                    <AgentCard card=card pending=pending ctx=ctx />
+                    <AgentCard card=card pending=pending signing_in=signing_in ctx=ctx />
                 </For>
             </ul>
+            <Show when=move || adding.get()>
+                <AddAgentDialog ctx=ctx open=adding />
+            </Show>
+            <Show when=move || signing_in.with(Option::is_some)>
+                <div class="agent-dialog" role="region" aria-label="Sign in panel">
+                    <button type="button" on:click=move |_| signing_in.set(None)>"Close sign-in"</button>
+                    {move || signing_in.get().map(|id| view! { <SignInPanel ctx=ctx agent_id=id /> })}
+                </div>
+            </Show>
             <Show when=move || pending.with(Option::is_some)>
                 <div role="dialog" aria-modal="true" aria-label="Confirm" class="agent-dialog" on:keydown=on_dialog_key>
                     <p>{move || pending.with(|p| p.as_ref().map_or_else(String::new, |(_, c)| c.text.clone()))}</p>
@@ -209,7 +224,12 @@ pub fn AgentsPage(ctx: Ctx) -> impl IntoView {
 /// One card: name, badges, chip, progress and its actions. Actions that need a confirmation open the dialog; the
 /// rest run at once.
 #[component]
-fn AgentCard(card: CardVm, pending: RwSignal<Pending>, ctx: Ctx) -> impl IntoView {
+fn AgentCard(
+    card: CardVm,
+    pending: RwSignal<Pending>,
+    signing_in: RwSignal<Option<AgentId>>,
+    ctx: Ctx,
+) -> impl IntoView {
     let actions = actions_for(&card);
     let percent = card.progress.as_ref().and_then(Progress::percent);
     let chip = card.chip;
@@ -228,9 +248,12 @@ fn AgentCard(card: CardVm, pending: RwSignal<Pending>, ctx: Ctx) -> impl IntoVie
                     .map(|action| {
                         let card = card.clone();
                         view! {
-                            <button type="button" on:click=move |_| match Confirm::for_action(&card, action) {
-                                Some(confirm) => pending.set(Some((card.clone(), confirm))),
-                                None => run(ctx, &card, action, None),
+                            <button type="button" on:click=move |_| match action {
+                                CardAction::SignIn => signing_in.set(Some(card.agent_id.clone())),
+                                _ => match Confirm::for_action(&card, action) {
+                                    Some(confirm) => pending.set(Some((card.clone(), confirm))),
+                                    None => run(ctx, &card, action, None),
+                                },
                             }>
                                 {action.label()}
                             </button>

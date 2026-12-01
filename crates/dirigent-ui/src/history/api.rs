@@ -1,1 +1,50 @@
-//! History requests. Placeholder until HI-H22 and HI-H23 fill it.
+//! History requests. Thin wrappers over the shared `post` helper, one per HI-H22 route the browser uses.
+
+use dirigent_protocol::api::{
+    HistoryListRequest, HistoryListResponse, HistoryRef, HistorySearchRequest, HistorySearchResponse,
+    HistoryStatusResponse, HistoryTranscriptResponse,
+};
+use dirigent_protocol::routes::{HISTORY_LIST, HISTORY_SEARCH, HISTORY_STATUS, HISTORY_TRANSCRIPT};
+use serde_json::json;
+
+use crate::api::{CommandError, post};
+
+/// One page of sessions, newest first (`history/list`).
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures and non-2xx responses.
+pub async fn list(csrf: &str, request: &HistoryListRequest) -> Result<HistoryListResponse, CommandError> {
+    post(HISTORY_LIST, Some(csrf), request).await
+}
+
+/// Full-text search over the index (`history/search`).
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures and non-2xx responses.
+pub async fn search(
+    csrf: &str,
+    request: &HistorySearchRequest,
+) -> Result<HistorySearchResponse, CommandError> {
+    post(HISTORY_SEARCH, Some(csrf), request).await
+}
+
+/// One session's transcript, read live from the agent's store (`history/transcript`).
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures and non-2xx responses; an unknown key is a 404.
+pub async fn transcript(csrf: &str, key: &str) -> Result<HistoryTranscriptResponse, CommandError> {
+    let body = HistoryRef { key: key.to_owned() };
+    post(HISTORY_TRANSCRIPT, Some(csrf), &body).await
+}
+
+/// Index revision, progress and per-source problems (`history/status`).
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures and non-2xx responses.
+pub async fn status(csrf: &str) -> Result<HistoryStatusResponse, CommandError> {
+    post(HISTORY_STATUS, Some(csrf), &json!({})).await
+}

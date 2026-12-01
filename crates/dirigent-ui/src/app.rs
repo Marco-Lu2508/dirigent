@@ -169,7 +169,7 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                         Panel::Activity => view! { <ActivityPanel ctx=ctx /> }.into_any(),
                         Panel::Projects => view! { <ProjectsPanel ctx=ctx /> }.into_any(),
                         Panel::Agents => view! { <AgentsPage ctx=ctx /> }.into_any(),
-                        Panel::History => view! { <HistoryPage /> }.into_any(),
+                        Panel::History => view! { <HistoryPage ctx=ctx /> }.into_any(),
                         Panel::Admin => view! { <AdminPage /> }.into_any(),
                         Panel::Settings => view! { <SettingsPanel ctx=ctx /> }.into_any(),
                     }}

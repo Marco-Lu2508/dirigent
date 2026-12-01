@@ -1,7 +1,75 @@
 //! Agent questions: a prompt that waits for the user's answer. The dialog controls (HM-H8b) build on this view model.
 
-use dirigent_types::{QuestionKind, QuestionRequest, QuestionResolution};
+use dirigent_protocol::api::{Ack, QuestionAnswerRequest};
+use dirigent_protocol::routes;
+use dirigent_types::{QuestionId, QuestionKind, QuestionRequest, QuestionResolution};
 use leptos::prelude::*;
+use leptos::task::spawn_local;
+
+use crate::api::post;
+use crate::app::Ctx;
+
+/// What the user has entered in the dialog so far. Pure data, so the answer rules are tested natively.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Draft {
+    /// Choice ids picked, in pick order.
+    pub selected: Vec<String>,
+    /// Text typed for a free-text question.
+    pub text: String,
+}
+
+/// Records a click on choice `id`. A single-choice question keeps only the latest pick; a multi-choice question
+/// toggles the choice.
+pub fn pick(draft: &mut Draft, id: &str, multi: bool) {
+    if !multi {
+        draft.selected = vec![id.to_owned()];
+    } else if let Some(pos) = draft.selected.iter().position(|picked| picked == id) {
+        draft.selected.remove(pos);
+    } else {
+        draft.selected.push(id.to_owned());
+    }
+}
+
+/// Turns the draft into an answer, or returns the reason it cannot be sent yet. Whitespace-only text is empty.
+///
+/// # Errors
+///
+/// Returns a message for the user when a text answer is empty, a choice answer has nothing picked, or a
+/// single-choice answer has more than one pick.
+pub fn build_answer(kind: &QuestionKind, draft: &Draft) -> Result<QuestionResolution, String> {
+    match kind {
+        QuestionKind::Text => {
+            let text = draft.text.trim();
+            if text.is_empty() {
+                return Err("Type an answer first.".to_owned());
+            }
+            Ok(QuestionResolution::Answered { answers: vec![text.to_owned()] })
+        }
+        QuestionKind::Choice { multi, .. } => {
+            if draft.selected.is_empty() {
+                return Err("Pick at least one choice.".to_owned());
+            }
+            if !multi && draft.selected.len() > 1 {
+                return Err("Pick one choice.".to_owned());
+            }
+            Ok(QuestionResolution::Answered { answers: draft.selected.clone() })
+        }
+    }
+}
+
+/// Sends a resolution for the open session's question. Failures go to the error banner.
+fn send(ctx: Ctx, request_id: QuestionId, answer: QuestionResolution) {
+    let Some(session_id) = ctx.state.with_untracked(|s| s.open.clone()) else {
+        return;
+    };
+    spawn_local(async move {
+        let token = ctx.csrf.get_untracked();
+        let body = QuestionAnswerRequest { session_id, request_id, answer };
+        if let Err(err) = post::<_, Ack>(routes::ANSWER_QUESTION, Some(token.as_str()), &body).await {
+            ctx.error.set(Some(err.message.clone()));
+        }
+    });
+}
 
 /// What a question row shows, computed without the DOM so it can be tested natively.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +120,71 @@ pub fn question(request: &QuestionRequest) -> impl IntoView {
     }
 }
 
+/// The dialog that answers a waiting question: choice buttons or a text box, with Submit, Decline and Cancel.
+/// Once the question is resolved it shows the outcome instead.
+#[must_use]
+pub fn question_dialog(request: &QuestionRequest, ctx: Ctx) -> impl IntoView {
+    if request.resolution.is_some() {
+        return question(request).into_any();
+    }
+    let view_model = question_view(request);
+    let kind = request.kind.clone();
+    let id = request.id.clone();
+    let multi = view_model.multi;
+    let draft = RwSignal::new(Draft::default());
+    let error = RwSignal::new(None::<String>);
+
+    let controls = if view_model.options.is_empty() {
+        view! {
+            <textarea class="question-text" aria-label="Your answer"
+                prop:value=move || draft.with(|d| d.text.clone())
+                on:input=move |ev| draft.update(|d| d.text = event_target_value(&ev))></textarea>
+        }
+        .into_any()
+    } else {
+        let buttons = view_model
+            .options
+            .iter()
+            .map(|(opt_id, label)| {
+                let (pick_id, state_id) = (opt_id.clone(), opt_id.clone());
+                view! {
+                    <li><button type="button" class="question-choice"
+                        aria-pressed=move || draft.with(|d| d.selected.contains(&state_id)).to_string()
+                        on:click=move |_| draft.update(|d| pick(d, &pick_id, multi))>{label.clone()}</button></li>
+                }
+            })
+            .collect_view();
+        view! { <ul class="question-options">{buttons}</ul> }.into_any()
+    };
+
+    let (submit_kind, submit_id) = (kind, id.clone());
+    let submit = move |_| match build_answer(&submit_kind, &draft.get_untracked()) {
+        Ok(answer) => {
+            error.set(None);
+            send(ctx, submit_id.clone(), answer);
+        }
+        Err(message) => error.set(Some(message)),
+    };
+    let decline_id = id.clone();
+    let cancel_id = id.clone();
+
+    view! {
+        <section class="question question-dialog" aria-label="Question from the agent">
+            <p class="question-prompt">{view_model.prompt}</p>
+            {controls}
+            {move || error.get().map(|text| view! { <p class="question-error" role="alert">{text}</p> })}
+            <div class="question-actions">
+                <button type="button" class="question-submit" on:click=submit>"Submit"</button>
+                <button type="button" class="question-decline"
+                    on:click=move |_| send(ctx, decline_id.clone(), QuestionResolution::Declined)>"Decline"</button>
+                <button type="button" class="question-cancel"
+                    on:click=move |_| send(ctx, cancel_id.clone(), QuestionResolution::Cancelled)>"Cancel"</button>
+            </div>
+        </section>
+    }
+    .into_any()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,5 +220,55 @@ mod tests {
         let cancelled = question_view(&request(QuestionKind::Text, Some(QuestionResolution::Cancelled)));
         assert_eq!(declined.outcome.as_deref(), Some("Declined"));
         assert_eq!(cancelled.outcome.as_deref(), Some("Cancelled"));
+    }
+
+    fn choice(multi: bool) -> QuestionKind {
+        QuestionKind::Choice {
+            options: vec![
+                QuestionOption { id: "a".into(), name: "a.rs".into() },
+                QuestionOption { id: "b".into(), name: "b.rs".into() },
+            ],
+            multi,
+        }
+    }
+
+    #[test]
+    fn single_choice_keeps_only_the_latest_pick() {
+        let mut draft = Draft::default();
+        pick(&mut draft, "a", false);
+        pick(&mut draft, "b", false);
+        assert_eq!(draft.selected, vec!["b".to_owned()]);
+    }
+
+    #[test]
+    fn multi_choice_toggles_each_pick() {
+        let mut draft = Draft::default();
+        pick(&mut draft, "a", true);
+        pick(&mut draft, "b", true);
+        pick(&mut draft, "a", true);
+        assert_eq!(draft.selected, vec!["b".to_owned()]);
+    }
+
+    #[test]
+    fn text_answer_is_trimmed_and_empty_text_is_refused() {
+        let blank = Draft { text: "   ".into(), ..Draft::default() };
+        assert!(build_answer(&QuestionKind::Text, &blank).is_err());
+        let typed = Draft { text: "  yes ".into(), ..Draft::default() };
+        assert_eq!(
+            build_answer(&QuestionKind::Text, &typed),
+            Ok(QuestionResolution::Answered { answers: vec!["yes".into()] })
+        );
+    }
+
+    #[test]
+    fn choice_answer_needs_a_pick_and_single_choice_allows_one() {
+        let none = Draft::default();
+        assert!(build_answer(&choice(false), &none).is_err());
+        let two = Draft { selected: vec!["a".into(), "b".into()], ..Draft::default() };
+        assert!(build_answer(&choice(false), &two).is_err());
+        assert_eq!(
+            build_answer(&choice(true), &two),
+            Ok(QuestionResolution::Answered { answers: vec!["a".into(), "b".into()] })
+        );
     }
 }

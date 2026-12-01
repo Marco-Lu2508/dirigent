@@ -1,0 +1,50 @@
+[
+  {
+    "type": "item_added",
+    "data": {
+      "type": "user_message",
+      "id": "u1",
+      "text": "Refactor the parser."
+    }
+  },
+  {
+    "type": "agent_message_chunk",
+    "data": {
+      "id": "m1",
+      "text": "Which file should I start with?"
+    }
+  },
+  {
+    "type": "item_added",
+    "data": {
+      "type": "question",
+      "id": "q1",
+      "message": "Which file should I start with?",
+      "kind": {
+        "type": "choice",
+        "options": [
+          { "id": "lexer", "name": "lexer.rs" },
+          { "id": "parser", "name": "parser.rs" }
+        ],
+        "multi": false
+      }
+    }
+  },
+  {
+    "type": "question_resolved",
+    "data": {
+      "id": "q1",
+      "resolution": {
+        "outcome": "answered",
+        "answers": ["parser"]
+      }
+    }
+  },
+  {
+    "type": "agent_message_chunk",
+    "data": {
+      "id": "m2",
+      "text": "Starting with parser.rs."
+    }
+  }
+]

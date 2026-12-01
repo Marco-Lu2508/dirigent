@@ -9,6 +9,7 @@ use std::sync::Arc;
 use dirigent_acp::AgentCommand;
 use dirigent_drivers::AgentDriver;
 use dirigent_drivers::acp::{AcpAgentConfig, AcpDriver};
+use dirigent_prime::SpawnPolicy;
 use dirigent_types::{AgentId, AgentInfo, AgentProtocol};
 use serde::Deserialize;
 
@@ -143,7 +144,24 @@ pub fn parse_prime_agents(text: &str) -> Result<Vec<PrimeSpec>, AgentsConfigErro
     parse_entries(text).map(|parsed| parsed.prime)
 }
 
-/// Reads the `prime` entries of the agents file at `path`; a missing file has none.
+/// The native Prime built-in: "Prime Agent (native)", id `prime`, started with `prime-agent` when no daemon answers.
+#[must_use]
+pub fn builtin_prime_specs() -> Vec<PrimeSpec> {
+    vec![PrimeSpec {
+        id: "prime".to_owned(),
+        name: "Prime Agent (native)".to_owned(),
+        description: Some("Prime Agent over its daemon protocol.".to_owned()),
+        command: "prime-agent".to_owned(),
+        socket: None,
+        agent_dir: None,
+        spawn: SpawnPolicy::IfAbsent,
+        telemetry_off: false,
+        env: Vec::new(),
+    }]
+}
+
+/// Reads the `prime` entries of the agents file at `path`. A missing file means "not configured" and yields the
+/// built-in native entry, as with the ACP built-ins.
 ///
 /// # Errors
 ///
@@ -151,7 +169,7 @@ pub fn parse_prime_agents(text: &str) -> Result<Vec<PrimeSpec>, AgentsConfigErro
 pub fn load_prime_agents(path: &Path) -> Result<Vec<PrimeSpec>, AgentsConfigError> {
     match std::fs::read_to_string(path) {
         Ok(text) => parse_prime_agents(&text),
-        Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(builtin_prime_specs()),
         Err(source) => Err(AgentsConfigError::Read { path: path.to_path_buf(), source }),
     }
 }
@@ -323,7 +341,13 @@ pub fn builtin_specs(fake_agent: Option<&Path>) -> Vec<AgentSpec> {
         builtin("opencode", "OpenCode", "opencode", &["acp"], "OpenCode in ACP mode."),
         builtin("pi", "Pi", "npx", &["-y", "pi-acp@0.0.35"], "Pi over ACP."),
         builtin("hermes", "Hermes Agent", "hermes", &["acp"], "Hermes Agent in ACP mode."),
-        builtin("prime", "Prime Agent", "prime-agent", &["--mode", "acp"], "Prime Agent in ACP mode."),
+        builtin(
+            "prime-acp",
+            "Prime Agent (ACP)",
+            "prime-agent",
+            &["--mode", "acp"],
+            "Prime Agent in ACP mode.",
+        ),
     ]);
     specs
 }

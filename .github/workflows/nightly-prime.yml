@@ -1,0 +1,51 @@
+name: Nightly Prime
+
+# Runs the real Prime Agent binary suites. The binary is fetched by scripts/fetch-prime-agent.sh, which verifies the
+# release tarball's SHA-256 against the channel's SHA256SUMS before extracting it. This workflow never runs install.sh.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-prime
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  PRIME_AGENT_VERSION: "0.10.5"
+
+jobs:
+  real-binary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@v2
+      - name: Cache prime-agent binary
+        id: prime-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/dirigent/prime-agent/${{ env.PRIME_AGENT_VERSION }}
+          key: prime-agent-${{ env.PRIME_AGENT_VERSION }}-linux-x64
+      - name: Fetch prime-agent (SHA-256 verified)
+        if: steps.prime-cache.outputs.cache-hit != 'true'
+        run: scripts/fetch-prime-agent.sh "$PRIME_AGENT_VERSION"
+      - name: Resolve binary path
+        run: |
+          bin="$HOME/.cache/dirigent/prime-agent/${PRIME_AGENT_VERSION}/prime-agent"
+          test -x "$bin" || { echo "prime-agent missing at $bin" >&2; exit 1; }
+          echo "DIRIGENT_PRIME_BIN=$bin" >> "$GITHUB_ENV"
+      - name: Real-binary suite
+        run: cargo test -p dirigent-drivers --features test-seams --test prime_real -- --ignored --test-threads=1
+      - name: Kernel suite (opt-in)
+        env:
+          DIRIGENT_PRIME_KERNEL: "1"
+        run: cargo test -p dirigent-drivers --features test-seams --test prime_real_kernel -- --ignored --test-threads=1

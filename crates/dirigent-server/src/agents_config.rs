@@ -13,8 +13,10 @@ use dirigent_types::{AgentId, AgentInfo, AgentProtocol};
 use serde::Deserialize;
 
 mod hermes;
+mod prime;
 
 pub use hermes::{HermesSpec, build_hermes_drivers};
+pub use prime::{PrimeSpec, build_prime_drivers};
 
 /// File name of the demo agent binary. The server expects it next to its own executable.
 pub const FAKE_AGENT_BINARY: &str = "dirigent-fake-agent";
@@ -79,6 +81,8 @@ struct RawEntry {
     warm_spare: Option<bool>,
     container: Option<String>,
     remote: Option<hermes::RawRemote>,
+    // The `prime.*` table: for `protocol = "prime"` only.
+    prime: Option<prime::RawPrime>,
 }
 
 impl RawEntry {
@@ -103,7 +107,7 @@ impl RawEntry {
 /// Fails on TOML syntax errors, unknown keys, an unsupported `protocol`, an empty or malformed `id`, an empty
 /// `name` or `command`, a duplicate `id`, or a Hermes-only key on an `acp` entry.
 pub fn parse_agents(text: &str) -> Result<Vec<AgentSpec>, AgentsConfigError> {
-    parse_entries(text).map(|(acp, _)| acp)
+    parse_entries(text).map(|parsed| parsed.acp)
 }
 
 /// The `protocol = "hermes"` entries of an agents file: one Hermes installation each, with `program` (default
@@ -114,7 +118,7 @@ pub fn parse_agents(text: &str) -> Result<Vec<AgentSpec>, AgentsConfigError> {
 ///
 /// Fails like [`parse_agents`], and on a `profiles` value that is neither `"all"` nor a list.
 pub fn parse_hermes_agents(text: &str) -> Result<Vec<HermesSpec>, AgentsConfigError> {
-    parse_entries(text).map(|(_, hermes)| hermes)
+    parse_entries(text).map(|parsed| parsed.hermes)
 }
 
 /// Reads the `hermes` entries of the agents file at `path`; a missing file has none.
@@ -130,26 +134,81 @@ pub fn load_hermes_agents(path: &Path) -> Result<Vec<HermesSpec>, AgentsConfigEr
     }
 }
 
-fn parse_entries(text: &str) -> Result<(Vec<AgentSpec>, Vec<HermesSpec>), AgentsConfigError> {
+/// The `protocol = "prime"` entries of an agents file: one Prime daemon each, with the `prime.*` table.
+///
+/// # Errors
+///
+/// Fails like [`parse_agents`], and on a `prime.spawn` or `prime.telemetry` value outside its allowed set.
+pub fn parse_prime_agents(text: &str) -> Result<Vec<PrimeSpec>, AgentsConfigError> {
+    parse_entries(text).map(|parsed| parsed.prime)
+}
+
+/// Reads the `prime` entries of the agents file at `path`; a missing file has none.
+///
+/// # Errors
+///
+/// Fails if the file exists but cannot be read, or if its contents are invalid.
+pub fn load_prime_agents(path: &Path) -> Result<Vec<PrimeSpec>, AgentsConfigError> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => parse_prime_agents(&text),
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(source) => Err(AgentsConfigError::Read { path: path.to_path_buf(), source }),
+    }
+}
+
+/// The validated entries of one agents file, split by protocol.
+struct Parsed {
+    acp: Vec<AgentSpec>,
+    hermes: Vec<HermesSpec>,
+    prime: Vec<PrimeSpec>,
+}
+
+fn parse_entries(text: &str) -> Result<Parsed, AgentsConfigError> {
     let raw: RawFile = toml::from_str(text).map_err(|e| AgentsConfigError::Invalid(e.to_string()))?;
     let mut seen = HashSet::new();
     let mut specs = Vec::with_capacity(raw.agent.len());
     let mut hermes = Vec::new();
+    let mut primes = Vec::new();
     for mut entry in raw.agent {
         validate_id(&entry.id)?;
         if !seen.insert(entry.id.clone()) {
             return Err(AgentsConfigError::Invalid(format!("duplicate agent id `{}`", entry.id)));
         }
         let hermes_keys = entry.take_hermes();
+        let prime_keys = entry.prime.take();
+        if prime_keys.is_some() && entry.protocol != "prime" {
+            return Err(AgentsConfigError::Invalid(format!(
+                "agent `{}`: the prime table is for protocol `prime`",
+                entry.id
+            )));
+        }
         match entry.protocol.as_str() {
             "acp" => {}
             "hermes" => {
                 hermes.push(hermes::validate(&entry.id, entry.description, entry.command, hermes_keys)?);
                 continue;
             }
+            "prime" => {
+                if !hermes_keys.is_empty() {
+                    return Err(AgentsConfigError::Invalid(format!(
+                        "agent `{}`: program, home, profiles, warm_spare, container and remote are for protocol `hermes`",
+                        entry.id
+                    )));
+                }
+                let env = std::mem::take(&mut entry.env).into_iter().collect();
+                primes.push(prime::validate(
+                    &entry.id,
+                    entry.name.take(),
+                    entry.description.take(),
+                    entry.command.take(),
+                    env,
+                    prime_keys.unwrap_or_default(),
+                )?);
+                continue;
+            }
             other => {
                 return Err(AgentsConfigError::Invalid(format!(
-                    "agent `{}`: unsupported protocol `{other}` (only `acp` and `hermes` are supported)",
+                    "agent `{}`: unsupported protocol `{other}` (only `acp`, `hermes` and `prime` are supported)",
                     entry.id
                 )));
             }
@@ -177,7 +236,7 @@ fn parse_entries(text: &str) -> Result<(Vec<AgentSpec>, Vec<HermesSpec>), Agents
             description: entry.description,
         });
     }
-    Ok((specs, hermes))
+    Ok(Parsed { acp: specs, hermes, prime: primes })
 }
 
 /// Ids are ASCII letters, digits, `-` and `_`, 1 to 64 characters.

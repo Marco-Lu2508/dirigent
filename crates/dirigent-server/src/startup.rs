@@ -5,6 +5,7 @@ use crate::auth::{AuthError, TOKEN_HASH_SETTING, hash_token, random_token, verif
 use crate::config::ServerConfig;
 use crate::sessions::now_ms;
 use dirigent_store::Store;
+use dirigent_types::AgentId;
 
 /// Errors of start-up.
 #[derive(Debug, thiserror::Error)]
@@ -61,15 +62,16 @@ pub fn ensure_access_token(store: &Store, config: &ServerConfig) -> Result<Optio
     Ok(Some(generated))
 }
 
-/// Marks sessions left busy by a previous process as failed. Returns how many changed.
+/// Marks sessions left busy by a previous process as failed, except those of reattachable agents. Returns how many
+/// changed. Idle sessions of the same agents stay Idle for the re-attach.
 ///
 /// # Errors
 ///
 /// Fails if the store cannot be written.
-pub fn recover_sessions(store: &Store) -> Result<usize, StartupError> {
+pub fn recover_sessions(store: &Store, reattachable: &[AgentId]) -> Result<usize, StartupError> {
     let now = now_ms();
-    let busy = store.recover_after_restart(now)?;
-    store.detach_idle_sessions(now)?;
+    let busy = store.recover_after_restart(now, reattachable)?;
+    store.detach_idle_sessions(now, reattachable)?;
     Ok(busy)
 }
 

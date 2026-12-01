@@ -100,7 +100,8 @@ impl AgentDriver for PrimeDriver { /* info, start_session, resume_session, agent
    is `Idle` (not `Failed`), and a new prompt works with no duplicate items.
 3. **Restart mid-turn:** after the restart, `TurnEnded` arrives and the transcript equals the fake's ground truth.
 4. **Routes:** steer, compact, model, reasoning and extension each reach the fake as the right command.
-   `Unsupported` maps to HTTP 409 `Conflict`, and `NeedsLogin` to `ErrorCode::NeedsLogin`.
+   `Unsupported` maps to HTTP 422 `unsupported` and `NeedsLogin` to 424 `agent_auth_required`, as the shared error
+   contract defines (this plan first said 409; the contract wins).
 5. **Export download:** the download returns the bytes. The token is single-use, and ids with `..` or `/` are
    rejected.
 6. **Roster:** the roster route plus `AgentEvent` over the WebSocket. `HeartbeatsChanged` arrives within 1 s.

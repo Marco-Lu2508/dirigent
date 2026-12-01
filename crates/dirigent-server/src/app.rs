@@ -8,6 +8,7 @@ use axum::routing::{get, post};
 use dirigent_drivers::AgentDriver;
 use dirigent_protocol::routes;
 use dirigent_store::Store;
+use dirigent_types::{AgentId, AgentProtocol};
 
 use crate::auth::PairLimiter;
 use crate::config::ServerConfig;
@@ -52,6 +53,8 @@ pub struct AppParts {
     pub scripts: Arc<ScriptRunner>,
     /// The cross-agent history service.
     pub history: Arc<HistoryHandle>,
+    /// Session exports: files and their single-use download tokens.
+    pub exports: Arc<crate::exports::ExportStore>,
 }
 
 impl AppState {
@@ -82,7 +85,7 @@ impl AppState {
     ) -> Self {
         // Sessions left busy by a previous process cannot continue; mark them failed before serving anything.
         // A failure here is logged, not fatal: the server still starts and the affected sessions stay visible.
-        if let Err(err) = crate::startup::recover_sessions(&store) {
+        if let Err(err) = crate::startup::recover_sessions(&store, &reattachable_agents(&agents)) {
             tracing::error!(error = %err, "could not recover sessions after restart");
         }
         let store = Arc::new(store);
@@ -95,6 +98,8 @@ impl AppState {
         let default_cwd = config.default_cwd.clone();
         let sessions =
             Arc::new(SessionManager::new(agents, Arc::clone(&store), Arc::clone(&hub), default_cwd, hooks));
+        let exports_root = config.data_dir.join("exports");
+        let export_ttl = config.export_token_ttl;
         let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,
@@ -104,6 +109,7 @@ impl AppState {
             settings,
             scripts,
             history,
+            exports: Arc::new(crate::exports::ExportStore::with_ttl(exports_root, export_ttl)),
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -111,10 +117,23 @@ impl AppState {
     }
 }
 
+/// The ids of the agents whose sessions can re-attach after a restart: the drivers that report `AgentBound` and
+/// support resuming. Their busy and idle sessions are left for the start-up re-attach to settle.
+#[must_use]
+pub fn reattachable_agents(agents: &[Arc<dyn AgentDriver>]) -> Vec<AgentId> {
+    agents
+        .iter()
+        .filter(|driver| driver.info().protocol == AgentProtocol::Prime)
+        .map(|driver| driver.info().id.clone())
+        .collect()
+}
+
 /// Builds the HTTP router. Every `/api/v1` route except pairing goes through [`require_session`].
 pub fn build_app(state: AppState) -> Router {
     crate::attachments::spawn_background(&state);
     crate::agent_events::spawn(&state);
+    crate::resume::spawn_startup(&state);
+    crate::exports::spawn_sweeper(std::sync::Arc::clone(&state.exports));
     let guarded = Router::new()
         .route(routes::LOGOUT, post(crate::api::logout))
         .route(routes::BOOTSTRAP, post(crate::api::bootstrap))
@@ -130,6 +149,7 @@ pub fn build_app(state: AppState) -> Router {
         .route(routes::HIGHLIGHT, post(crate::highlight::handle))
         .route(routes::EVENTS, get(crate::ws::upgrade))
         .merge(crate::activity::router())
+        .merge(crate::export_routes::router())
         .merge(crate::admin::router())
         .merge(crate::attachments::router())
         .merge(crate::fork::router())

@@ -1,5 +1,7 @@
-//! Resuming a stored session whose agent process is gone: lazy resume on the first prompt or command, and the explicit
-//! `RESUME_SESSION` route. Both start the driver with the stored agent session, or without one and with a notice.
+//! Resuming a stored session whose agent process is gone: lazy resume on the first prompt or command, the explicit
+//! `RESUME_SESSION` route, and the start-up pass that re-attaches sessions of agents that keep running on their own
+//! (Prime). A re-attachable session is attached to its running agent session; any other one starts the driver with
+//! the stored agent session, or without one and with a notice.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -41,8 +43,8 @@ static RESUME_GATES: OnceLock<StdMutex<HashMap<SessionId, Arc<Mutex<()>>>>> = On
 /// start or does not reach `Idle` in time (the message names the agent or the driver's reason).
 pub async fn ensure_live(state: &AppState, id: &SessionId) -> Result<(), HttpError> {
     // Archived is checked first: archiving closes the driver, and the live entry can outlive that close for a moment.
-    let archived = is_archived(state, id).await?;
-    if archived {
+    let info = stored_info(state, id).await?;
+    if info.archived_at_ms.is_some() {
         return Err(HttpError::new(ErrorCode::Conflict, "Restore the session first."));
     }
     if state.sessions.is_live(id) {
@@ -54,18 +56,23 @@ pub async fn ensure_live(state: &AppState, id: &SessionId) -> Result<(), HttpErr
     if state.sessions.is_live(id) {
         return Ok(());
     }
+    // An agent that keeps its sessions running (Prime) is attached to, not started again. Its session may be in a
+    // turn, so this waits for the command channel rather than for `Idle`: a steer or cancel must reach that turn.
+    let reattachable = crate::app::reattachable_agents(&state.sessions.drivers()).contains(&info.agent_id);
+    if reattachable && state.sessions.reattach(id).await? {
+        return wait_for_commands(state, id).await;
+    }
     start_stored(state, id).await?;
     wait_until_idle(state, id).await
 }
 
-/// Whether the stored session is archived. `NotFound` for an unknown session.
-async fn is_archived(state: &AppState, id: &SessionId) -> Result<bool, HttpError> {
+/// The stored session row. `NotFound` for an unknown session.
+async fn stored_info(state: &AppState, id: &SessionId) -> Result<dirigent_types::SessionInfo, HttpError> {
     let store = Arc::clone(&state.store);
     let target = id.clone();
-    let info = blocking(move || store.get_session(&target))
+    blocking(move || store.get_session(&target))
         .await?
-        .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "session not found"))?;
-    Ok(info.archived_at_ms.is_some())
+        .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "session not found"))
 }
 
 /// The start gate of a session, created on first use.
@@ -168,6 +175,51 @@ async fn wait_until_idle(state: &AppState, id: &SessionId) -> Result<(), HttpErr
         }
         tokio::time::sleep(POLL_STEP).await;
     }
+}
+
+/// Waits until a re-attached driver has installed its command channel. The attach runs in the background; a failed
+/// attach removes the live entry, which ends the wait.
+async fn wait_for_commands(state: &AppState, id: &SessionId) -> Result<(), HttpError> {
+    let deadline = tokio::time::Instant::now() + START_LIMIT;
+    loop {
+        if state.sessions.live_commands(id).is_some() {
+            return Ok(());
+        }
+        if !state.sessions.is_live(id) {
+            return Err(HttpError::new(ErrorCode::AgentUnavailable, "the session could not be re-attached"));
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(HttpError::new(ErrorCode::Conflict, "The session is still starting."));
+        }
+        tokio::time::sleep(POLL_STEP).await;
+    }
+}
+
+/// Starts a background task that re-attaches every stored session of a reattachable agent that was idle or busy when
+/// the previous process stopped. Sessions whose re-attach fails are marked failed, never left busy.
+pub(crate) fn spawn_startup(state: &AppState) {
+    let manager = Arc::clone(&state.sessions);
+    let store = Arc::clone(&state.store);
+    let agents = crate::app::reattachable_agents(&state.sessions.drivers());
+    tokio::spawn(async move {
+        for agent in agents {
+            let lookup = store.clone();
+            let Ok(Ok(ids)) = tokio::task::spawn_blocking(move || lookup.list_sessions_by(false)).await
+            else {
+                continue;
+            };
+            for info in ids.into_iter().filter(|info| info.agent_id == agent) {
+                let attached = manager.reattach(&info.id).await;
+                let busy = !matches!(
+                    info.state,
+                    SessionState::Idle | SessionState::Closed | SessionState::Failed { .. }
+                );
+                if matches!(attached, Ok(false)) && busy {
+                    manager.fail_stored(&info.id, "the session has no stored binding to re-attach").await;
+                }
+            }
+        }
+    });
 }
 
 /// `POST /api/v1/sessions/resume`: starts a stored session that has no driver.

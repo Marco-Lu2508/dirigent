@@ -26,6 +26,8 @@ pub struct ServerConfig {
     pub session_ttl: Duration,
     /// Whether the cross-agent history (list, search, Dirigent's own sessions) runs. `DIRIGENT_HISTORY=0` turns it off.
     pub history_enabled: bool,
+    /// How long a session-export download token stays valid.
+    pub export_token_ttl: Duration,
     /// Where history sources look for the agents' session stores. `None` means the process's own home and
     /// environment; tests give a synthetic one.
     pub history_env: Option<dirigent_history::SourceEnv>,
@@ -45,6 +47,7 @@ impl ServerConfig {
             trust_proxy: false,
             session_ttl: DEFAULT_SESSION_TTL,
             history_enabled: true,
+            export_token_ttl: crate::exports::TOKEN_TTL,
             history_env: None,
         }
     }

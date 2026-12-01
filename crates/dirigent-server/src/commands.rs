@@ -160,6 +160,14 @@ impl SessionManager {
         })
     }
 
+    /// Marks a stored session that cannot be re-attached as failed, so it is never left busy.
+    pub(crate) async fn fail_stored(&self, id: &SessionId, reason: &str) {
+        let kinds = vec![SessionEventKind::StateChanged(SessionState::Failed { reason: reason.to_owned() })];
+        if let Err(err) = self.persist_and_publish(id, kinds).await {
+            tracing::error!(session = %id, error = %err.0.message, "failed to record failure");
+        }
+    }
+
     /// Marks a stored session closed without an agent: records `StateChanged(Closed)` and `Closed`.
     async fn close_stored(&self, id: &SessionId) -> Result<(), HttpError> {
         let store = Arc::clone(self.store());

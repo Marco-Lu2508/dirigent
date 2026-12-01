@@ -54,6 +54,8 @@ pub struct TestServer {
     pub hub: Arc<EventHub>,
     /// The history service handle, so a test can wait for the first scan.
     pub history: Arc<dirigent_server::history::HistoryHandle>,
+    /// The export store, so a test can count live download tokens.
+    pub exports: Arc<dirigent_server::exports::ExportStore>,
     serve: tokio::task::JoinHandle<()>,
     dir: tempfile::TempDir,
 }
@@ -92,6 +94,7 @@ impl TestServer {
         let state = AppState::new(config, store, agents);
         let hub = Arc::clone(&state.hub);
         let history = Arc::clone(&state.history);
+        let exports = Arc::clone(&state.exports);
         let app = build_app(state);
         let listener =
             tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.expect("bind");
@@ -99,7 +102,7 @@ impl TestServer {
         let serve = tokio::spawn(async move {
             let _ = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await;
         });
-        Self { addr, data_dir, hub, history, serve, dir }
+        Self { addr, data_dir, hub, history, exports, serve, dir }
     }
 
     /// Stops accepting connections and returns the data directory, so a new server can start on the same data.

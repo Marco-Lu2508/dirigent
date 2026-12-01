@@ -18,6 +18,7 @@ dirigent-acp.workspace = true
 dirigent-types.workspace = true
 dirigent-protocol.workspace = true
 dirigent-drivers.workspace = true
+dirigent-prime.workspace = true
 dirigent-history.workspace = true
 dirigent-store.workspace = true
 anyhow.workspace = true
@@ -46,6 +47,7 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+dirigent-fake-prime.workspace = true
 http-body-util.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true

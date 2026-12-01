@@ -29,7 +29,7 @@ pub(crate) fn contract_error(err: &DriverError) -> HttpError {
 }
 
 /// Sends the command built by `build` to the live session and waits for its reply.
-async fn dispatch<T>(
+pub(crate) async fn dispatch<T>(
     state: &AppState,
     id: &SessionId,
     build: impl FnOnce(oneshot::Sender<Result<T, DriverError>>) -> SessionCommand,

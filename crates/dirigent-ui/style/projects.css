@@ -1,1 +1,120 @@
-/* projects styles. Filled in by the P1 tasks that draw this slot. */
+/* Projects panel and run output. */
+
+.projects {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.projects h2,
+.projects h3 {
+  margin: 0;
+}
+
+.project-list,
+.script-list,
+.run-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.project-list li,
+.script-list li,
+.run-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+
+.project-path {
+  overflow-wrap: anywhere;
+}
+
+.chip {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.85em;
+}
+
+.add-project,
+.script-form,
+.project-header form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.add-project label,
+.script-form label,
+.project-header label {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.danger {
+  color: var(--danger, #b00020);
+}
+
+.run-view {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.run-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.run-header p {
+  margin: 0;
+}
+
+.run-output {
+  margin: 0;
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+
+.run-output:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.muted {
+  opacity: 0.75;
+}

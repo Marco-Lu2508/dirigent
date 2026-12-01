@@ -464,7 +464,7 @@ impl SessionManager {
 
     /// Runs in a background task: starts the driver, installs its command channel and runs the forwarder.
     /// `resume` re-attaches to an earlier agent session when set.
-    async fn start_driver(
+    pub(crate) async fn start_driver(
         self: Arc<Self>,
         driver: Arc<dyn AgentDriver>,
         id: SessionId,

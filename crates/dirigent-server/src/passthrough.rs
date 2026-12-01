@@ -34,7 +34,7 @@ async fn dispatch<T>(
     id: &SessionId,
     build: impl FnOnce(oneshot::Sender<Result<T, DriverError>>) -> SessionCommand,
 ) -> Result<T, HttpError> {
-    crate::resume::ensure_live(state, id)?;
+    crate::resume::ensure_live(state, id).await?;
     let (commands, _caps) = state
         .sessions
         .live_commands(id)

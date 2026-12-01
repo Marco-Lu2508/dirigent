@@ -45,7 +45,7 @@ pub struct PromptCall {
 /// (422) for attachments the server cannot send yet, `AgentUnavailable` or `AgentAuthRequired` when the driver
 /// refuses.
 pub async fn send_prompt(state: &AppState, id: &SessionId, call: PromptCall) -> Result<(), HttpError> {
-    resume::ensure_live(state, id)?;
+    resume::ensure_live(state, id).await?;
     if call.origin == PromptOrigin::User {
         queue::gate_direct_prompt(state, id)?;
     }

@@ -1,1 +1,139 @@
-/* Admin page styles. Placeholder until HM-H8a. */
+/* Admin pages: the agent picker, the tab list and the skills, memory, schedules and profiles pages. */
+
+.admin {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.admin-agent {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 1px solid currentColor;
+}
+
+.admin-tabs [role="tab"] {
+  background: none;
+  border: 1px solid transparent;
+  border-bottom: none;
+  padding: 0.35rem 0.75rem;
+  cursor: pointer;
+  color: inherit;
+}
+
+.admin-tabs [role="tab"][aria-selected="true"] {
+  border-color: currentColor;
+  font-weight: 600;
+}
+
+.admin-tabs [role="tab"]:focus-visible,
+.admin button:focus-visible,
+.admin select:focus-visible,
+.admin input:focus-visible,
+.admin textarea:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.admin-error {
+  color: #b00020;
+  margin: 0;
+}
+
+.admin-list,
+.admin-runs {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.admin-list li,
+.admin-runs li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+
+.admin-open[aria-current="true"] {
+  font-weight: 600;
+}
+
+.admin-toggle[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+.admin-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.admin-editor textarea,
+.admin-memory textarea,
+.admin-job-form textarea {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.admin-preview {
+  border-top: 1px solid currentColor;
+  padding-top: 0.5rem;
+}
+
+.admin-budget {
+  margin: 0.25rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-budget.over {
+  color: #b00020;
+  font-weight: 600;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.admin-table th,
+.admin-table td {
+  text-align: left;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.4);
+}
+
+.admin-job-form,
+.admin-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 40rem;
+}
+
+.admin-confirm {
+  border: 1px solid currentColor;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.admin-memory-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}

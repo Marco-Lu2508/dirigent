@@ -51,7 +51,7 @@ async fn vanished_agent_batch_reaches_hooks() {
         .create(AgentId::new("mock"), Some(dir.path().display().to_string()))
         .await
         .expect("create");
-    for _ in 0..500 {
+    for _ in 0..3000 {
         if state.store.get_session(&info.id).expect("read").is_some_and(|s| s.state == SessionState::Idle) {
             break;
         }
@@ -59,7 +59,7 @@ async fn vanished_agent_batch_reaches_hooks() {
     }
     let call = PromptCall { text: "vanish".into(), attachments: vec![], origin: PromptOrigin::User };
     send_prompt(&state, &info.id, call).await.expect("prompt");
-    for _ in 0..500 {
+    for _ in 0..3000 {
         if *seen.lock().unwrap() {
             return;
         }
@@ -271,9 +271,10 @@ async fn prompt(client: &Client, id: &str, text: &str) {
     assert_eq!(status, 200, "prompt: {body}");
 }
 
-/// The activity mark of a session as listed, polling up to five seconds for it to appear.
+/// The activity mark of a session as listed, polling up to 30 seconds for it to appear (generous: a loaded CI machine
+/// stalls for seconds, and the limit only bounds a hang).
 async fn activity_of(client: &Client, id: &str) -> Value {
-    for _ in 0..500 {
+    for _ in 0..3000 {
         let (_, body) = client.post_json(routes::LIST_SESSIONS, &json!({})).await;
         let found = body["sessions"].as_array().into_iter().flatten().find(|s| s["id"] == id);
         if let Some(mark) = found.and_then(|s| s.get("activity")).filter(|a| !a.is_null()) {

@@ -23,7 +23,7 @@ async fn create_idle(client: &Client) -> String {
 
 /// Polls the transcript until the stored state kind matches.
 async fn wait_state(client: &Client, id: &str, want: &str) {
-    for _ in 0..200 {
+    for _ in 0..1200 {
         let (_, body) = client.post_json(routes::GET_TRANSCRIPT, &json!({ "session_id": id })).await;
         if body["session"]["state"]["state"] == want {
             return;
@@ -328,7 +328,7 @@ async fn transcript_returns_stored_detail() {
 
 /// Waits until the transcript holds at least `count` completed turns.
 async fn wait_turns(client: &Client, id: &str, count: usize) {
-    for _ in 0..400 {
+    for _ in 0..1200 {
         let (_, body) = client.post_json(routes::GET_TRANSCRIPT, &json!({ "session_id": id })).await;
         let done = body["items"]
             .as_array()
@@ -355,7 +355,7 @@ async fn auto_title_is_set_once_from_first_prompt() {
         assert_eq!(status, 200);
         wait_turns(&client, &id, 1).await;
         let mut title = String::new();
-        for _ in 0..200 {
+        for _ in 0..1200 {
             let (_, body) = client.post_json(routes::GET_TRANSCRIPT, &json!({ "session_id": id })).await;
             title = body["session"]["title"].as_str().unwrap_or_default().to_owned();
             if title == "Fix the login bug" {
@@ -437,7 +437,7 @@ fn remove_project(server: &TestServer, id: &str) {
 
 /// Waits until the mock has recorded `count` starts.
 async fn wait_for_start(starts: &support::mock::Recorder<dirigent_drivers::StartSession>, count: usize) {
-    for _ in 0..200 {
+    for _ in 0..1200 {
         if starts.snapshot().len() >= count {
             return;
         }

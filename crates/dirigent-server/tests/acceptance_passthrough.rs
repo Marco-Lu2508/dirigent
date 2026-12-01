@@ -20,7 +20,7 @@ async fn start() -> (TestServer, Client, Probe, String) {
     assert_eq!(status, 200, "{created}");
     let id = created["id"].as_str().expect("id").to_owned();
     // The command channel exists once the driver started; the first control call retries until it does.
-    for _ in 0..100 {
+    for _ in 0..600 {
         let (status, _) = client
             .post_json(
                 routes::SESSION_CONTROL,

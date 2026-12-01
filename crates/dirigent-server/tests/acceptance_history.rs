@@ -362,7 +362,7 @@ async fn h22_11_a_burst_of_turns_ends_in_one_delayed_feed_with_every_message() {
     for text in ["first burst", "second burst", "third burst"] {
         // A prompt while the previous turn runs is refused (409); the mock's turns end within milliseconds.
         let mut sent = false;
-        for _ in 0..200 {
+        for _ in 0..3000 {
             let body = json!({ "session_id": id, "text": text });
             if f.client.post_json(routes::PROMPT, &body).await.0 == 200 {
                 sent = true;

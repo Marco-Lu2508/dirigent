@@ -241,6 +241,16 @@ impl AppState {
             SessionEventKind::CommandsChanged(commands) => {
                 self.detail_mut(&event.session_id).commands.clone_from(commands);
             }
+            // Prime extras live in the session detail; its own reducer folds them.
+            SessionEventKind::CapabilitiesChanged(_)
+            | SessionEventKind::ControlsChanged(_)
+            | SessionEventKind::GoalUpdated(_)
+            | SessionEventKind::AutonomyUpdated(_)
+            | SessionEventKind::RefinementUpdated(_)
+            | SessionEventKind::HeartbeatUpdated(_)
+            | SessionEventKind::SubagentsUpdated { .. } => {
+                self.detail_mut(&event.session_id).apply(&event.kind);
+            }
             SessionEventKind::ActivityChanged(mark) => {
                 if let Some(session) = self.session_mut(&event.session_id) {
                     session.activity = Some(*mark);
@@ -403,6 +413,28 @@ mod tests {
         state.on_server_message(event(7, "s2", SessionEventKind::StateChanged(SessionState::Running)));
         assert_eq!(state.sessions[0].state, SessionState::Running);
         assert_eq!(state.last_seq, Some(7));
+    }
+
+    #[test]
+    fn prime_events_reach_the_session_detail() {
+        let mut state = bootstrapped(5);
+        let goal = dirigent_types::GoalInfo {
+            id: None,
+            objective: "ship".into(),
+            status: dirigent_types::GoalStatus::Active,
+            token_budget: Some(10),
+            tokens_used: 1,
+            time_used_seconds: 0,
+            continuations_used: 0,
+            last_reason: None,
+            last_error: None,
+        };
+        state.on_server_message(event(6, "s1", SessionEventKind::GoalUpdated(Some(goal))));
+        let caps = dirigent_types::AgentCapabilities { goals: true, ..Default::default() };
+        state.on_server_message(event(7, "s1", SessionEventKind::CapabilitiesChanged(caps)));
+        let detail = &state.details[&SessionId::new("s1")];
+        assert_eq!(detail.goal.as_ref().map(|g| g.objective.as_str()), Some("ship"));
+        assert!(detail.capabilities.goals);
     }
 
     #[test]

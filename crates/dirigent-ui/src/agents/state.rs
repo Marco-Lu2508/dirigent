@@ -65,14 +65,7 @@ impl AgentsState {
         match &event.kind {
             AgentEventKind::RosterUpdated { changed, removed, resync } => {
                 let roster = self.roster.entry(event.agent_id.clone()).or_default();
-                if *resync {
-                    roster.clear();
-                }
-                roster.retain(|entry| !removed.contains(&entry.key));
-                for entry in changed {
-                    roster.retain(|known| known.key != entry.key);
-                    roster.push(entry.clone());
-                }
+                crate::roster::fold_roster(roster, changed, removed, *resync);
             }
             AgentEventKind::SchedulesChanged | AgentEventKind::ModelCatalogChanged => {
                 *self.admin_revision.entry(event.agent_id.clone()).or_default() += 1;
@@ -94,6 +87,7 @@ impl AgentsState {
 
     /// Roster entries over all agents, including nested ones.
     #[must_use]
+    #[cfg(test)]
     pub fn roster_len(&self) -> usize {
         self.roster.values().map(Vec::len).sum()
     }

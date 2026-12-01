@@ -19,6 +19,7 @@ use crate::panel_activity::ActivityPanel;
 use crate::panel_projects::ProjectsPanel;
 use crate::panel_settings::SettingsPanel;
 use crate::roster::Roster;
+use crate::session_controls::SessionControls;
 use crate::sidebar::Sidebar;
 use crate::socket::{self, SocketEvent};
 use crate::state::{Action, AppState, Panel};
@@ -159,6 +160,7 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                 <section class="main" aria-label="Session">
                     {move || match ctx.state.with(|s| s.panel) {
                         Panel::Sessions => view! {
+                            <SessionControls ctx=ctx />
                             <ForkBanner />
                             <Transcript ctx=ctx />
                             <Composer ctx=ctx />

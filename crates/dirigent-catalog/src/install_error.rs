@@ -56,6 +56,42 @@ pub enum InstallError {
         /// The last lines of npm's standard error.
         stderr: String,
     },
+    /// `uv` exited with a failure. `stderr` is trimmed to its last lines and holds no secrets from the environment.
+    #[error("uv {step} failed: {stderr}")]
+    Uv {
+        /// Which uv invocation failed, such as `tool install`.
+        step: &'static str,
+        /// The last lines of uv's standard error.
+        stderr: String,
+    },
+    /// Several programs were installed and the entry names none of them.
+    #[error("package {package} installed several programs {candidates:?} and the entry has no `cmd`")]
+    AmbiguousCommand {
+        /// The package that was installed.
+        package: String,
+        /// The executables found, sorted.
+        candidates: Vec<String>,
+    },
+    /// An unpinned install script needs the user's confirmation of this text first. Nothing was run.
+    #[error("confirmation required: {text}")]
+    ConfirmationRequired {
+        /// The text the user must confirm.
+        text: String,
+    },
+    /// The install script exited with a failure.
+    #[error("install script failed (exit {code:?}): {tail}")]
+    Script {
+        /// The exit code, `None` when a signal ended it.
+        code: Option<i32>,
+        /// The last lines of the script's output.
+        tail: String,
+    },
+    /// The install script ran out of time and was killed with its children.
+    #[error("install script timed out after {secs} s")]
+    Timeout {
+        /// The limit that was exceeded, in seconds.
+        secs: u64,
+    },
     /// Reinstall from the saved lockfile was requested, but none exists.
     #[error("no saved lockfile at {0}")]
     NoLockfile(PathBuf),

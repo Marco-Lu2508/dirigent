@@ -6,7 +6,7 @@ use leptos::prelude::*;
 use crate::app::Ctx;
 use crate::attach::format_size;
 use crate::code_block::MarkdownBody;
-use crate::message_actions::MessageActions;
+use dirigent_protocol::api::ForkAnchor;
 
 /// One attachment row in a user message.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,13 +44,16 @@ pub fn message_parts(attachments: &[AttachmentMeta]) -> Vec<MessagePart> {
         .collect()
 }
 
-/// A user message bubble: text, attachment rows, and the action row.
+/// A user message bubble: text, attachment rows, and the action row. `anchor` is where "Edit from here" forks.
 #[allow(clippy::needless_pass_by_value)] // Leptos component props are owned values.
 #[component]
 pub fn UserMessageView(
     ctx: Ctx,
     text: String,
     #[prop(default = Vec::new())] attachments: Vec<AttachmentMeta>,
+    /// Where "Edit from here" forks; `None` hides the fork actions.
+    #[prop(default = None)]
+    anchor: Option<ForkAnchor>,
 ) -> impl IntoView {
     let parts = message_parts(&attachments);
     let has_parts = !parts.is_empty();
@@ -76,7 +79,7 @@ pub fn UserMessageView(
                     }).collect_view()}
                 </div>
             </Show>
-            <MessageActions />
+            <MessageActions ctx=ctx role=MessageRole::User anchor=anchor />
         </div>
     }
 }

@@ -1,6 +1,7 @@
 //! Transcript pane: the open session's items, with auto-scroll while the user is at the bottom. Long transcripts
 //! render only the rows near the viewport; the rest is stood in for by spacers.
 
+use dirigent_protocol::api::ForkAnchor;
 use dirigent_types::{SessionState, TranscriptItem};
 use leptos::html;
 use leptos::prelude::*;
@@ -10,7 +11,7 @@ use crate::app::Ctx;
 use crate::code_block::MarkdownBody;
 use crate::compaction::CompactionItem;
 use crate::items::{notice, permission, plan, tool_card, turn_end};
-use crate::message_actions::MessageActions;
+use crate::message_actions::{MessageActions, MessageRole, fork_anchor_for};
 use crate::question::question;
 use crate::user_message::UserMessageView;
 use crate::windowing::{self, ESTIMATED_HEIGHT, OVERSCAN, WINDOW_THRESHOLD};
@@ -110,15 +111,19 @@ pub fn Transcript(ctx: Ctx) -> impl IntoView {
         let win = window.get();
         let top = win.top_pad;
         let bottom = win.bottom_pad;
+        // Fork anchors are computed from the whole list (a reply's anchor depends on the items after it) and only
+        // for the rendered rows.
+        let anchors: Vec<Option<ForkAnchor>> = win.range.clone().map(|i| fork_anchor_for(&all, i)).collect();
         let rendered: Vec<AnyView> = all
             .into_iter()
             .enumerate()
             .filter(|(i, _)| win.range.contains(i))
             .map(|(i, item)| {
                 let complete = windowing::block_is_complete(i, count, live);
+                let anchor = anchors[i - win.range.start].clone();
                 view! {
                     <div class="row" data-index=i.to_string()>
-                        <ItemView item=item ctx=ctx complete=complete />
+                        <ItemView item=item ctx=ctx complete=complete anchor=anchor />
                     </div>
                 }
                 .into_any()
@@ -142,15 +147,15 @@ pub fn Transcript(ctx: Ctx) -> impl IntoView {
 
 /// Renders one transcript item, dispatching on its kind. `complete` is false only for a message that may still grow.
 #[component]
-fn ItemView(item: TranscriptItem, ctx: Ctx, complete: bool) -> impl IntoView {
+fn ItemView(item: TranscriptItem, ctx: Ctx, complete: bool, anchor: Option<ForkAnchor>) -> impl IntoView {
     match item {
         TranscriptItem::UserMessage { text, attachments, .. } => {
-            view! { <UserMessageView ctx=ctx text=text attachments=attachments /> }.into_any()
+            view! { <UserMessageView ctx=ctx text=text attachments=attachments anchor=anchor /> }.into_any()
         }
         TranscriptItem::AgentMessage { text, .. } => view! {
             <div class="msg msg-agent">
                 <MarkdownBody ctx=ctx text=text complete=complete />
-                <MessageActions />
+                <MessageActions ctx=ctx role=MessageRole::Agent anchor=anchor />
             </div>
         }
         .into_any(),

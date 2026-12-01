@@ -159,7 +159,7 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                 <section class="main" aria-label="Session">
                     {move || match ctx.state.with(|s| s.panel) {
                         Panel::Sessions => view! {
-                            <ForkBanner />
+                            <ForkBanner ctx=ctx />
                             <Transcript ctx=ctx />
                             <Composer ctx=ctx />
                         }

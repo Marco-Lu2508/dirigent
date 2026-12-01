@@ -11,6 +11,7 @@ use dirigent_store::Store;
 use dirigent_types::{AgentId, AgentProtocol};
 
 use crate::auth::PairLimiter;
+use crate::catalog::{AgentDirectory, CatalogDirectory, CatalogOptions, CatalogService, FixedDirectory};
 use crate::config::ServerConfig;
 use crate::guard::require_session;
 use crate::history::HistoryHandle;
@@ -55,6 +56,8 @@ pub struct AppParts {
     pub history: Arc<HistoryHandle>,
     /// Session exports: files and their single-use download tokens.
     pub exports: Arc<crate::exports::ExportStore>,
+    /// The agent catalog; `None` for an app built without one (tests that bring their own drivers).
+    pub catalog: Option<Arc<CatalogService>>,
 }
 
 impl AppState {
@@ -83,6 +86,28 @@ impl AppState {
         agents: Vec<Arc<dyn AgentDriver>>,
         extra_hooks: Vec<Arc<dyn SessionHook>>,
     ) -> Self {
+        Self::assemble(config, store, agents, extra_hooks, None)
+    }
+
+    /// Like [`AppState::new`], with the agent catalog: its built-in, file and stored agents join `agents` (drivers
+    /// configured one by one win over a catalog entry with the same id).
+    #[must_use]
+    pub fn new_with_catalog(
+        config: ServerConfig,
+        store: Store,
+        agents: Vec<Arc<dyn AgentDriver>>,
+        options: CatalogOptions,
+    ) -> Self {
+        Self::assemble(config, store, agents, Vec::new(), Some(options))
+    }
+
+    fn assemble(
+        config: ServerConfig,
+        store: Store,
+        agents: Vec<Arc<dyn AgentDriver>>,
+        extra_hooks: Vec<Arc<dyn SessionHook>>,
+        catalog_options: Option<CatalogOptions>,
+    ) -> Self {
         // Sessions left busy by a previous process cannot continue; mark them failed before serving anything.
         // A failure here is logged, not fatal: the server still starts and the affected sessions stay visible.
         if let Err(err) = crate::startup::recover_sessions(&store, &reattachable_agents(&agents)) {
@@ -96,8 +121,20 @@ impl AppState {
         let mut hooks = all_hooks();
         hooks.extend(extra_hooks);
         let default_cwd = config.default_cwd.clone();
-        let sessions =
-            Arc::new(SessionManager::new(agents, Arc::clone(&store), Arc::clone(&hub), default_cwd, hooks));
+        let catalog = catalog_options.map(|options| {
+            CatalogService::with_options(&config, Arc::clone(&store), Arc::clone(&hub), options)
+        });
+        let directory: Arc<dyn AgentDirectory> = match &catalog {
+            Some(service) => Arc::new(CatalogDirectory::new(agents, Arc::clone(service))),
+            None => Arc::new(FixedDirectory::new(agents)),
+        };
+        let sessions = Arc::new(SessionManager::new(
+            directory,
+            Arc::clone(&store),
+            Arc::clone(&hub),
+            default_cwd,
+            hooks,
+        ));
         let exports_root = config.data_dir.join("exports");
         let export_ttl = config.export_token_ttl;
         let parts = Arc::new(AppParts {
@@ -110,6 +147,7 @@ impl AppState {
             scripts,
             history,
             exports: Arc::new(crate::exports::ExportStore::with_ttl(exports_root, export_ttl)),
+            catalog,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -133,6 +171,7 @@ pub fn build_app(state: AppState) -> Router {
     crate::attachments::spawn_background(&state);
     crate::agent_events::spawn(&state);
     crate::resume::spawn_startup(&state);
+    crate::catalog::spawn_startup(&state);
     crate::exports::spawn_sweeper(std::sync::Arc::clone(&state.exports));
     let guarded = Router::new()
         .route(routes::LOGOUT, post(crate::api::logout))

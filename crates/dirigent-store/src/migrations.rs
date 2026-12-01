@@ -8,6 +8,7 @@ use crate::error::StoreError;
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../migrations/0001_initial.sql")),
     (2, include_str!("../migrations/0002_conversation.sql")),
+    (3, include_str!("../migrations/0003_catalog.sql")),
 ];
 
 /// Bookkeeping table: one row per applied migration.

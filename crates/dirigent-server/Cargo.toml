@@ -15,6 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 dirigent-acp.workspace = true
+dirigent-catalog.workspace = true
 dirigent-types.workspace = true
 dirigent-protocol.workspace = true
 dirigent-drivers.workspace = true
@@ -47,6 +48,7 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+dirigent-catalog = { workspace = true, features = ["testkit"] }
 dirigent-fake-prime.workspace = true
 http-body-util.workspace = true
 reqwest.workspace = true

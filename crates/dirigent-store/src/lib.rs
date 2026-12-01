@@ -6,6 +6,7 @@
 
 pub mod attachments;
 mod auth;
+pub mod catalog;
 mod error;
 mod events;
 mod migrations;
@@ -20,6 +21,7 @@ mod store;
 
 pub use attachments::AttachmentRecord;
 pub use auth::AuthSession;
+pub use catalog::AgentDefRow;
 pub use error::StoreError;
 pub use queue::QUEUE_CAP;
 pub use secrets::{SecretError, SecretStore};

@@ -328,6 +328,36 @@ pub fn builtin_specs(fake_agent: Option<&Path>) -> Vec<AgentSpec> {
     specs
 }
 
+/// The catalog form of an agents-file entry: a command entry (`source = file`) that runs `command` with `args`.
+/// The catalog lists it read-only and starts it through its resolver like any other command entry.
+#[must_use]
+pub fn catalog_spec(spec: &AgentSpec) -> dirigent_types::AgentSpec {
+    use dirigent_types::catalog::{AuthHints, Launch, Links, Quirks, Trust};
+    dirigent_types::AgentSpec {
+        id: AgentId::new(spec.id.clone()),
+        name: spec.name.clone(),
+        description: spec.description.clone().unwrap_or_default(),
+        protocol: AgentProtocol::Acp,
+        source: dirigent_types::AgentSource::File,
+        registry_id: None,
+        aliases: Vec::new(),
+        links: Links { docs: String::new(), repository: None },
+        license: None,
+        trust: Trust::User,
+        install: Vec::new(),
+        system: None,
+        launch: Launch {
+            program: Some(spec.command.clone()),
+            args: spec.args.clone(),
+            env: spec.env.iter().cloned().collect(),
+        },
+        auth: AuthHints::default(),
+        quirks: Quirks::default(),
+        verified: None,
+        todo: Vec::new(),
+    }
+}
+
 /// Whether `program` can be started: a path given with a directory part must be an executable file; a bare name must
 /// resolve to an executable file in one of the directories of `path_var`.
 #[must_use]

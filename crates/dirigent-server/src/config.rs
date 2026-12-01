@@ -31,6 +31,8 @@ pub struct ServerConfig {
     /// Where history sources look for the agents' session stores. `None` means the process's own home and
     /// environment; tests give a synthetic one.
     pub history_env: Option<dirigent_history::SourceEnv>,
+    /// Read-only directories that offline installs of catalog agents may take artifacts from (`DIRIGENT_SEED_DIR`).
+    pub seed_dirs: Vec<PathBuf>,
 }
 
 impl ServerConfig {
@@ -49,6 +51,7 @@ impl ServerConfig {
             history_enabled: true,
             export_token_ttl: crate::exports::TOKEN_TTL,
             history_env: None,
+            seed_dirs: Vec::new(),
         }
     }
 

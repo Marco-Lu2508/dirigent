@@ -8,10 +8,11 @@ use std::process::ExitCode;
 use anyhow::Context;
 use clap::{Args, Parser, Subcommand};
 use dirigent_server::agents_config::{
-    FAKE_AGENT_BINARY, build_drivers, build_hermes_drivers, build_prime_drivers, configured_specs,
+    FAKE_AGENT_BINARY, build_hermes_drivers, build_prime_drivers, catalog_spec, load_agents,
     load_hermes_agents, load_prime_agents,
 };
 use dirigent_server::app::{AppState, build_app};
+use dirigent_server::catalog::CatalogOptions;
 use dirigent_server::cli::{healthcheck, rotate_token};
 use dirigent_server::config::ServerConfig;
 use dirigent_server::startup::ensure_access_token;
@@ -56,6 +57,9 @@ struct ServeArgs {
     /// Read and index the other agents' session stores (history). `0` or `false` turns it off.
     #[arg(long, env = "DIRIGENT_HISTORY", default_value_t = true, action = clap::ArgAction::Set, value_parser = clap::builder::BoolishValueParser::new())]
     history: bool,
+    /// Read-only directories that offline installs of catalog agents may take artifacts from (a `:`-separated list).
+    #[arg(long, env = "DIRIGENT_SEED_DIR", value_delimiter = ':')]
+    seed_dir: Vec<PathBuf>,
 }
 
 /// Operator subcommands.
@@ -148,6 +152,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     config.secure_cookies = args.secure_cookies;
     config.trust_proxy = args.trust_proxy;
     config.history_enabled = args.history;
+    config.seed_dirs = args.seed_dir;
     if let Some(cwd) = args.default_cwd {
         config.default_cwd = cwd;
     }
@@ -165,10 +170,19 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         .ok()
         .and_then(|exe| exe.parent().map(|dir| dir.join(FAKE_AGENT_BINARY)))
         .filter(|path| path.is_file());
-    let specs =
-        configured_specs(&agents_path, fake_agent.as_deref()).context("cannot load the agents file")?;
+    // The catalog lists the built-in agents; the agents file's ACP entries and the demo agent join it read-only.
+    let mut file_agents: Vec<_> = load_agents(&agents_path)
+        .context("cannot load the agents file")?
+        .unwrap_or_default()
+        .iter()
+        .map(catalog_spec)
+        .collect();
+    if let Some(demo) = fake_agent.as_deref().filter(|_| !file_agents.iter().any(|a| a.id.as_str() == "demo"))
+    {
+        file_agents.push(demo_spec(demo));
+    }
     let path_var = std::env::var_os("PATH");
-    let mut drivers = build_drivers(&specs, path_var.as_deref());
+    let mut drivers = Vec::new();
     let hermes =
         load_hermes_agents(&agents_path).context("cannot load the Hermes entries of the agents file")?;
     drivers.extend(build_hermes_drivers(&hermes, path_var.as_deref()));
@@ -179,7 +193,8 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
 
     // Recovery of stranded sessions runs in `AppState::new`, so a rebuilt app recovers them too.
     let listen = config.listen;
-    let state = AppState::new(config, store, drivers);
+    let options = CatalogOptions { file_agents, ..CatalogOptions::default() };
+    let state = AppState::new_with_catalog(config, store, drivers, options);
     let app = build_app(state);
     let listener =
         tokio::net::TcpListener::bind(listen).await.with_context(|| format!("cannot listen on {listen}"))?;
@@ -187,4 +202,17 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .await
         .context("server stopped")
+}
+
+/// The demo agent that sits next to the server binary, as a read-only command entry.
+fn demo_spec(path: &Path) -> dirigent_types::AgentSpec {
+    use dirigent_server::agents_config::AgentSpec;
+    catalog_spec(&AgentSpec {
+        id: "demo".to_owned(),
+        name: "Demo agent".to_owned(),
+        command: path.to_string_lossy().into_owned(),
+        args: Vec::new(),
+        env: Vec::new(),
+        description: Some("Scripted test agent; never calls a model.".to_owned()),
+    })
 }

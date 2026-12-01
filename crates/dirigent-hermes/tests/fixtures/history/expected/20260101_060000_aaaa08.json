@@ -1,0 +1,16 @@
+[
+ {
+  "role": "user",
+  "row_id": 40,
+  "row_kind": "message",
+  "text": "After the reset",
+  "timestamp": 1767226201.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 41,
+  "row_kind": "message",
+  "text": "Fresh start",
+  "timestamp": 1767226202.0
+ }
+]

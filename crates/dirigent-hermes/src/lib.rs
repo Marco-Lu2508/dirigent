@@ -7,6 +7,7 @@ mod attach;
 mod config;
 mod error;
 pub mod gateway;
+pub mod history;
 mod instance;
 mod native_http;
 mod profiles;

@@ -1,0 +1,16 @@
+[
+ {
+  "role": "user",
+  "row_id": 42,
+  "row_kind": "message",
+  "text": "Check the tests",
+  "timestamp": 1767226301.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 43,
+  "row_kind": "message",
+  "text": "All green",
+  "timestamp": 1767226302.0
+ }
+]

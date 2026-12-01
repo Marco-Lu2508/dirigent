@@ -19,6 +19,7 @@ use super::state::{
     flatten_rows, list_window, refetch_due,
 };
 use crate::app::Ctx;
+use crate::state::Panel;
 use crate::windowing::Window;
 
 /// One piece of a snippet: plain text, or text to highlight.
@@ -269,6 +270,9 @@ pub fn HistoryPage(ctx: Ctx) -> impl IntoView {
         });
     };
 
+    // Opens the history session as a Dirigent session and shows it in the main pane.
+    let open_live = move |key: String| open_as_live(ctx, key, status_text);
+
     let on_input = move |ev: leptos::ev::Event| {
         query.set(event_target_value(&ev));
         let now = now_millis();
@@ -354,7 +358,7 @@ pub fn HistoryPage(ctx: Ctx) -> impl IntoView {
                 query=query
                 hits=hits
             />
-            <TranscriptPane transcript=transcript node=transcript_node />
+            <TranscriptPane transcript=transcript node=transcript_node open_live=Callback::new(open_live) />
         </section>
     }
 }
@@ -369,6 +373,29 @@ fn scroll_to_hit(scroll_to: RwSignal<Option<usize>>, transcript_node: NodeRef<ht
                 row.scroll_into_view();
             }
             scroll_to.set(None);
+        }
+    });
+}
+
+/// The list of sessions or, while a query is typed, the search hits. Sessions are virtualised: only the rows in
+/// the window are rendered, between two spacers that stand in for the rest.
+/// Opens a history session as a Dirigent session and shows it in the main pane. The agent resumes on the first
+/// message, so this only creates or finds the stored session.
+fn open_as_live(ctx: Ctx, key: String, status_text: RwSignal<String>) {
+    let csrf = ctx.csrf.get_untracked();
+    spawn_local(async move {
+        match api::open(&csrf, &key).await {
+            Ok(info) => {
+                let id = info.id.clone();
+                ctx.state.update(|s| {
+                    s.sessions.retain(|known| known.id != info.id);
+                    s.sessions.insert(0, info);
+                    s.open = Some(id.clone());
+                    s.panel = Panel::Sessions;
+                });
+                crate::actions::load_transcript(ctx, id).await;
+            }
+            Err(err) => status_text.set(err.message),
         }
     });
 }
@@ -466,13 +493,25 @@ fn hit_row(hit: &HistoryHit) -> impl IntoView + use<> {
 fn TranscriptPane(
     transcript: RwSignal<Option<HistoryTranscriptResponse>>,
     node: NodeRef<html::Article>,
+    open_live: Callback<String>,
 ) -> impl IntoView {
     move || {
         transcript.get().map(|opened| {
             let lines = plain_lines(&opened.items);
+            let key = opened.session.key.clone();
+            let resumable = opened.session.resumable;
             view! {
                 <article class="history-transcript" aria-label="Transcript" node_ref=node>
                     <h3>{row_title(&opened.session)}</h3>
+                    {resumable
+                        .then(|| {
+                            let key = key.clone();
+                            view! {
+                                <button type="button" class="history-open-live" on:click=move |_| open_live.run(key.clone())>
+                                    "Open live session"
+                                </button>
+                            }
+                        })}
                     {lines
                         .into_iter()
                         .map(|(index, line)| {

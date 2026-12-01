@@ -1,0 +1,19 @@
+{
+  "chunk_delay_ms": 1,
+  "capabilities": { "image": true, "embedded_context": true, "resume": true },
+  "commands": [ { "name": "compact", "description": "Compact the context" } ],
+  "prompts": [
+    { "match": "slow", "steps": [ { "sleep_ms": 3000 }, { "message": "slow done" }, { "end": "end_turn" } ] },
+    { "match": "/compact", "steps": [
+        { "compaction": { "id": "k1", "status": "completed", "summary": "compacted" } },
+        { "usage": { "used": 1200, "size": 10000 } },
+        { "end": "end_turn" } ] },
+    { "match": "usage check", "steps": [
+        { "usage": { "used": 9000, "size": 10000 } },
+        { "message": "usage answer" },
+        { "end": "end_turn" } ] },
+    { "steps": [
+        { "message": "blocks={blocks} resumed={resumed}" },
+        { "end": "end_turn" } ] }
+  ]
+}

@@ -1,1 +1,32 @@
-/* fork styles. Filled in by the P1 tasks that draw this slot. */
+/* Fork and edit actions: the hover row under a message and the banner above a forked transcript. */
+
+.message-actions {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.msg:hover .message-actions,
+.message-actions:focus-within {
+  opacity: 1;
+}
+
+.message-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.message-actions button:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 2px;
+}
+
+.fork-banner {
+  padding: 0.4rem 0.75rem;
+  margin-bottom: 0.5rem;
+  border-radius: 6px;
+  background: var(--surface-muted, rgba(127, 127, 127, 0.12));
+  font-size: 0.875rem;
+}

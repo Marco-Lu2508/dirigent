@@ -6,6 +6,7 @@ use leptos::prelude::*;
 use crate::app::Ctx;
 use crate::attach::format_size;
 use crate::code_block::MarkdownBody;
+use crate::message_actions::{MessageActions, MessageRole};
 use dirigent_protocol::api::ForkAnchor;
 
 /// One attachment row in a user message.

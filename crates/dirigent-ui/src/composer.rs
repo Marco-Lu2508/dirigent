@@ -1,54 +1,279 @@
-//! Composer: a prompt textarea with Enter to send, and Cancel while the agent is busy.
+//! Composer: the prompt textarea, the queue above it, and a footer with send, queue, steer and stop.
+//!
+//! The decisions are pure and tested natively: [`decide_action`] maps a key press to an action, [`hint`] and
+//! [`steer_disabled_reason`] give the footer text.
 
-use dirigent_types::SessionState;
+use dirigent_types::{Chord, SessionState, ShortcutError, ShortcutSettings};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 
-use crate::actions::{cancel_turn, submit_prompt};
+use crate::act_queue::{self, SendKind};
 use crate::app::Ctx;
 use crate::attach::{AttachButton, AttachmentTray};
-use crate::composer_input::ComposerInput;
+use crate::composer_input::{ComposerInput, KeyInfo, chord_matches, is_mac};
 use crate::context::{CompactButton, ContextMeter};
 use crate::controls::ControlsBar;
 use crate::queue_view::QueueView;
+
+/// What a key press or button asks the composer to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComposerAction {
+    /// Send the draft to an idle session.
+    Send,
+    /// Add the draft to the queue behind the running turn.
+    Queue,
+    /// Deliver the draft into the running turn.
+    Steer,
+    /// Insert a line break (the browser default is kept).
+    Newline,
+    /// Stop the running turn.
+    Cancel,
+    /// Nothing.
+    None,
+}
+
+impl ComposerAction {
+    /// True when the key press must not reach the textarea (so Enter does not also insert a newline).
+    #[must_use]
+    pub fn consumes_key(self) -> bool {
+        !matches!(self, Self::Newline | Self::None)
+    }
+}
+
+/// The composer chords, parsed. `send` and `queue` may be equal: one applies while idle, the other while busy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keymap {
+    /// Send while idle.
+    pub send: Chord,
+    /// Line break.
+    pub newline: Chord,
+    /// Queue while busy.
+    pub queue: Chord,
+    /// Steer while busy.
+    pub steer: Chord,
+    /// Cancel while busy.
+    pub cancel: Chord,
+}
+
+impl Keymap {
+    /// Parses the settings' chords.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first [`ShortcutError`] for a chord that does not parse.
+    pub fn from_settings(shortcuts: &ShortcutSettings) -> Result<Self, ShortcutError> {
+        Ok(Self {
+            send: Chord::parse(&shortcuts.send)?,
+            newline: Chord::parse(&shortcuts.newline)?,
+            queue: Chord::parse(&shortcuts.queue)?,
+            steer: Chord::parse(&shortcuts.steer)?,
+            cancel: Chord::parse(&shortcuts.cancel)?,
+        })
+    }
+
+    /// The default chords, built without parsing so the fallback cannot fail.
+    #[must_use]
+    pub fn builtin() -> Self {
+        let enter = Chord { key: "Enter".to_owned(), ..Chord::default() };
+        Self {
+            send: enter.clone(),
+            newline: Chord { shift: true, ..enter.clone() },
+            queue: enter,
+            steer: Chord { modkey: true, ..Chord { key: "Enter".to_owned(), ..Chord::default() } },
+            cancel: Chord { key: "Escape".to_owned(), ..Chord::default() },
+        }
+    }
+}
+
+/// Everything the key decision depends on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct ComposerCtx {
+    /// The parsed chords.
+    pub keys: Keymap,
+    /// The session is working on a turn.
+    pub busy: bool,
+    /// The agent accepts messages into a running turn (`capabilities.steer`).
+    pub steer_supported: bool,
+    /// The draft has text or attachments.
+    pub has_content: bool,
+    /// The platform is macOS (`Mod` is Meta there).
+    pub mac: bool,
+}
+
+/// Decides what a key press means. IME composition never triggers an action.
+#[must_use]
+pub fn decide_action(ctx: &ComposerCtx, key: &KeyInfo) -> ComposerAction {
+    if key.composing {
+        return ComposerAction::None;
+    }
+    let hit = |chord: &Chord| chord_matches(chord, key, ctx.mac);
+    if ctx.busy {
+        if hit(&ctx.keys.steer) {
+            return if ctx.steer_supported && ctx.has_content {
+                ComposerAction::Steer
+            } else {
+                ComposerAction::None
+            };
+        }
+        if hit(&ctx.keys.queue) {
+            return if ctx.has_content { ComposerAction::Queue } else { ComposerAction::None };
+        }
+        if hit(&ctx.keys.cancel) {
+            return ComposerAction::Cancel;
+        }
+    } else if hit(&ctx.keys.send) {
+        return if ctx.has_content { ComposerAction::Send } else { ComposerAction::None };
+    }
+    if hit(&ctx.keys.newline) { ComposerAction::Newline } else { ComposerAction::None }
+}
+
+/// True when a send-type chord was pressed, even with nothing to send: the browser must not add a newline then.
+#[must_use]
+pub fn swallows_key(ctx: &ComposerCtx, key: &KeyInfo, action: ComposerAction) -> bool {
+    if key.composing {
+        return false;
+    }
+    match action {
+        ComposerAction::Newline => false,
+        ComposerAction::None => {
+            let hit = |chord: &Chord| chord_matches(chord, key, ctx.mac);
+            hit(&ctx.keys.send) || hit(&ctx.keys.queue) || hit(&ctx.keys.steer)
+        }
+        _ => true,
+    }
+}
+
+/// Footer hint for the session state; `None` means no session is open.
+#[must_use]
+pub fn hint(state: Option<&SessionState>) -> &'static str {
+    match state {
+        None => "Open a session to write a message.",
+        Some(SessionState::Closed | SessionState::Failed { .. }) => "Sending resumes this session.",
+        Some(state) if state.is_busy() => {
+            "The agent is working. Queue your message, or steer the running turn."
+        }
+        Some(_) => "Enter sends. Shift+Enter adds a line.",
+    }
+}
+
+/// Why steering is disabled, or `None` when it is available.
+#[must_use]
+pub fn steer_disabled_reason(steer_supported: bool) -> Option<&'static str> {
+    if steer_supported {
+        None
+    } else {
+        Some("This agent cannot take messages while it works. Your message is queued instead.")
+    }
+}
+
+/// True when the draft has text (after trimming) or at least one attachment.
+#[must_use]
+pub fn has_content(text: &str, attachments: usize) -> bool {
+    !text.trim().is_empty() || attachments > 0
+}
 
 /// Prompt input at the bottom of the main pane: queue, attachments, input, and a footer with the controls.
 #[component]
 pub fn Composer(ctx: Ctx) -> impl IntoView {
     let text = RwSignal::new(String::new());
-    let session_state = move || -> Option<SessionState> {
+    let error = RwSignal::new(None::<String>);
+    // The attachment tray's rows (upload progress); the uploaded ones also sit in `composer.attachments`.
+    let attachments = RwSignal::new(Vec::<crate::act_attach::Entry>::new());
+
+    let session = move || {
         ctx.state.with(|s| {
             let id = s.open.as_ref()?;
             s.sessions.iter().find(|info| &info.id == id).map(|info| info.state.clone())
         })
     };
-    let idle = move || matches!(session_state(), Some(SessionState::Idle));
-    let busy = move || session_state().is_some_and(|state| state.is_busy());
-
-    let send = move || {
-        if !idle() {
-            return;
-        }
-        let body = text.get_untracked().trim().to_owned();
-        if body.is_empty() {
-            return;
-        }
-        text.set(String::new());
-        submit_prompt(ctx, body);
+    let busy = move || session().is_some_and(|state| state.is_busy());
+    let idle = move || matches!(session(), Some(SessionState::Idle));
+    let steer_supported = move || {
+        ctx.state
+            .with(|s| s.open.as_ref().and_then(|id| s.details.get(id)).is_some_and(|d| d.capabilities.steer))
     };
+    let attachment_ids = move || {
+        ctx.state.with_untracked(|s| s.composer.attachments.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
+    };
+    let paused = move || {
+        ctx.state.with(|s| s.open.as_ref().and_then(|id| s.details.get(id)).is_some_and(|d| d.queue.paused))
+    };
+
+    // Prefill fills the draft once, when the server asks for it (for example after a fork).
+    Effect::new(move |_| {
+        let prefill = ctx.state.with(|s| s.prefill.clone());
+        if let Some(prefill) = prefill {
+            ctx.state.update(|s| s.prefill = None);
+            text.set(prefill);
+        }
+    });
+
+    let current_ctx = move || ComposerCtx {
+        keys: ctx
+            .state
+            .with(|s| Keymap::from_settings(&s.settings.shortcuts))
+            .unwrap_or_else(|_| Keymap::builtin()),
+        busy: busy(),
+        steer_supported: steer_supported(),
+        has_content: has_content(&text.get_untracked(), attachment_ids().len()),
+        mac: is_mac(),
+    };
+
+    // Runs an action. The draft is cleared only after the server accepts it.
+    let run = move |action: ComposerAction| {
+        let body = text.get_untracked().trim().to_owned();
+        let sent = body.clone();
+        let attachments = attachment_ids();
+        let done = Callback::new(move |result: Result<(), String>| match result {
+            Ok(()) => {
+                text.update(|draft| {
+                    if draft.trim() == sent {
+                        draft.clear();
+                    }
+                });
+                ctx.state.update(|s| s.composer.attachments.clear());
+                attachments.set(Vec::new());
+                error.set(None);
+            }
+            Err(message) => error.set(Some(message)),
+        });
+        match action {
+            ComposerAction::Send => act_queue::send(ctx, SendKind::Prompt, body, attachments, done),
+            ComposerAction::Queue => act_queue::send(ctx, SendKind::Queue, body, attachments, done),
+            ComposerAction::Steer => act_queue::send(ctx, SendKind::Steer, body, attachments, done),
+            ComposerAction::Cancel => crate::actions::cancel_turn(ctx),
+            ComposerAction::Newline | ComposerAction::None => {}
+        }
+    };
+
+    let on_key = Callback::new(move |key: KeyInfo| {
+        let ctx_now = current_ctx();
+        let action = decide_action(&ctx_now, &key);
+        if action.consumes_key() {
+            run(action);
+        }
+        swallows_key(&ctx_now, &key, action)
+    });
+
     let on_submit = move |ev: SubmitEvent| {
         ev.prevent_default();
-        send();
+        let ctx_now = current_ctx();
+        if idle() && ctx_now.has_content {
+            run(ComposerAction::Send);
+        }
     };
-    let on_send = Callback::new(move |(): ()| send());
-    let attachments = RwSignal::new(Vec::<crate::act_attach::Entry>::new());
     let on_paste = crate::attach::paste_handler(ctx, attachments);
 
     view! {
         <form class="composer" on:submit=on_submit on:paste=on_paste>
-            <QueueView />
+            <QueueView ctx=ctx />
             <AttachmentTray ctx=ctx entries=attachments />
-            <ComposerInput text=text idle=Signal::derive(idle) on_send=on_send />
+            <ComposerInput text=text on_key=on_key />
+            <p id="composer-hint" class="composer-hint">{move || hint(session().as_ref())}</p>
+            <Show when=move || error.get().is_some()>
+                <p class="composer-error" role="alert">{move || error.get().unwrap_or_default()}</p>
+            </Show>
             <div class="composer-footer">
                 <AttachButton ctx=ctx entries=attachments />
                 <ControlsBar />
@@ -56,13 +281,132 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
                 <CompactButton />
                 <div class="composer-actions">
                     <Show when=busy>
-                        <button type="button" class="btn btn-reject" on:click=move |_| cancel_turn(ctx)>
-                            "Cancel"
+                        <button type="button" class="btn" on:click=move |_| run(ComposerAction::Queue)>
+                            "Queue"
+                        </button>
+                        <button
+                            type="button"
+                            class="btn"
+                            disabled=move || !steer_supported()
+                            aria-describedby="steer-reason"
+                            on:click=move |_| run(ComposerAction::Steer)
+                        >
+                            "Steer"
+                        </button>
+                        <p id="steer-reason" class="composer-hint">
+                            {move || steer_disabled_reason(steer_supported()).unwrap_or("")}
+                        </p>
+                        <button type="button" class="btn btn-reject" on:click=move |_| run(ComposerAction::Cancel)>
+                            "Stop"
                         </button>
                     </Show>
-                    <button type="submit" disabled=move || !idle()>"Send"</button>
+                    <Show when=move || !busy()>
+                        <button type="submit" disabled=move || !has_content(&text.get(), attachment_ids().len())>
+                            "Send"
+                        </button>
+                    </Show>
+                    <Show when=paused>
+                        <span class="composer-hint">"Queue paused."</span>
+                    </Show>
                 </div>
             </div>
         </form>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(name: &str) -> KeyInfo {
+        KeyInfo { key: name.into(), ctrl: false, alt: false, shift: false, meta: false, composing: false }
+    }
+
+    fn ctx(busy: bool, steer_supported: bool, has_content: bool) -> ComposerCtx {
+        ComposerCtx { keys: Keymap::builtin(), busy, steer_supported, has_content, mac: false }
+    }
+
+    #[test]
+    fn decision_table() {
+        let enter = key("Enter");
+        let shift_enter = KeyInfo { shift: true, ..key("Enter") };
+        let mod_enter = KeyInfo { ctrl: true, ..key("Enter") };
+        let escape = key("Escape");
+        let idle = ctx(false, true, true);
+        let busy = ctx(true, true, true);
+        let busy_no_steer = ctx(true, false, true);
+        let busy_empty = ctx(true, true, false);
+        let idle_empty = ctx(false, true, false);
+
+        // Idle: Enter sends; Shift+Enter is a newline; Escape does nothing.
+        assert_eq!(decide_action(&idle, &enter), ComposerAction::Send);
+        assert_eq!(decide_action(&idle, &shift_enter), ComposerAction::Newline);
+        assert_eq!(decide_action(&idle, &escape), ComposerAction::None);
+        // Busy: Enter queues; Mod+Enter steers when supported and does nothing otherwise; Escape cancels.
+        assert_eq!(decide_action(&busy, &enter), ComposerAction::Queue);
+        assert_eq!(decide_action(&busy, &mod_enter), ComposerAction::Steer);
+        assert_eq!(decide_action(&busy_no_steer, &mod_enter), ComposerAction::None);
+        assert_eq!(decide_action(&busy, &escape), ComposerAction::Cancel);
+        assert_eq!(decide_action(&idle, &mod_enter), ComposerAction::None);
+        // Empty input sends or queues nothing.
+        assert_eq!(decide_action(&idle_empty, &enter), ComposerAction::None);
+        assert_eq!(decide_action(&busy_empty, &enter), ComposerAction::None);
+        // Composing: Enter does nothing, and the IME keeps the key.
+        let composing = KeyInfo { composing: true, ..key("Enter") };
+        assert_eq!(decide_action(&idle, &composing), ComposerAction::None);
+        assert!(!swallows_key(&idle, &composing, ComposerAction::None));
+    }
+
+    #[test]
+    fn swapped_chords_follow_the_settings() {
+        // Send on Mod+Enter, queue on Enter: busy Enter queues, idle Mod+Enter sends.
+        let mut swapped = ctx(true, true, true);
+        swapped.keys.send = Chord { modkey: true, ..Chord { key: "Enter".into(), ..Chord::default() } };
+        swapped.keys.queue = Chord { key: "Enter".into(), ..Chord::default() };
+        swapped.keys.steer = Chord { key: "Enter".into(), ctrl: true, ..Chord::default() };
+        assert_eq!(decide_action(&swapped, &key("Enter")), ComposerAction::Queue);
+        let mut idle = swapped.clone();
+        idle.busy = false;
+        assert_eq!(decide_action(&idle, &KeyInfo { ctrl: true, ..key("Enter") }), ComposerAction::Send);
+    }
+
+    #[test]
+    fn paused_queue_with_idle_enter_sends_directly() {
+        // The paused flag is not part of the decision: an idle session sends at once.
+        assert_eq!(decide_action(&ctx(false, true, true), &key("Enter")), ComposerAction::Send);
+    }
+
+    #[test]
+    fn enter_with_nothing_to_send_is_swallowed_but_shift_enter_is_not() {
+        let idle_empty = ctx(false, true, false);
+        let enter = decide_action(&idle_empty, &key("Enter"));
+        assert!(swallows_key(&idle_empty, &key("Enter"), enter));
+        let shift_enter = KeyInfo { shift: true, ..key("Enter") };
+        let newline = decide_action(&idle_empty, &shift_enter);
+        assert!(!swallows_key(&idle_empty, &shift_enter, newline));
+    }
+
+    #[test]
+    fn hint_and_disabled_reason_table() {
+        assert_eq!(hint(None), "Open a session to write a message.");
+        assert_eq!(hint(Some(&SessionState::Closed)), "Sending resumes this session.");
+        assert_eq!(hint(Some(&SessionState::Failed { reason: "x".into() })), "Sending resumes this session.");
+        assert!(hint(Some(&SessionState::Running)).starts_with("The agent is working"));
+        assert_eq!(hint(Some(&SessionState::Idle)), "Enter sends. Shift+Enter adds a line.");
+        assert_eq!(
+            steer_disabled_reason(false),
+            Some("This agent cannot take messages while it works. Your message is queued instead.")
+        );
+        assert_eq!(steer_disabled_reason(true), None);
+        assert!(has_content("  ", 1));
+        assert!(!has_content(" \n ", 0));
+    }
+
+    #[test]
+    fn keymap_from_settings_reports_bad_chords() {
+        let mut shortcuts = ShortcutSettings::default();
+        assert!(Keymap::from_settings(&shortcuts).is_ok());
+        shortcuts.steer = "Mod+Mod+Enter".into();
+        assert!(Keymap::from_settings(&shortcuts).is_err());
     }
 }

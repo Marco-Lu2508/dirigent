@@ -2,7 +2,12 @@
 
 pub mod add;
 pub mod api;
+pub mod card;
 pub mod console;
+pub mod dialog;
 pub mod signin;
 pub mod state;
 pub mod view;
+
+#[cfg(test)]
+mod page_tests;

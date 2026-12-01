@@ -3,9 +3,20 @@
 
 use std::collections::HashMap;
 
+use dirigent_protocol::api::CatalogResponse;
 use dirigent_types::{
     AgentEvent, AgentEventKind, AgentId, CatalogEntry, CatalogEvent, JobView, RegistryInfo, RosterEntry,
 };
+
+use super::card::CardVm;
+
+/// What the agents page must do after a catalog event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)] // Returned by `apply`; the page reacts to `reloads` through a memo, so no caller matches it yet.
+pub enum AgentsAction {
+    /// Refetch `catalog/list`: many entries changed at once.
+    Refetch,
+}
 
 /// What the agents page shows about the catalog at a glance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +90,34 @@ impl AgentsState {
             }
             AgentEventKind::Status(_) => {}
         }
+    }
+
+    /// Replaces the snapshot with a `catalog/list` response. Entries are kept in name order.
+    pub fn load(&mut self, response: CatalogResponse) {
+        self.entries = response.entries;
+        self.entries.sort_by(|a, b| a.info.name.cmp(&b.info.name));
+        self.registry = Some(response.registry);
+        self.jobs = response.jobs;
+    }
+
+    /// Folds one catalog event in and reports what the page must do next.
+    #[allow(dead_code, clippy::needless_pass_by_value)] // Spec signature takes the event by value; the app folds by reference.
+    pub fn apply(&mut self, event: CatalogEvent) -> Option<AgentsAction> {
+        let refetch = matches!(event, CatalogEvent::Reload);
+        self.apply_catalog(&event);
+        refetch.then_some(AgentsAction::Refetch)
+    }
+
+    /// One card per entry, in name order. Each card carries the agent's latest job, if any.
+    #[must_use]
+    pub fn cards(&self) -> Vec<CardVm> {
+        self.entries
+            .iter()
+            .map(|entry| {
+                let job = self.jobs.iter().rev().find(|job| job.agent_id == entry.info.id);
+                CardVm::from_entry(entry, job)
+            })
+            .collect()
     }
 
     /// The counts and flags the agents page shows.

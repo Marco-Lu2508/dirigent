@@ -4,7 +4,10 @@ use std::collections::HashSet;
 
 use dirigent_acp::{AcpError, AcpEvent, AcpSession};
 use dirigent_types::transcript::{NoticeLevel, TranscriptItem};
-use dirigent_types::{MessageId, PermissionRequestId, SessionEventKind, SessionState, StopReason};
+use dirigent_types::{
+    AgentCapabilities, AttachmentKind, MessageId, PermissionRequestId, PromptInput, SessionEventKind,
+    SessionState, StopReason,
+};
 use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
@@ -73,7 +76,10 @@ impl Actor {
     /// Handles one command. Returns whether the session continues.
     async fn handle_command(&mut self, command: SessionCommand) -> bool {
         match command {
-            SessionCommand::Prompt { text, accepted } => self.start_turn(text, accepted).await,
+            SessionCommand::Prompt { text, accepted } => {
+                self.start_turn(PromptInput::text(text), accepted).await
+            }
+            SessionCommand::PromptWith { input, accepted } => self.start_turn(input, accepted).await,
             SessionCommand::Cancel => {
                 if self.turn.is_some()
                     && let Err(error) = self.session.cancel().await
@@ -94,8 +100,7 @@ impl Actor {
             }
             // Attachments, steering, compaction, controls and questions arrive with the P1 ACP tasks (CV-03,
             // CV-04, CV-07, AGT-03, H4); until then the caller learns that this driver does not support them.
-            command @ (SessionCommand::PromptWith { .. }
-            | SessionCommand::Steer { .. }
+            command @ (SessionCommand::Steer { .. }
             | SessionCommand::Compact { .. }
             | SessionCommand::SetControl { .. }
             | SessionCommand::AnswerQuestion { .. }
@@ -109,16 +114,24 @@ impl Actor {
         }
     }
 
-    /// Starts a turn if none is running, or answers `Busy`.
-    async fn start_turn(&mut self, text: String, accepted: oneshot::Sender<Result<(), DriverError>>) -> bool {
+    /// Starts a turn if none is running, or answers `Busy`. The item is emitted only once the input is accepted.
+    async fn start_turn(
+        &mut self,
+        input: PromptInput,
+        accepted: oneshot::Sender<Result<(), DriverError>>,
+    ) -> bool {
         if self.turn.is_some() {
             let _ = accepted.send(Err(DriverError::Busy));
             return true;
         }
+        if let Err(error) = check_input(&input, &self.session.capabilities()) {
+            let _ = accepted.send(Err(error));
+            return true;
+        }
         let message = TranscriptItem::UserMessage {
             id: MessageId::new(Uuid::now_v7().to_string()),
-            text: text.clone(),
-            attachments: Vec::new(),
+            text: input.text.clone(),
+            attachments: input.attachments.iter().map(|attachment| attachment.meta.clone()).collect(),
         };
         if !self.emit(SessionEventKind::ItemAdded(message)).await {
             return false;
@@ -130,7 +143,7 @@ impl Actor {
         let (outcome_tx, outcome_rx) = oneshot::channel();
         let session = self.session.clone();
         tokio::spawn(async move {
-            let result = session.prompt(text).await;
+            let result = session.prompt_input(input).await;
             let _ = outcome_tx.send(result);
         });
         self.turn = Some(outcome_rx);
@@ -183,6 +196,24 @@ impl Actor {
             AcpEvent::Update(kind) => self.forward_update(kind).await,
         }
     }
+}
+
+/// Refuses an input the agent cannot take, before anything is emitted. Mirrors the checks of the ACP prompt builder.
+fn check_input(input: &PromptInput, capabilities: &AgentCapabilities) -> Result<(), DriverError> {
+    for attachment in &input.attachments {
+        match attachment.meta.kind {
+            AttachmentKind::Image if !capabilities.image_prompts => {
+                return Err(DriverError::Unsupported("images".to_owned()));
+            }
+            AttachmentKind::Text | AttachmentKind::TerminalOutput
+                if std::str::from_utf8(attachment.data.as_slice()).is_err() =>
+            {
+                return Err(DriverError::Unsupported("binary file".to_owned()));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Resolves with the turn's outcome, or stays pending forever when no turn runs (the select guard skips it then).

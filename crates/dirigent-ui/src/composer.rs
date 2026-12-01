@@ -50,8 +50,8 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
             <div class="composer-footer">
                 <AttachButton />
                 <ControlsBar />
-                <ContextMeter />
-                <CompactButton />
+                <ContextMeter ctx=ctx />
+                <CompactButton ctx=ctx />
                 <div class="composer-actions">
                     <Show when=busy>
                         <button type="button" class="btn btn-reject" on:click=move |_| cancel_turn(ctx)>

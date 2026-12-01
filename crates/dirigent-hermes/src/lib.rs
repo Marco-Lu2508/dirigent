@@ -24,6 +24,8 @@ pub use gateway::{GatewayClient, GatewayEvent, GatewayOptions, ReconnectPolicy, 
 pub use instance::HermesInstance;
 pub use native_http::{NativeHttp, TicketProvider};
 pub use profiles::{ProfileInfo, scan_profiles};
+/// The HTTP method type of [`NativeHttp::send`], so drivers can name it without depending on `reqwest`.
+pub use reqwest::Method;
 pub use ticket::Ticket;
 pub use tickets::{TicketPurpose, TicketSource};
 pub use transport::{hermes_command, ssh_options};

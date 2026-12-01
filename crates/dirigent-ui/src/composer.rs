@@ -49,7 +49,7 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
             <ComposerInput text=text idle=Signal::derive(idle) on_send=on_send />
             <div class="composer-footer">
                 <AttachButton />
-                <ControlsBar />
+                <ControlsBar ctx=ctx />
                 <ContextMeter />
                 <CompactButton />
                 <div class="composer-actions">

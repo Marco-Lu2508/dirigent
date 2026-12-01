@@ -1,0 +1,64 @@
+[
+ {
+  "role": "user",
+  "row_id": 1,
+  "row_kind": "message",
+  "text": "Hello there",
+  "timestamp": 1767225601.0
+ },
+ {
+  "reasoning_content": "Think first.",
+  "role": "assistant",
+  "row_id": 2,
+  "row_kind": "message",
+  "text": "Let me look.",
+  "timestamp": 1767225602.0
+ },
+ {
+  "args": {
+   "command": "ls"
+  },
+  "context": "ls",
+  "name": "terminal",
+  "role": "tool",
+  "row_kind": "message",
+  "timestamp": 1767225603.0,
+  "tool_call_id": "call-1"
+ },
+ {
+  "role": "assistant",
+  "row_id": 4,
+  "row_kind": "message",
+  "text": "One file: a.txt.",
+  "timestamp": 1767225604.0
+ },
+ {
+  "role": "user",
+  "row_id": 5,
+  "row_kind": "message",
+  "text": "What is this?\n[image]",
+  "timestamp": 1767225605.0
+ },
+ {
+  "reasoning": "Short thought.",
+  "role": "assistant",
+  "row_id": 6,
+  "row_kind": "message",
+  "text": "A picture.",
+  "timestamp": 1767225606.0
+ },
+ {
+  "args": {
+   "new_string": "b",
+   "old_string": "a",
+   "path": "a.txt"
+  },
+  "content": "{\"success\": false, \"error\": \"no match\"}",
+  "context": "a.txt",
+  "name": "patch",
+  "role": "tool",
+  "row_kind": "message",
+  "timestamp": 1767225608.0,
+  "tool_call_id": "call-2"
+ }
+]

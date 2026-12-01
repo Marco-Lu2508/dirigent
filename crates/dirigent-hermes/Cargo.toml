@@ -11,6 +11,8 @@ authors.workspace = true
 
 [dependencies]
 dirigent-acp.workspace = true
+# P1-HMH6: the transcript model the stored rows are mapped onto.
+dirigent-types.workspace = true
 futures.workspace = true
 reqwest.workspace = true
 serde.workspace = true
@@ -21,6 +23,10 @@ tokio-tungstenite.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+# P1-HMH6: the local `state.db` reader (HI-H16) is checked against the same Hermes projection.
+dirigent-history = { path = "../dirigent-history", version = "0.0.1" }
+# P1-HMH6: a second connection that holds a write transaction, and damaged copies of the fixture store.
+rusqlite.workspace = true
 tempfile.workspace = true
 # Paused time for the request timeout test; only adds clock control, no behaviour change elsewhere.
 tokio = { workspace = true, features = ["test-util"] }

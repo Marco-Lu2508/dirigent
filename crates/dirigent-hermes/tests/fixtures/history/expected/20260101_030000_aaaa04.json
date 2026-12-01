@@ -1,0 +1,63 @@
+[
+ {
+  "role": "user",
+  "row_id": 23,
+  "row_kind": "message",
+  "text": "Start the migration",
+  "timestamp": 1767225901.0
+ },
+ {
+  "args": {
+   "command": "make"
+  },
+  "context": "make",
+  "name": "terminal",
+  "role": "tool",
+  "row_kind": "message",
+  "timestamp": 1767225903.0,
+  "tool_call_id": "call-m"
+ },
+ {
+  "role": "assistant",
+  "row_id": 26,
+  "row_kind": "message",
+  "text": "Built.",
+  "timestamp": 1767225904.0
+ },
+ {
+  "role": "user",
+  "row_id": 30,
+  "row_kind": "message",
+  "text": "Now the tests",
+  "timestamp": 1767225905.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 31,
+  "row_kind": "message",
+  "text": "Running them.",
+  "timestamp": 1767225906.0
+ },
+ {
+  "compacted_messages": 4,
+  "role": "system",
+  "row_id": 29,
+  "row_kind": "compaction",
+  "text": "## Goal\nMigrate the build.\n\nThe 4 compacted message(s) remain fully preserved.",
+  "timestamp": 1767225907.0
+ },
+ {
+  "role": "user",
+  "row_id": 32,
+  "row_kind": "message",
+  "text": "And lint",
+  "timestamp": 1767225908.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 33,
+  "row_kind": "message",
+  "text": "Lint is clean.",
+  "timestamp": 1767225909.0
+ }
+]

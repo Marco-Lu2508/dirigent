@@ -1,0 +1,30 @@
+[
+ {
+  "role": "user",
+  "row_id": 34,
+  "row_kind": "message",
+  "text": "Parent question",
+  "timestamp": 1767226001.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 35,
+  "row_kind": "message",
+  "text": "Parent answer",
+  "timestamp": 1767226002.0
+ },
+ {
+  "role": "user",
+  "row_id": 36,
+  "row_kind": "message",
+  "text": "Child question",
+  "timestamp": 1767226011.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 37,
+  "row_kind": "message",
+  "text": "Child answer",
+  "timestamp": 1767226012.0
+ }
+]

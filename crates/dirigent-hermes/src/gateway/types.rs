@@ -145,6 +145,10 @@ pub struct StoredTranscriptRow {
     pub args: Option<Value>,
     /// Reasoning text of an assistant row.
     pub reasoning: Option<String>,
+    /// Reasoning content of an assistant row; shown instead of `reasoning` when both exist.
+    pub reasoning_content: Option<String>,
+    /// Id of the stored row the display row comes from (tool rows carry none).
+    pub row_id: Option<i64>,
     /// Row time in Unix seconds.
     pub timestamp: Option<f64>,
     /// Hermes' display kind: `steer`, `failed_turn`, `content_refused`...

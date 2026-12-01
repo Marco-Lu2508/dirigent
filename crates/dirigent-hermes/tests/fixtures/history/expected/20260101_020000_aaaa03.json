@@ -1,0 +1,68 @@
+[
+ {
+  "role": "user",
+  "row_id": 13,
+  "row_kind": "message",
+  "text": "First question",
+  "timestamp": 1767225801.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 14,
+  "row_kind": "message",
+  "text": "First answer",
+  "timestamp": 1767225802.0
+ },
+ {
+  "display_kind": "content_refused",
+  "display_metadata": {
+   "content_refused": {
+    "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+   }
+  },
+  "role": "user",
+  "row_id": 15,
+  "row_kind": "message",
+  "text": "A refused ask",
+  "timestamp": 1767225803.0
+ },
+ {
+  "display_kind": "failed_turn",
+  "role": "assistant",
+  "row_id": 16,
+  "row_kind": "message",
+  "text": "The turn failed: provider error",
+  "timestamp": 1767225804.0
+ },
+ {
+  "display_kind": "steer",
+  "role": "user",
+  "row_id": 17,
+  "row_kind": "message",
+  "text": "Also check the logs",
+  "timestamp": 1767225805.0
+ },
+ {
+  "display_kind": "process_complete",
+  "role": "user",
+  "row_id": 18,
+  "row_kind": "message",
+  "text": "Background process finished",
+  "timestamp": 1767225806.0
+ },
+ {
+  "display_kind": "internal_notification",
+  "role": "user",
+  "row_id": 19,
+  "row_kind": "message",
+  "text": "internal bookkeeping",
+  "timestamp": 1767225807.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 22,
+  "row_kind": "message",
+  "text": "Last answer",
+  "timestamp": 1767225810.0
+ }
+]

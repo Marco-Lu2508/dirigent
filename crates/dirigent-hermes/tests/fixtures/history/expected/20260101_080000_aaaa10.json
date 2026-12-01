@@ -1,0 +1,16 @@
+[
+ {
+  "role": "user",
+  "row_id": 44,
+  "row_kind": "message",
+  "text": "Run the nightly job",
+  "timestamp": 1767226401.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 45,
+  "row_kind": "message",
+  "text": "Done",
+  "timestamp": 1767226402.0
+ }
+]

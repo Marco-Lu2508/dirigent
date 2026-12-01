@@ -1,0 +1,16 @@
+[
+ {
+  "role": "user",
+  "row_id": 38,
+  "row_kind": "message",
+  "text": "Branch question",
+  "timestamp": 1767226101.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 39,
+  "row_kind": "message",
+  "text": "Branch answer",
+  "timestamp": 1767226102.0
+ }
+]

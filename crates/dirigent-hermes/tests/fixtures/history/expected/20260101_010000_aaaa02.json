@@ -1,0 +1,38 @@
+[
+ {
+  "role": "user",
+  "row_id": 9,
+  "row_kind": "message",
+  "text": "Plan the work",
+  "timestamp": 1767225701.0
+ },
+ {
+  "args": {
+   "todos": [
+    {
+     "content": "Write tests",
+     "id": "1",
+     "status": "in_progress"
+    },
+    {
+     "content": "Ship",
+     "id": "2",
+     "status": "pending"
+    }
+   ]
+  },
+  "context": "",
+  "name": "todo",
+  "role": "tool",
+  "row_kind": "message",
+  "timestamp": 1767225703.0,
+  "tool_call_id": "call-t"
+ },
+ {
+  "role": "assistant",
+  "row_id": 12,
+  "row_kind": "message",
+  "text": "Plan saved.",
+  "timestamp": 1767225704.0
+ }
+]

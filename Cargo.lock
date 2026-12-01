@@ -1378,8 +1378,11 @@ name = "dirigent-hermes"
 version = "0.0.1"
 dependencies = [
  "dirigent-acp",
+ "dirigent-history",
+ "dirigent-types",
  "futures",
  "reqwest",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",

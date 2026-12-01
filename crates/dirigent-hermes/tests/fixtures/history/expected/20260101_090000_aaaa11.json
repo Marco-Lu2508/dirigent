@@ -1,0 +1,16 @@
+[
+ {
+  "role": "user",
+  "row_id": 46,
+  "row_kind": "message",
+  "text": "hi",
+  "timestamp": 1767226501.0
+ },
+ {
+  "role": "assistant",
+  "row_id": 47,
+  "row_kind": "message",
+  "text": "hello",
+  "timestamp": 1767226502.0
+ }
+]

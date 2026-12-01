@@ -131,9 +131,20 @@ fn message_columns(conn: &Connection) -> Option<HashSet<String>> {
     ["session_id", "role", "timestamp"].iter().all(|name| cols.contains(*name)).then_some(cols)
 }
 
-/// Only rows the agent still uses: `active = 1` when the column exists.
-fn active_clause(cols: &HashSet<String>) -> &'static str {
-    if cols.contains("active") { "AND m.active = 1" } else { "" }
+/// Only rows the agent still uses and the display shows: `active = 1` and not model-only, when the columns exist.
+fn active_clause(cols: &HashSet<String>) -> String {
+    let mut clause = String::new();
+    if cols.contains("active") {
+        clause.push_str("AND m.active = 1 ");
+    }
+    if cols.contains("display_metadata") {
+        // Rows merged for the model only (`{"model_only": true}`) are not shown, as in Hermes' display projection.
+        clause.push_str(
+            "AND NOT COALESCE(CASE WHEN json_valid(m.display_metadata) \
+             THEN json_extract(m.display_metadata, '$.model_only') END, 0)",
+        );
+    }
+    clause
 }
 
 /// The session's cwd: the `cwd` column, else `$.cwd` of its `model_config` JSON (ACP sessions keep it there).

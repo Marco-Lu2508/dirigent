@@ -1,0 +1,5 @@
+{
+ "generator": "scripts/hermes-fixtures/generate.py",
+ "hermes_release": "2026.9.24",
+ "schema_version": 33
+}

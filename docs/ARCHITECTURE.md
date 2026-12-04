@@ -33,6 +33,7 @@ A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny`
 | `dirigent-protocol` | Versioned client-server API: commands, responses, event stream, resume cursors | types |
 | `dirigent-acp` | ACP client: transport, session lifecycle, permissions, fs/terminal client capabilities | types |
 | `dirigent-drivers` | `AgentDriver` trait and drivers: `acp`, `prime`, `hermes`, `pi`; catalog, install, preflight | acp, types, `pa-types` |
+| `dirigent-catalog` | Agent catalog: built-in specs, download cache and mirrors, archive unpacking, npm, uv and script installers, resolver, preflight, terminal sign-in runner, update checks; the `testkit` feature holds local fixtures | types, acp |
 | `dirigent-history` | Session-store parsers per agent, unified transcript model, tantivy index | types |
 | `dirigent-git` | Git operations on gix with git CLI fallback, diff and merge engine | types |
 | `dirigent-term` | PTY management and VT emulation (alacritty_terminal), screen-diff streaming | types |
@@ -155,4 +156,4 @@ baseline on the same machine, merge only improvements that keep every parity and
 | Event wire format | JSON, CBOR, MessagePack | P0 benchmark baseline |
 | UI rendering mode | CSR only, SSR with hydration | P0 first-paint measurement |
 | Code editor scope | full editor in P2, or viewer plus light editing first | P2 plan |
-| Sandbox endpoint | rootless Podman socket, remote Docker over TLS, none | P1 plan |
+| ~~Sandbox endpoint~~ | Decided in [ADR 0002](adr/0002-sandbox-endpoint.md): the Docker Engine API through `bollard`, against a rootless Podman or Docker socket or a remote engine over TLS; never the host's Docker socket. In Compose, a sidecar engine shares the data volume at the same path ([user guide](user/agents.md)). Verified by the manual gate G2 (`scripts/sandbox-smoke.sh`) | decided |

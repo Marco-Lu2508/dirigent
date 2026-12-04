@@ -1,4 +1,7 @@
-//! The operator subcommands: `healthcheck` (probe the running server) and `token rotate` (replace the access token).
+//! The operator subcommands: `healthcheck` (probe the running server), `token rotate` (replace the access token) and
+//! `agents` (list, check, install, prefetch and sign in the catalog's agents; see [`agents`]).
+
+pub mod agents;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;

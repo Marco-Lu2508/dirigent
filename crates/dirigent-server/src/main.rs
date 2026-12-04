@@ -13,6 +13,7 @@ use dirigent_server::agents_config::{
 };
 use dirigent_server::app::{AppState, build_app};
 use dirigent_server::catalog::CatalogOptions;
+use dirigent_server::cli::agents::{AgentsArgs, run_cli};
 use dirigent_server::cli::{healthcheck, rotate_token};
 use dirigent_server::config::ServerConfig;
 use dirigent_server::startup::ensure_access_token;
@@ -73,6 +74,8 @@ enum Command {
         #[arg(long, env = "DIRIGENT_LISTEN", default_value = "127.0.0.1:3080")]
         listen: SocketAddr,
     },
+    /// List, check, install, prefetch and sign in the catalog's agents.
+    Agents(AgentsArgs),
     /// Token management.
     Token {
         /// Token action.
@@ -109,6 +112,7 @@ async fn run() -> anyhow::Result<ExitCode> {
         Some(Command::Healthcheck { listen }) => {
             Ok(if healthcheck(listen).await { ExitCode::SUCCESS } else { ExitCode::FAILURE })
         }
+        Some(Command::Agents(args)) => run_cli(args).await.map(ExitCode::from),
         Some(Command::Token { action: TokenAction::Rotate { data_dir } }) => {
             rotate_cmd(&data_dir)?;
             Ok(ExitCode::SUCCESS)

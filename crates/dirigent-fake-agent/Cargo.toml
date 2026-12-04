@@ -36,6 +36,7 @@ futures.workspace = true
 reqwest.workspace = true
 tokio-tungstenite.workspace = true
 dirigent-catalog = { workspace = true, features = ["testkit"] }
+sha2.workspace = true # fixture digests of the conformance rig (already in the workspace for dirigent-catalog)
 dirigent-drivers.workspace = true
 dirigent-types.workspace = true
 tokio = { workspace = true, features = ["test-util"] } # paused time in the handshake-timeout test

@@ -1,5 +1,7 @@
 //! The sandbox manager: one container per workspace, reaped when idle and swept when orphaned.
 
+mod exec;
+
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,6 +12,8 @@ use super::SandboxError;
 use super::config::{Mounts, SandboxConfig, build_spec};
 use super::engine::{Clock, ContainerState, Engine, SystemClock};
 use super::validate::validate_mount;
+
+pub use exec::ContainerInfo;
 
 /// Bookkeeping for one workspace's container.
 #[derive(Debug)]

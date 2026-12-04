@@ -13,6 +13,10 @@ authors.workspace = true
 name = "dirigent"
 path = "src/main.rs"
 
+[features]
+# Sandbox containers through the Docker Engine API (ADR 0002).
+sandbox = ["dirigent-drivers/sandbox"]
+
 [dependencies]
 dirigent-acp.workspace = true
 dirigent-catalog.workspace = true

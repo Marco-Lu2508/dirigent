@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use dirigent_catalog::import::RegistryClient;
-use dirigent_catalog::{Installer, Jobs, Preflight, ProbeRunner, Resolver, UpdateChecker};
+use dirigent_catalog::{Installer, Jobs, Preflight, ProbeRunner, ResolvedLaunch, Resolver, UpdateChecker};
 use dirigent_drivers::AgentDriver;
 use dirigent_drivers::acp::{AcpAgentConfig, AcpDriver};
 use dirigent_store::Store;
@@ -50,6 +50,8 @@ pub struct CatalogOptions {
     pub clock: Option<Arc<dyn Clock>>,
     /// Secret values; default: the process environment and the secrets store of the data directory.
     pub secrets: Option<Arc<ServerSecrets>>,
+    /// The container engine of sandboxed sessions; default: the Engine API when the build has it.
+    pub engines: Option<Arc<dyn super::sandbox::EngineFactory>>,
 }
 
 /// One entry with everything the service tracks about it.
@@ -131,6 +133,10 @@ pub struct CatalogService {
     pub(crate) installer: Arc<Installer>,
     pub(crate) resolver: Arc<Resolver>,
     pub(crate) preflight: Arc<Preflight>,
+    /// The runner of level-3 probes, for sign-in state and controls.
+    pub(crate) probe: Arc<dyn ProbeRunner>,
+    /// Running and finished terminal sign-ins.
+    pub(crate) logins: super::logins::Logins,
     pub(crate) jobs: Jobs,
     /// Built on first use: an HTTP client costs more than the whole constructor may take.
     updates: OnceLock<UpdateChecker>,
@@ -169,6 +175,8 @@ impl CatalogService {
             installer: parts.installer,
             resolver: parts.resolver,
             preflight: parts.preflight,
+            probe: parts.probe,
+            logins: super::logins::Logins::default(),
             jobs: Jobs::new(),
             updates: OnceLock::new(),
             updates_cfg: (parts.npm_registry, parts.pypi_index),
@@ -238,6 +246,16 @@ impl CatalogService {
     /// `NotFound` for an unknown id; `Unavailable` for a disabled agent, one that is not installed or an entry
     /// without a program.
     pub fn driver_for(&self, id: &AgentId) -> Result<Arc<dyn AgentDriver>, DirectoryError> {
+        let (info, launch) = self.launch_for(id)?;
+        Ok(Arc::new(AcpDriver::new(AcpAgentConfig { info, command: launch.command })))
+    }
+
+    /// The launch the resolver builds now, with the agent as sessions list it.
+    ///
+    /// # Errors
+    ///
+    /// As [`CatalogService::driver_for`].
+    pub fn launch_for(&self, id: &AgentId) -> Result<(AgentInfo, ResolvedLaunch), DirectoryError> {
         let entry = self.lock().iter().find(|e| e.spec.id == *id).cloned();
         let entry = entry.ok_or_else(|| DirectoryError::NotFound(id.clone()))?;
         if !entry.state.enabled {
@@ -250,7 +268,7 @@ impl CatalogService {
             .map_err(|err| DirectoryError::Unavailable(err.to_string()))?;
         let mut info = entry.info();
         info.available = true;
-        Ok(Arc::new(AcpDriver::new(AcpAgentConfig { info, command: launch.command })))
+        Ok((info, launch))
     }
 
     /// Like [`CatalogService::driver_for`] for a session about to start: an entry whose last check did not find it
@@ -263,6 +281,19 @@ impl CatalogService {
         self: &Arc<Self>,
         id: &AgentId,
     ) -> Result<Arc<dyn AgentDriver>, DirectoryError> {
+        let (info, launch) = self.prepare_launch(id).await?;
+        Ok(Arc::new(AcpDriver::new(AcpAgentConfig { info, command: launch.command })))
+    }
+
+    /// Like [`CatalogService::launch_for`], with the re-check of [`CatalogService::prepare_driver`].
+    ///
+    /// # Errors
+    ///
+    /// As [`CatalogService::prepare_driver`].
+    pub async fn prepare_launch(
+        self: &Arc<Self>,
+        id: &AgentId,
+    ) -> Result<(AgentInfo, ResolvedLaunch), DirectoryError> {
         let ready = |entry: &Entry| entry.checked && entry.status.availability == Availability::Ready;
         let known = self.lock().iter().find(|e| e.spec.id == *id).map(|e| (e.state.enabled, ready(e)));
         match known {
@@ -286,7 +317,7 @@ impl CatalogService {
         }
         let service = Arc::clone(self);
         let agent = id.clone();
-        tokio::task::spawn_blocking(move || service.driver_for(&agent))
+        tokio::task::spawn_blocking(move || service.launch_for(&agent))
             .await
             .map_err(|err| DirectoryError::Internal(err.to_string()))?
     }

@@ -12,8 +12,8 @@ pub mod validate;
 pub use config::{ContainerSpec, Endpoint, Mounts, SandboxConfig, TlsPaths, build_spec};
 #[cfg(feature = "sandbox")]
 pub use engine::BollardEngine;
-pub use engine::{Clock, ContainerState, Engine, Listed, SystemClock};
-pub use manager::{CheckItem, SandboxManager, SandboxStatus};
+pub use engine::{Clock, ContainerState, Engine, ExecSpec, ExecStream, Listed, SystemClock};
+pub use manager::{CheckItem, ContainerInfo, SandboxManager, SandboxStatus};
 pub use validate::{validate_endpoint, validate_mount};
 
 /// Errors of the sandbox manager. Engine text is kept as given by the engine; it never contains secrets.

@@ -58,6 +58,8 @@ pub struct AppParts {
     pub exports: Arc<crate::exports::ExportStore>,
     /// The agent catalog; `None` for an app built without one (tests that bring their own drivers).
     pub catalog: Option<Arc<CatalogService>>,
+    /// Containers for sandboxed sessions; present exactly when the catalog is.
+    pub sandbox: Option<Arc<crate::catalog::SandboxHub>>,
 }
 
 impl AppState {
@@ -121,12 +123,23 @@ impl AppState {
         let mut hooks = all_hooks();
         hooks.extend(extra_hooks);
         let default_cwd = config.default_cwd.clone();
+        let engines = catalog_options.as_ref().and_then(|options| options.engines.clone());
         let catalog = catalog_options.map(|options| {
             CatalogService::with_options(&config, Arc::clone(&store), Arc::clone(&hub), options)
         });
-        let directory: Arc<dyn AgentDirectory> = match &catalog {
-            Some(service) => Arc::new(CatalogDirectory::new(agents, Arc::clone(service))),
-            None => Arc::new(FixedDirectory::new(agents)),
+        let sandbox = catalog.as_ref().map(|_| {
+            Arc::new(crate::catalog::SandboxHub::new(
+                Arc::clone(&settings),
+                engines.unwrap_or_else(|| Arc::new(crate::catalog::sandbox::DefaultEngines)),
+                config.data_dir.clone(),
+                crate::catalog::sandbox::instance_id(&config.data_dir),
+            ))
+        });
+        let directory: Arc<dyn AgentDirectory> = match (&catalog, &sandbox) {
+            (Some(service), Some(sandbox)) => {
+                Arc::new(CatalogDirectory::new(agents, Arc::clone(service)).with_sandbox(Arc::clone(sandbox)))
+            }
+            _ => Arc::new(FixedDirectory::new(agents)),
         };
         let sessions = Arc::new(SessionManager::new(
             directory,
@@ -148,6 +161,7 @@ impl AppState {
             history,
             exports: Arc::new(crate::exports::ExportStore::with_ttl(exports_root, export_ttl)),
             catalog,
+            sandbox,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));

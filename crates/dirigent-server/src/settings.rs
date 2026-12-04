@@ -81,6 +81,8 @@ impl SettingsService {
     pub fn update(&self, patch: &Value) -> Result<Arc<Settings>, SettingsError> {
         let _writer = lock(&self.writer);
         let next = Arc::new(self.get().apply_patch(patch)?);
+        crate::catalog::sandbox::validate_settings(&next.sandbox)
+            .map_err(|e| SettingsError(e.to_string()))?;
         let value =
             serde_json::to_value(next.as_ref()).map_err(|e| SettingsError(format!("settings: {e}")))?;
         self.store

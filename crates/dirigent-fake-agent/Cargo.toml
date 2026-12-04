@@ -40,3 +40,4 @@ dirigent-drivers.workspace = true
 dirigent-types.workspace = true
 tokio = { workspace = true, features = ["test-util"] } # paused time in the handshake-timeout test
 tempfile.workspace = true
+tracing-subscriber.workspace = true # captures the server's log in the sign-in test

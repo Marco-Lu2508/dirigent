@@ -4,12 +4,19 @@
 pub mod api_agents;
 pub mod api_catalog;
 pub mod api_jobs;
+mod api_auth;
+mod api_logins;
+mod api_sandbox;
+mod auth;
 pub mod directory;
 pub mod events;
+mod logins;
+pub mod sandbox;
 pub mod secrets;
 pub mod service;
 
 pub use directory::{AgentDirectory, CatalogDirectory, DirectoryError, FixedDirectory, PreparedAgent};
+pub use sandbox::{EngineFactory, SandboxHub, SandboxRuntime};
 pub use service::{CatalogOptions, CatalogService};
 
 use axum::Router;
@@ -35,6 +42,9 @@ pub(crate) fn router() -> Router<AppState> {
         .route(routes::AGENTS_PREFLIGHT, post(api_agents::preflight))
         .route(routes::JOBS_LIST, post(api_jobs::list))
         .route(routes::JOBS_CANCEL, post(api_jobs::cancel))
+/// The catalog's HTTP routes.
+pub(crate) fn router() -> axum::Router<AppState> {
+    axum::Router::new().merge(api_auth::router()).merge(api_logins::router()).merge(api_sandbox::router())
 }
 
 /// Starts the background health check of every catalog entry. Called once the router is built, so the server is

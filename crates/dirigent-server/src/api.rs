@@ -168,6 +168,7 @@ pub async fn create_session(
         project_id: req.project_id,
         profile: req.profile,
         resume: req.resume,
+        sandbox: req.sandbox,
     };
     let info = state.sessions.create_with(request).await?;
     Ok(Json(info))

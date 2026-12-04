@@ -2,9 +2,9 @@
 //! secret resolver and the catalog events.
 
 pub mod api_agents;
+mod api_auth;
 pub mod api_catalog;
 pub mod api_jobs;
-mod api_auth;
 mod api_logins;
 mod api_sandbox;
 mod auth;
@@ -25,7 +25,8 @@ use dirigent_protocol::routes;
 
 use crate::app::AppState;
 
-/// The catalog routes of the guarded router: `catalog/*`, `agents/*` (without sign-in) and `jobs/*`.
+/// The catalog routes of the guarded router: `catalog/*`, `agents/*`, `jobs/*`, sign-in (`agents/auth/*`), `logins/*` and
+/// `sandbox/*`.
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route(routes::CATALOG_LIST, post(api_catalog::list))
@@ -42,9 +43,9 @@ pub(crate) fn router() -> Router<AppState> {
         .route(routes::AGENTS_PREFLIGHT, post(api_agents::preflight))
         .route(routes::JOBS_LIST, post(api_jobs::list))
         .route(routes::JOBS_CANCEL, post(api_jobs::cancel))
-/// The catalog's HTTP routes.
-pub(crate) fn router() -> axum::Router<AppState> {
-    axum::Router::new().merge(api_auth::router()).merge(api_logins::router()).merge(api_sandbox::router())
+        .merge(api_auth::router())
+        .merge(api_logins::router())
+        .merge(api_sandbox::router())
 }
 
 /// Starts the background health check of every catalog entry. Called once the router is built, so the server is

@@ -23,7 +23,10 @@ pub(super) fn unpack_tar<R: Read>(reader: R, sink: &mut Sink) -> Result<(), Arch
         let rel = safe_rel(&raw_name)?;
         match entry.header().entry_type() {
             EntryType::Regular | EntryType::Continuous => {
-                sink.write_file(&rel, &mut entry, None)?;
+                // The archive's own mode is kept (setuid, setgid and sticky are masked off by the sink). A header
+                // without a mode falls back to 0644.
+                let mode = entry.header().mode().ok().map(|m| m & 0o777);
+                sink.write_file(&rel, &mut entry, Some(mode.unwrap_or(0o644)))?;
             }
             EntryType::Directory => sink.mkdir(&rel)?,
             EntryType::Symlink => {

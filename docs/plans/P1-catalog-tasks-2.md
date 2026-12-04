@@ -102,7 +102,7 @@ Tests (real server on `127.0.0.1:0`, fixture registry and artifacts, fake agent)
 4. `agents/validate` returns the lint errors for `docker exec c agent` and persists nothing.
 5. An install without the required `confirm` is 400 and quotes the text; with it the job starts.
 6. Registry server down: `catalog/refresh` is 200 with `offline = true`, the snapshot is used.
-7. Pin, uninstall and updates: happy paths plus 409 for uninstalling the only active version.
+7. Pin, uninstall and updates: happy paths plus 409 for uninstalling the active version while another version is installed (the only version can go: 200).
 8. Oversized bodies are rejected; `allow_custom = false` gives 403.
 9. A client connected before the install sees `Catalog{Job}` messages; a client connecting later sees none replayed and reloads through `catalog/list`.
 10. `UpdateAgentRequest.secrets` never comes back: responses show `secret_names` only.

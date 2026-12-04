@@ -67,10 +67,10 @@ fn test1_sample_parses_and_skips_broken_agent() {
 fn test2_claude_acp_binary_and_npm_per_host() {
     let d = doc();
     let claude = agent(&d, "claude-acp");
-    let spec = registry_to_spec(claude, &linux(), Catalog::builtin()).expect("converts").spec;
+    let spec = registry_to_spec(claude, &linux(), Catalog::builtin(), false).expect("converts").spec;
     assert_eq!(binary_keys(&spec), vec!["linux-x86_64".to_owned()]);
     assert!(spec.install.iter().any(|i| matches!(i, InstallSpec::Npm(_))));
-    let spec_musl = registry_to_spec(claude, &musl(), Catalog::builtin()).expect("converts").spec;
+    let spec_musl = registry_to_spec(claude, &musl(), Catalog::builtin(), false).expect("converts").spec;
     assert_eq!(binary_keys(&spec_musl), vec!["linux-x86_64-musl".to_owned()]);
 }
 
@@ -78,7 +78,8 @@ fn test2_claude_acp_binary_and_npm_per_host() {
 #[test]
 fn test3_package_splitting_and_unpinned() {
     let d = doc();
-    let gemini = registry_to_spec(agent(&d, "gemini"), &linux(), Catalog::builtin()).expect("converts");
+    let gemini =
+        registry_to_spec(agent(&d, "gemini"), &linux(), Catalog::builtin(), false).expect("converts");
     let npm = gemini.spec.install.iter().find_map(|i| match i {
         InstallSpec::Npm(n) => Some(n.clone()),
         _ => None,
@@ -97,15 +98,18 @@ fn test3_package_splitting_and_unpinned() {
         ]}"#,
     )
     .expect("parses");
-    let a = registry_to_spec(agent(&inline, "edge-a"), &linux(), Catalog::builtin()).expect("converts");
-    let b = registry_to_spec(agent(&inline, "edge-b"), &linux(), Catalog::builtin()).expect("converts");
+    let a =
+        registry_to_spec(agent(&inline, "edge-a"), &linux(), Catalog::builtin(), false).expect("converts");
+    let b =
+        registry_to_spec(agent(&inline, "edge-b"), &linux(), Catalog::builtin(), false).expect("converts");
     assert_eq!(a.unpinned, vec!["edge-a".to_owned()]);
     assert_eq!(b.unpinned, vec!["edge-b".to_owned()]);
     let versions: Vec<String> = ["edge-c", "edge-d"]
         .iter()
         .map(|id| {
-            let s =
-                registry_to_spec(agent(&inline, id), &linux(), Catalog::builtin()).expect("converts").spec;
+            let s = registry_to_spec(agent(&inline, id), &linux(), Catalog::builtin(), false)
+                .expect("converts")
+                .spec;
             match &s.install[0] {
                 InstallSpec::Uv(u) => u.version.clone(),
                 other => panic!("not uv: {other:?}"),
@@ -123,7 +127,7 @@ fn test4_missing_checksum_counted() {
           "linux-x86_64":{"archive":"https://example.test/bin.tar.gz","cmd":"./bin"}}}}]}"#,
     )
     .expect("parses");
-    let imported = registry_to_spec(&d.agents[0], &linux(), Catalog::builtin()).expect("converts");
+    let imported = registry_to_spec(&d.agents[0], &linux(), Catalog::builtin(), false).expect("converts");
     assert_eq!(imported.missing_checksums, 1);
     let InstallSpec::Binary(b) = &imported.spec.install[0] else { panic!("binary expected") };
     assert_eq!(b.targets["linux-x86_64"].sha256, None);
@@ -239,13 +243,13 @@ async fn test6_refresh_etag_304_and_offline() {
 fn test7_distribution_valid_and_rejected() {
     let id = AgentId::new("edge-dist");
     let npx = json!({"npx": {"package": "@scope/edge@1.2.3", "args": ["--acp"]}});
-    assert!(spec_from_distribution(&id, "E", &npx, None, &linux()).is_ok());
+    assert!(spec_from_distribution(&id, "E", &npx, None, &linux(), false).is_ok());
     let uvx = json!({"uvx": {"package": "edge-py==1.0.0", "args": ["acp"]}});
-    assert!(spec_from_distribution(&id, "E", &uvx, None, &linux()).is_ok());
+    assert!(spec_from_distribution(&id, "E", &uvx, None, &linux(), false).is_ok());
     let bin = json!({"binary": {"linux-x86_64": {
         "archive": "https://example.test/edge.tar.gz", "cmd": "./edge",
         "sha256": "ab".repeat(32)}}});
-    assert!(spec_from_distribution(&id, "E", &bin, Some("1.0.0"), &linux()).is_ok());
+    assert!(spec_from_distribution(&id, "E", &bin, Some("1.0.0"), &linux(), false).is_ok());
 
     let bad: Vec<(&str, serde_json::Value)> = vec![
         (
@@ -261,11 +265,11 @@ fn test7_distribution_valid_and_rejected() {
         ("missing archive", json!({"binary": {"linux-x86_64": {"cmd": "./e"}}})),
     ];
     for (what, dist) in bad {
-        let got = spec_from_distribution(&id, "E", &dist, Some("1.0.0"), &linux());
+        let got = spec_from_distribution(&id, "E", &dist, Some("1.0.0"), &linux(), false);
         assert!(got.is_err(), "{what} must be rejected, got {got:?}");
     }
     let alias = AgentId::new("opencode-v2");
-    let got = spec_from_distribution(&alias, "E", &npx, None, &linux());
+    let got = spec_from_distribution(&alias, "E", &npx, None, &linux(), false);
     assert!(matches!(got, Err(ImportError::Invalid(_))), "alias id must be rejected: {got:?}");
 }
 

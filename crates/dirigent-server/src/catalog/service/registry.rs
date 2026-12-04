@@ -64,6 +64,15 @@ impl CatalogService {
         RegistryListResponse { info, agents: registry_views(&doc, &host, Catalog::builtin(), &added) }
     }
 
+    /// Whether the stored `catalog.mirror` setting allows plain http to loopback and private hosts.
+    fn mirror_allows_http(&self) -> bool {
+        matches!(
+            self.store.get_setting("catalog.mirror"),
+            Ok(Some(serde_json::Value::Object(map)))
+                if map.get("allow_http").and_then(serde_json::Value::as_bool) == Some(true)
+        )
+    }
+
     fn prepare_add(&self, req: &AddAgentRequest) -> Result<Prepared, HttpError> {
         let host = PlatformKey::host()
             .ok_or_else(|| HttpError::new(ErrorCode::Unsupported, "this platform is not supported"))?;
@@ -74,7 +83,9 @@ impl CatalogService {
                     .as_ref()
                     .and_then(|d| d.agents.iter().find(|a| a.id == *registry_id))
                     .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "no such registry agent"))?;
-                let imported = registry_to_spec(agent, &host, Catalog::builtin()).map_err(|e| invalid(&e))?;
+                let loopback = self.mirror_allows_http();
+                let imported =
+                    registry_to_spec(agent, &host, Catalog::builtin(), loopback).map_err(|e| invalid(&e))?;
                 if !imported.unpinned.is_empty() {
                     let why = "the registry names a package without a version";
                     return Err(HttpError::new(ErrorCode::BadRequest, why));
@@ -86,8 +97,10 @@ impl CatalogService {
                 Ok(Prepared { spec: imported.spec, source: AgentSource::Registry, lints: Vec::new() })
             }
             AddAgentRequest::Distribution { id, name, distribution, version, .. } => {
-                let spec = spec_from_distribution(id, name, distribution, version.as_deref(), &host)
-                    .map_err(|e| invalid(&e))?;
+                let loopback = self.mirror_allows_http();
+                let spec =
+                    spec_from_distribution(id, name, distribution, version.as_deref(), &host, loopback)
+                        .map_err(|e| invalid(&e))?;
                 Ok(Prepared { spec, source: AgentSource::Distribution, lints: Vec::new() })
             }
             AddAgentRequest::Command { id, name, command_line, env, path_map, client_fs } => {

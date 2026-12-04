@@ -149,6 +149,7 @@ pub fn registry_to_spec(
     a: &RegistryAgent,
     host: &PlatformKey,
     cat: &Catalog,
+    allow_http_loopback: bool,
 ) -> Result<ImportedSpec, ImportError> {
     let mut install = Vec::new();
     let mut unpinned = Vec::new();
@@ -239,7 +240,7 @@ pub fn registry_to_spec(
         todo: Vec::new(),
     };
     let has_unpinned = !unpinned.is_empty();
-    check(&spec, has_unpinned, reserved_names(cat))?;
+    check(&spec, has_unpinned, reserved_names(cat), allow_http_loopback)?;
     Ok(ImportedSpec { spec, unpinned, missing_checksums })
 }
 

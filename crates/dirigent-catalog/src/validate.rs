@@ -167,11 +167,32 @@ fn check_integrity(path: &str, integrity: Option<&str>, out: &mut Vec<SpecIssue>
 }
 
 fn check_url(path: &str, url: &str, rules: &Rules, out: &mut Vec<SpecIssue>) {
-    let loopback = rules.allow_http_loopback
-        && (url.starts_with("http://127.0.0.1/") || url.starts_with("http://localhost/"));
+    let loopback = rules.allow_http_loopback && is_loopback_http(url);
     if !(url.starts_with("https://") || loopback) {
         fail(out, path, "URL must be https");
     }
+}
+
+/// Whether `url` is plain `http` to a loopback host (`127.0.0.1`, `localhost` or `[::1]`) on any port, or no port.
+/// Userinfo, other hosts and non-numeric ports are refused.
+fn is_loopback_http(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("http://") else { return false };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains('@') {
+        return false;
+    }
+    let (host, port) = if let Some(inner) = authority.strip_prefix('[') {
+        let Some((host, after)) = inner.split_once(']') else { return false };
+        (host, after)
+    } else {
+        match authority.find(':') {
+            Some(i) => (&authority[..i], &authority[i..]),
+            None => (authority, ""),
+        }
+    };
+    let port_ok = port.is_empty()
+        || port.strip_prefix(':').is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    port_ok && matches!(host, "127.0.0.1" | "localhost" | "::1")
 }
 
 fn check_cmd(path: &str, cmd: &str, out: &mut Vec<SpecIssue>) {
@@ -249,4 +270,59 @@ fn warn(out: &mut Vec<SpecIssue>, path: impl Into<String>, message: impl Into<St
 
 fn push(out: &mut Vec<SpecIssue>, level: LintLevel, path: impl Into<String>, message: impl Into<String>) {
     out.push(SpecIssue { level, path: path.into(), message: message.into() });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn url_issues(url: &str, allow: bool) -> Vec<SpecIssue> {
+        let rules = Rules { allow_http_loopback: allow, reserved_ids: Vec::new() };
+        let mut out = Vec::new();
+        check_url("url", url, &rules, &mut out);
+        out
+    }
+
+    #[test]
+    fn loopback_http_with_any_port_is_accepted_when_allowed() {
+        for url in [
+            "http://127.0.0.1/a",
+            "http://127.0.0.1:43123/registry.json",
+            "http://localhost:8080/x",
+            "http://[::1]:9000/agent.tar.gz",
+            "http://[::1]/agent.tar.gz",
+        ] {
+            assert!(url_issues(url, true).is_empty(), "{url} should be accepted");
+        }
+    }
+
+    #[test]
+    fn loopback_http_is_refused_when_not_allowed() {
+        for url in ["http://127.0.0.1:43123/x", "http://localhost/x", "http://[::1]:9/x"] {
+            assert_eq!(url_issues(url, false).len(), 1, "{url} must be refused");
+        }
+    }
+
+    #[test]
+    fn other_http_hosts_are_refused_even_when_allowed() {
+        for url in [
+            "http://example.com/x",
+            "http://10.0.0.5:8080/x",
+            "http://127.0.0.1.evil.example/x",
+            "http://localhost.example/x",
+            "http://127.0.0.1@evil.example/x",
+            "http://127.0.0.1:abc/x",
+            "http://127.0.0.1:/x",
+            "http://[::1/x",
+            "ftp://127.0.0.1/x",
+        ] {
+            assert_eq!(url_issues(url, true).len(), 1, "{url} must be refused");
+        }
+    }
+
+    #[test]
+    fn https_is_always_accepted() {
+        let issues = url_issues("https://example.com/x", false);
+        assert!(issues.is_empty(), "https must pass: {issues:?}");
+    }
 }

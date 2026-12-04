@@ -35,6 +35,7 @@ pub fn spec_from_distribution(
     dist: &Value,
     version: Option<&str>,
     host: &PlatformKey,
+    allow_http_loopback: bool,
 ) -> Result<AgentSpec, ImportError> {
     let obj =
         dist.as_object().ok_or_else(|| ImportError::Malformed("distribution must be an object".into()))?;
@@ -115,7 +116,7 @@ pub fn spec_from_distribution(
         verified: None,
         todo: Vec::new(),
     };
-    check(&spec, unpinned, reserved_names(Catalog::builtin()))?;
+    check(&spec, unpinned, reserved_names(Catalog::builtin()), allow_http_loopback)?;
     Ok(spec)
 }
 

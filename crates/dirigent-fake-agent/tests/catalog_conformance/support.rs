@@ -88,13 +88,15 @@ pub async fn rig_with(id: &str, auth_required: bool, corrupt_checksum: bool) -> 
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("native mode");
     }
 
-    let node = node_archive();
-    let mut routes: Vec<(String, Route)> =
-        vec![("/runtime/node.tar.gz".to_owned(), Route::Body(node.clone()))];
     // Artifact URLs keep a fixed fake origin; the mirror rewrites it to the loopback server below.
+    let mut routes: Vec<(String, Route)> = Vec::new();
     let mut spec_value = builtin_value(id);
     patch_install(&mut spec_value, id, &launcher, &mut routes, corrupt_checksum);
     let spec: AgentSpec = serde_json::from_value(spec_value).expect("patched spec parses");
+    // The Node runtime's `npm-cli.js` is the fake npm itself, and `bin/npm` links to it, as in the real runtime. The
+    // install therefore runs the extracted npm through the symlink, so a dropped file mode fails it.
+    let node = node_archive(&npm_script(&spec, &launcher));
+    routes.push(("/runtime/node.tar.gz".to_owned(), Route::Body(node.clone())));
     let server = FixtureServer::start(routes).await.expect("fixture server");
     let node_line = json!({ "kind": "runtime", "id": "node", "version": NODE_VERSION, "targets": {
         host_key(): { "url": format!("{FIXTURE_ORIGIN}/runtime/node.tar.gz"), "sha256": sha256_hex(&node),
@@ -104,12 +106,11 @@ pub async fn rig_with(id: &str, auth_required: bool, corrupt_checksum: bool) -> 
     let mirror = Mirror { rewrites: vec![(FIXTURE_ORIGIN.to_owned(), server.base())], allow_http: true };
     let downloader = Arc::new(Downloader::new(data.join("cache"), policy, mirror, Vec::new()));
     let runtimes = Arc::new(Runtimes::new(data.join("runtimes"), catalog, downloader, RuntimeMode::Managed));
-    let npm = npm_fake(&root, &spec, &launcher);
     let env = InstallEnv {
         data_dir: data.clone(),
         registry: "http://127.0.0.1:9".to_owned(),
         runtimes: runtimes.clone(),
-        npm_program: Some(npm),
+        npm_program: None,
         home: Some(root.join("home")),
     };
     let resolver = Arc::new(
@@ -151,15 +152,32 @@ pub fn scenario_text(auth_required: bool, state_file: &Path) -> String {
     value.to_string()
 }
 
-/// A gzip'd tar holding `node-v24/bin/node`, which prints the fixture version.
-pub fn node_archive() -> Vec<u8> {
+/// A gzip'd tar shaped like the real Node runtime: `bin/node` and `npm-cli.js` are 0755, every other file is 0644, and
+/// `bin/npm` is a symlink to `npm-cli.js`. Dropping the archive modes therefore breaks every npm entry, as it did on
+/// the real network. `bin/node` prints the fixture version.
+pub fn node_archive(npm_cli_text: &str) -> Vec<u8> {
+    let npm_cli = "node-v24/lib/node_modules/npm/bin/npm-cli.js";
     build_tar_gz(&[
         Entry::Dir { name: "node-v24".to_owned() },
         Entry::Dir { name: "node-v24/bin".to_owned() },
+        Entry::Dir { name: "node-v24/lib".to_owned() },
+        Entry::Dir { name: "node-v24/lib/node_modules".to_owned() },
+        Entry::Dir { name: "node-v24/lib/node_modules/npm".to_owned() },
+        Entry::Dir { name: "node-v24/lib/node_modules/npm/bin".to_owned() },
         Entry::File {
             name: "node-v24/bin/node".to_owned(),
             data: format!("#!/bin/sh\necho v{NODE_VERSION}\n").into_bytes(),
             mode: 0o755,
+        },
+        Entry::File { name: npm_cli.to_owned(), data: npm_cli_text.as_bytes().to_vec(), mode: 0o755 },
+        Entry::File {
+            name: "node-v24/lib/node_modules/npm/package.json".to_owned(),
+            data: b"{\"name\":\"npm\",\"version\":\"0.0.0-fixture\"}\n".to_vec(),
+            mode: 0o644,
+        },
+        Entry::Symlink {
+            name: "node-v24/bin/npm".to_owned(),
+            target: "../lib/node_modules/npm/bin/npm-cli.js".to_owned(),
         },
     ])
 }
@@ -213,20 +231,18 @@ fn script_body(bin: &str, launcher: &Path) -> String {
     )
 }
 
-/// A fake npm that writes a lockfile with the fixture integrity and a bin that runs the fake agent.
-fn npm_fake(root: &Path, spec: &AgentSpec, launcher: &Path) -> PathBuf {
-    let dir = root.join("fake-npm");
-    std::fs::create_dir_all(&dir).expect("npm dir");
-    let npm = dir.join("npm");
+/// Text of the fake npm (the Node runtime's `npm-cli.js`): on `install` it writes a lockfile with the fixture integrity
+/// and a bin that runs the fake agent.
+pub fn npm_script(spec: &AgentSpec, launcher: &Path) -> String {
     let (pkg, ver, bin) = npm_identity(spec);
-    let script = format!(
+    format!(
         "#!/bin/sh\nif [ \"$1\" = install ]; then\n  mkdir -p 'node_modules/{pkg}' 'node_modules/.bin'\n  printf '%s' '{{\"lockfileVersion\":3,\"packages\":{{\"node_modules/{pkg}\":{{\"version\":\"{ver}\",\"integrity\":\"{FAKE_INTEGRITY}\"}}}}}}' > package-lock.json\n  cp '{}' 'node_modules/.bin/{bin}'\n  chmod 755 'node_modules/.bin/{bin}'\nfi\nexit 0\n",
         launcher.display()
-    );
-    std::fs::write(&npm, script).expect("npm script");
-    std::fs::set_permissions(&npm, std::fs::Permissions::from_mode(0o755)).expect("npm mode");
-    npm
+    )
 }
+
+/// `npm-cli.js` text for fixtures whose npm is a separate program (`npm_program`). It is never run.
+pub const UNUSED_NPM: &str = "#!/bin/sh\necho 'fixture npm is not used here' >&2\nexit 1\n";
 
 /// Package, version and bin of the first npm method of a spec. Entries without an npm method get empty names; their
 /// fake npm is never run.

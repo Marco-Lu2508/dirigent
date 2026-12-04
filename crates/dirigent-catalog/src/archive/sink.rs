@@ -144,10 +144,50 @@ fn make_symlink(_target: &Path, _link: &Path) -> std::io::Result<()> {
 fn set_mode(path: &Path, mode: u32) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     // Setuid, setgid and sticky bits are never kept from an archive.
-    fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o777))
+    let mut mode = mode & 0o777;
+    // An archive may carry a file with no owner-read bit (for example 0000). The installer must still read it to
+    // hash it and delete it later, so when the owner-read bit is missing the owner also gets read and write.
+    if mode & 0o400 == 0 {
+        mode |= 0o600;
+    }
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
 }
 
 #[cfg(not(unix))]
 fn set_mode(_path: &Path, _mode: u32) -> std::io::Result<()> {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::Sink;
+    use crate::archive::UnpackLimits;
+
+    /// Writes one file `f` with `mode` and returns its permission bits (setuid, setgid and sticky included).
+    #[cfg(unix)]
+    fn written_mode(mode: Option<u32>) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("temp dir");
+        let mut sink = Sink::new(dir.path(), UnpackLimits::default()).expect("sink");
+        sink.write_file(Path::new("f"), &b"x"[..], mode).expect("write");
+        std::fs::metadata(dir.path().join("f")).expect("file").permissions().mode() & 0o7777
+    }
+
+    /// Setuid, setgid and sticky bits from an archive are never kept.
+    #[cfg(unix)]
+    #[test]
+    fn setuid_setgid_and_sticky_are_stripped() {
+        assert_eq!(written_mode(Some(0o4755)), 0o755);
+        assert_eq!(written_mode(Some(0o2755)), 0o755);
+        assert_eq!(written_mode(Some(0o1777)), 0o777);
+    }
+
+    /// A file without a mode gets 0644.
+    #[cfg(unix)]
+    #[test]
+    fn missing_mode_is_0644() {
+        assert_eq!(written_mode(None), 0o644);
+    }
 }

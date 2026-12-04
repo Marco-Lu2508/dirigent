@@ -143,3 +143,61 @@ fn t10_zip_bomb_caps_and_setuid_strip() {
         assert_eq!(mode & 0o7000, 0, "setuid kept: {mode:o}");
     }
 }
+
+/// Mode of `path` without the file-type bits, for mode assertions.
+#[cfg(unix)]
+#[allow(clippy::unwrap_used)]
+fn perm(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o7777
+}
+
+/// Test 11: archive modes survive unpacking from `.tar.gz` and `.tar.bz2`. The npm regression: a 0755 file inside a
+/// subdirectory reached through a symlink keeps its executable bit, and the link runs.
+#[cfg(unix)]
+#[test]
+fn t11_tar_modes_keep_executable_bits_through_symlinks() {
+    let entries = vec![
+        Entry::Dir { name: "node-v24/".into() },
+        Entry::Dir { name: "node-v24/bin/".into() },
+        Entry::Dir { name: "node-v24/lib/node_modules/npm/bin/".into() },
+        file("node-v24/bin/node", b"#!/bin/sh\necho node\n", 0o755),
+        file("node-v24/lib/node_modules/npm/bin/npm-cli.js", b"#!/bin/sh\necho npm-ok\n", 0o755),
+        file("node-v24/lib/node_modules/npm/README", b"doc", 0o644),
+        Entry::Symlink {
+            name: "node-v24/bin/npm".into(),
+            target: "../lib/node_modules/npm/bin/npm-cli.js".into(),
+        },
+        file("node-v24/data.txt", b"data", 0o644),
+        file("node-v24/tool-suid", b"#!/bin/sh\necho s\n", 0o4755),
+        file("node-v24/locked", b"secret", 0o000),
+    ];
+    let work = tempfile::tempdir().unwrap();
+    for (format, bytes, ext) in [
+        (ArchiveFormat::TarGz, build_tar_gz(&entries), "tar.gz"),
+        (ArchiveFormat::TarBz2, build_tar_bz2(&entries), "tar.bz2"),
+    ] {
+        let archive = work.path().join(format!("node.{ext}"));
+        std::fs::write(&archive, bytes).unwrap();
+        let dest = work.path().join(format!("out-{ext}"));
+        unpack(&archive, format, &dest, "", UnpackLimits::default()).unwrap();
+
+        let target = dest.join("node-v24/lib/node_modules/npm/bin/npm-cli.js");
+        assert_eq!(perm(&target), 0o755, "{ext}: npm-cli.js lost its executable bit");
+        assert_eq!(perm(&dest.join("node-v24/bin/node")), 0o755, "{ext}: bin/node");
+        // The symlink resolves to the executable target and the link itself runs.
+        let out = std::process::Command::new(dest.join("node-v24/bin/npm")).output().unwrap();
+        assert!(out.status.success(), "{ext}: bin/npm failed: {:?}", out.stderr);
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "npm-ok", "{ext}");
+        assert_eq!(perm(&dest.join("node-v24/data.txt")), 0o644, "{ext}: data file mode");
+        assert_eq!(
+            perm(&dest.join("node-v24/tool-suid")),
+            0o755,
+            "{ext}: setuid must be stripped, 0755 kept"
+        );
+        // A file with no mode bits is still readable and writable by its owner.
+        let locked = dest.join("node-v24/locked");
+        assert_eq!(std::fs::read(&locked).unwrap(), b"secret", "{ext}: owner could not read 0000 file");
+        assert_eq!(perm(&locked) & 0o600, 0o600, "{ext}: owner read/write missing: {:o}", perm(&locked));
+    }
+}

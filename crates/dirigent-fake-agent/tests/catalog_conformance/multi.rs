@@ -19,7 +19,7 @@ use dirigent_types::{AgentSpec, AgentState};
 use serde_json::json;
 
 use crate::support::{
-    FAKE_INTEGRITY, FIXTURE_ORIGIN, NODE_VERSION, builtin_value, host_key, launcher_text,
+    FAKE_INTEGRITY, FIXTURE_ORIGIN, NODE_VERSION, UNUSED_NPM, builtin_value, host_key, launcher_text,
     native_and_system_programs, node_archive, npm_identity, patch_install, sha256_hex,
 };
 
@@ -45,7 +45,7 @@ pub fn fixture(ids: &[&str], corrupt: &[&str]) -> Fixture {
         .expect("scenario");
     let launcher = root.join("launcher.sh");
     std::fs::write(&launcher, launcher_text(&fake, &scenario)).expect("launcher");
-    let node = node_archive();
+    let node = node_archive(UNUSED_NPM);
     let mut routes: Vec<(String, Route)> =
         vec![("/runtime/node.tar.gz".to_owned(), Route::Body(node.clone()))];
     let mut specs = Vec::new();

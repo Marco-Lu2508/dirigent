@@ -208,9 +208,13 @@ pub struct JobContext {
 }
 
 impl JobContext {
+    /// Changes the view and broadcasts the new one. The broadcast happens inside the modification, before the watch
+    /// receivers are woken: a watcher that sees the new view can then rely on its event being in the channel already.
     fn update(&self, change: impl FnOnce(&mut JobView)) {
-        self.job.view.send_modify(change);
-        let _ = self.inner.events.send(self.job.view.borrow().clone());
+        self.job.view.send_modify(|view| {
+            change(view);
+            let _ = self.inner.events.send(view.clone());
+        });
     }
 
     /// Sets the free-text progress message.

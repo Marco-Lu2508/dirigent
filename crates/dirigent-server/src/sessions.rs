@@ -96,6 +96,9 @@ pub struct SessionManager {
     default_cwd: PathBuf,
     hooks: Vec<Arc<dyn SessionHook>>,
     live: StdMutex<HashMap<SessionId, Live>>,
+    /// Woken whenever a session's `settling` flag goes false, so a reader that waits for the hooks of a batch does
+    /// not poll. See [`SessionManager::wait_settled`].
+    settled: tokio::sync::Notify,
     /// The server state the hooks receive, held weakly because the state owns this manager. Set once by
     /// [`crate::app::AppState::new_with_hooks`].
     state: OnceLock<Weak<AppParts>>,
@@ -118,8 +121,28 @@ impl SessionManager {
             default_cwd,
             hooks,
             live: StdMutex::new(HashMap::new()),
+            settled: tokio::sync::Notify::new(),
             state: OnceLock::new(),
         }
+    }
+
+    /// Waits until the hooks of the session's last stored batch have run (`settling` is false).
+    ///
+    /// A batch is published before its `after` hooks run, and the usage hook stores the session detail there, so a
+    /// reader that was woken by the published `Idle` could otherwise read a detail that lacks the batch's usage or
+    /// commands. The wait only bounds a hook that hangs; it never decides an outcome.
+    pub(crate) async fn wait_settled(&self, id: &SessionId) {
+        let wait = async {
+            loop {
+                let mut notified = std::pin::pin!(self.settled.notified());
+                notified.as_mut().enable();
+                if !self.is_settling(id) {
+                    return;
+                }
+                notified.await;
+            }
+        };
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(30), wait).await;
     }
 
     /// Gives the manager the server state its hooks receive. Called once, while the state is assembled.
@@ -415,6 +438,7 @@ impl SessionManager {
             run_after(&self.hooks, state.as_ref(), &id, turn_end, &stored).await;
             if settles && let Some(live) = self.live_map().get_mut(&id) {
                 live.settling = false;
+                self.settled.notify_waiters();
             }
             if ended {
                 break;

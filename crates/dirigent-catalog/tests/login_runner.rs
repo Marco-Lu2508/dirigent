@@ -87,16 +87,34 @@ fn alive(pid: u32) -> bool {
     }
 }
 
-/// The process whose pid the script wrote to `dir/name` is gone within three seconds.
+/// How long a process that got SIGKILL may take to disappear. The signal is already delivered when the tests look, so
+/// this only bounds a hang: a process stuck in the kernel (state `D`, waiting for the disk) dies when that returns.
+const KILL_SETTLES: Duration = Duration::from_secs(30);
+
+/// What `/proc` says about a process that should be gone, for the failure message.
+fn proc_state(pid: u32) -> String {
+    std::fs::read_to_string(format!("/proc/{pid}/status")).map_or_else(
+        |e| format!("no status: {e}"),
+        |t| {
+            t.lines()
+                .filter(|l| ["State", "PPid", "NSpgid"].iter().any(|k| l.starts_with(k)))
+                .collect::<Vec<_>>()
+                .join("; ")
+        },
+    )
+}
+
+/// The process whose pid the script wrote to `dir/name` is gone within [`KILL_SETTLES`].
 async fn assert_gone(dir: &Path, name: &str) {
     let pid: u32 = std::fs::read_to_string(dir.join(name)).unwrap().trim().parse().unwrap();
-    for _ in 0..150 {
+    let end = Instant::now() + KILL_SETTLES;
+    while Instant::now() < end {
         if !alive(pid) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    panic!("{name}: process {pid} is still alive");
+    panic!("{name}: process {pid} is still alive: {}", proc_state(pid));
 }
 
 /// Table of (raw terminal text, what a person reads). Test 1 runs it whole and one byte at a time.
@@ -236,15 +254,19 @@ async fn t05_cancel_kills_the_process_group() {
     assert_gone(dir.path(), "sleep.pid").await;
 }
 
-/// Test 6: a 300 ms limit ends the run with "timed out" and leaves no process.
+/// Test 6: a 2 s limit ends the run with "timed out" and leaves no process. The script says `started` once both pid
+/// files are written, and the test reads them only after that: a shorter limit could end the run before a loaded
+/// machine had even started the script.
 #[tokio::test]
 async fn t06_timeout_ends_the_run_and_leaves_no_process() {
     let dir = tempfile::tempdir().unwrap();
-    let body = "trap '' HUP\necho $$ > shell.pid\nsleep 60 &\necho $! > sleep.pid\nwait";
-    let limits = LoginLimits { timeout: Duration::from_millis(300), ..LoginLimits::default() };
+    let body = "trap '' HUP\necho $$ > shell.pid\nsleep 60 &\necho $! > sleep.pid\necho started\nwait";
+    let limits = LoginLimits { timeout: Duration::from_secs(2), ..LoginLimits::default() };
     let (handle, mut rx) = run(script(dir.path(), "t6", body), limits).await;
+    let mut seen = until(&mut rx, says("started")).await;
     assert!(!tokio::time::timeout(WAIT, handle.wait()).await.expect("the time limit did not end the run"));
-    let (ok, message) = ending(&until(&mut rx, finished).await);
+    seen.extend(until(&mut rx, finished).await);
+    let (ok, message) = ending(&seen);
     assert!(!ok && message.starts_with("timed out"), "{message}");
     assert_gone(dir.path(), "shell.pid").await;
     assert_gone(dir.path(), "sleep.pid").await;
@@ -438,10 +460,10 @@ fn t14_dropping_the_runtime_kills_the_process_group() {
     assert!(!status.running && status.ok == Some(false), "{status:?}");
     for name in ["shell.pid", "sleep.pid"] {
         let pid: u32 = std::fs::read_to_string(dir.path().join(name)).unwrap().trim().parse().unwrap();
-        let end = Instant::now() + Duration::from_secs(3);
+        let end = Instant::now() + KILL_SETTLES;
         while alive(pid) && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert!(!alive(pid), "{name}: process {pid} is still alive");
+        assert!(!alive(pid), "{name}: process {pid} is still alive: {}", proc_state(pid));
     }
 }

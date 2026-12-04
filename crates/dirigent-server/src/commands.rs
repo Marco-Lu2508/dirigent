@@ -136,6 +136,7 @@ impl SessionManager {
     ///
     /// `NotFound` for an unknown session, `Internal` for store failures.
     pub async fn transcript(&self, id: &SessionId) -> Result<TranscriptResponse, HttpError> {
+        self.wait_settled(id).await;
         let lock = self.lock_of(id);
         let _guard = match &lock {
             Some(lock) => Some(lock.lock().await),

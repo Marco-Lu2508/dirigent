@@ -195,7 +195,8 @@ async fn t04_compact_runs_the_compaction_command() {
 
         let (status, body) = client.post_json(routes::COMPACT_SESSION, &json!({ "session_id": id })).await;
         assert_eq!(status, 200, "body: {body}");
-        let _ = wait_for_kind(&mut ws, "state_changed").await;
+        // The compaction turn starts with a `Running` state change; its usage and summary come before the `Idle`.
+        let _ = wait_for_idle(&mut ws).await;
 
         let body = transcript(&client, &id).await;
         let items = body["items"].as_array().expect("items");
@@ -254,6 +255,9 @@ async fn t06_agent_binding_is_stored_and_survives_restart() {
         assert_eq!(status, 200);
         let _ = wait_for_kind(&mut ws, "agent_bound").await;
         let _ = wait_for_idle(&mut ws).await;
+        // The usage hook stores the binding after the batch is published. The transcript route answers only once the
+        // hooks of the last batch have run, so reading it first makes the store read below deterministic.
+        let _ = transcript(&client, &id).await;
 
         let store = dirigent_store::Store::open(&server.data_dir.join("dirigent.sqlite3")).expect("open");
         let sid = dirigent_types::SessionId::new(id.clone());

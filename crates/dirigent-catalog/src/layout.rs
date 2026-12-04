@@ -149,7 +149,16 @@ pub fn write_active(layout: &Layout, id: &AgentId, active: &Active) -> Result<()
 /// Holds `agents/<id>/.lock` until dropped. A second holder, in this or another process, gets `Busy`.
 #[derive(Debug)]
 pub struct AgentLock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for AgentLock {
+    /// Releases the lock explicitly. Closing the file is not enough: a `flock` lasts until the last copy of its file
+    /// descriptor is closed, and a process that another thread forks holds a copy from `fork` until `exec`. Without
+    /// the explicit unlock, a lock that was just dropped can look taken for that long and the next caller gets `Busy`.
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
 }
 
 impl AgentLock {
@@ -162,7 +171,7 @@ impl AgentLock {
         std::fs::create_dir_all(layout.agent_dir(id))?;
         let file = File::options().create(true).truncate(false).write(true).open(layout.lock_file(id))?;
         match file.try_lock() {
-            Ok(()) => Ok(Self { _file: file }),
+            Ok(()) => Ok(Self { file }),
             Err(std::fs::TryLockError::WouldBlock) => Err(InstallError::Busy),
             Err(std::fs::TryLockError::Error(e)) => Err(InstallError::Io(e)),
         }
@@ -207,5 +216,27 @@ impl Drop for DirGuard {
                 let _ = std::fs::remove_dir(parent);
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    /// A copy of the lock's descriptor that outlives the guard (what a forked child holds until its `exec`) must not
+    /// keep the lock taken, and a real second holder still gets `Busy`.
+    #[test]
+    fn dropping_the_guard_frees_the_lock_even_while_a_descriptor_copy_lives() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let layout = Layout::new(dir.path().to_path_buf());
+        let id = AgentId::new("alpha");
+        let guard = AgentLock::acquire(&layout, &id).expect("first holder");
+        assert!(matches!(AgentLock::acquire(&layout, &id), Err(InstallError::Busy)));
+        let forked_copy = guard.file.try_clone().expect("duplicate the descriptor");
+        drop(guard);
+        let again = AgentLock::acquire(&layout, &id).expect("free although a copy of its descriptor lives");
+        drop(forked_copy);
+        drop(again);
     }
 }

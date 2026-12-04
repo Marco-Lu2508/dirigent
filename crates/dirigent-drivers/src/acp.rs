@@ -7,8 +7,10 @@
 mod actor;
 
 use std::io::ErrorKind;
+use std::path::Path;
+use std::sync::Arc;
 
-use dirigent_acp::{AcpError, AcpSession, AcpSessionConfig, AgentCommand, ResumeOutcome};
+use dirigent_acp::{AcpError, AcpSession, AcpSessionConfig, AgentCommand, AttachedStream, ResumeOutcome};
 use dirigent_types::transcript::{NoticeLevel, TranscriptItem};
 use dirigent_types::{AgentInfo, SessionEventKind, SessionState};
 use futures::future::BoxFuture;
@@ -35,17 +37,47 @@ pub struct AcpAgentConfig {
     pub command: AgentCommand,
 }
 
+/// Starts the agent somewhere other than a child process of this server (for example in a sandbox container) and
+/// hands back its byte streams.
+pub trait Attach: Send + Sync {
+    /// Runs `command` for a session in `cwd` and returns the streams of the running agent.
+    ///
+    /// # Errors
+    ///
+    /// The reason the agent could not be started; it becomes the failure of the session start.
+    fn attach<'a>(
+        &'a self,
+        command: &'a AgentCommand,
+        cwd: &'a Path,
+    ) -> BoxFuture<'a, Result<AttachedStream, DriverError>>;
+}
+
 /// Runs an ACP agent. Every session gets its own agent process.
-#[derive(Debug)]
 pub struct AcpDriver {
     config: AcpAgentConfig,
+    attach: Option<Arc<dyn Attach>>,
+}
+
+impl std::fmt::Debug for AcpDriver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AcpDriver")
+            .field("config", &self.config)
+            .field("attached", &self.attach.is_some())
+            .finish()
+    }
 }
 
 impl AcpDriver {
     /// A driver for the agent described by `config`. Creating it starts no process.
     #[must_use]
     pub fn new(config: AcpAgentConfig) -> Self {
-        Self { config }
+        Self { config, attach: None }
+    }
+
+    /// A driver whose agents are started by `attach` instead of as child processes. Creating it starts nothing.
+    #[must_use]
+    pub fn with_attach(config: AcpAgentConfig, attach: Arc<dyn Attach>) -> Self {
+        Self { config, attach: Some(attach) }
     }
 }
 
@@ -55,12 +87,16 @@ impl AgentDriver for AcpDriver {
     }
 
     fn start_session(&self, params: StartSession) -> BoxFuture<'_, Result<SessionHandle, DriverError>> {
-        Box::pin(start(&self.config, params))
+        Box::pin(start(&self.config, self.attach.as_deref(), params))
     }
 }
 
 /// Starts the agent process, sends the session's initial state and spawns its actor.
-async fn start(config: &AcpAgentConfig, params: StartSession) -> Result<SessionHandle, DriverError> {
+async fn start(
+    config: &AcpAgentConfig,
+    attach: Option<&dyn Attach>,
+    params: StartSession,
+) -> Result<SessionHandle, DriverError> {
     let cwd_is_dir = tokio::fs::metadata(&params.cwd).await.is_ok_and(|meta| meta.is_dir());
     if !cwd_is_dir {
         return Err(DriverError::Spawn(format!(
@@ -70,10 +106,16 @@ async fn start(config: &AcpAgentConfig, params: StartSession) -> Result<SessionH
     }
     let mut command = config.command.clone();
     command.env.extend(params.env);
-    let session_config = AcpSessionConfig::new(command, params.cwd);
-    let started = match params.resume {
-        Some(binding) => AcpSession::start_resuming(session_config, binding.agent_session_id).await,
-        None => AcpSession::start(session_config).await,
+    let mut session_config = AcpSessionConfig::new(command, params.cwd);
+    let started = if let Some(attach) = attach {
+        let stream = attach.attach(&session_config.command, &session_config.cwd).await?;
+        session_config.resume_session = params.resume.map(|binding| binding.agent_session_id);
+        AcpSession::start_stream(session_config, stream).await
+    } else {
+        match params.resume {
+            Some(binding) => AcpSession::start_resuming(session_config, binding.agent_session_id).await,
+            None => AcpSession::start(session_config).await,
+        }
     };
     let (session, agent_events) = started.map_err(|error| start_error(&config.command.program, error))?;
 

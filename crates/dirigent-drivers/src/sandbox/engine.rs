@@ -1,9 +1,13 @@
 //! The container engine boundary. [`Engine`] is what the manager needs; the `bollard` adapter exists only with the
 //! `sandbox` cargo feature. Tests implement [`Engine`] in memory.
 
+use std::path::PathBuf;
+use std::pin::Pin;
 use std::time::Instant;
 
+use dirigent_acp::AgentLifecycle;
 use futures::future::BoxFuture;
+use tokio::io::{AsyncRead, AsyncWrite};
 
 use super::SandboxError;
 use super::config::ContainerSpec;
@@ -30,6 +34,44 @@ pub struct Listed {
     pub state: ContainerState,
 }
 
+/// A command to run in a container.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ExecSpec {
+    /// Working directory inside the container.
+    pub cwd: PathBuf,
+    /// The program.
+    pub program: String,
+    /// Its arguments.
+    pub args: Vec<String>,
+    /// Environment variables for the program; the values may be secrets.
+    pub env: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for ExecSpec {
+    /// Prints the names of the environment variables only: the values may be secrets.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names: Vec<&str> = self.env.iter().map(|(name, _)| name.as_str()).collect();
+        f.debug_struct("ExecSpec")
+            .field("cwd", &self.cwd)
+            .field("program", &self.program)
+            .field("args", &self.args)
+            .field("env", &names)
+            .finish()
+    }
+}
+
+/// The raw byte streams of a command running in a container, without a terminal in between.
+pub struct ExecStream {
+    /// What the program writes (its stdout).
+    pub reader: Pin<Box<dyn AsyncRead + Send>>,
+    /// What the program reads (its stdin).
+    pub writer: Pin<Box<dyn AsyncWrite + Send>>,
+    /// The program's stderr, when the engine separates it.
+    pub stderr: Option<Pin<Box<dyn AsyncRead + Send>>>,
+    /// How the program ends and how to kill it.
+    pub lifecycle: Box<dyn AgentLifecycle>,
+}
+
 /// Container operations the manager needs. Every method is scoped to containers this manager created; the
 /// `instance` argument selects the ones labelled with this Dirigent instance.
 pub trait Engine: Send + Sync + 'static {
@@ -43,6 +85,12 @@ pub trait Engine: Send + Sync + 'static {
     fn stop(&self, name: &str) -> BoxFuture<'_, Result<(), SandboxError>>;
     /// Removes a stopped container.
     fn remove(&self, name: &str) -> BoxFuture<'_, Result<(), SandboxError>>;
+    /// Runs a command in a running container and returns its raw streams. An engine that cannot (the default)
+    /// answers [`SandboxError::Unsupported`].
+    fn exec(&self, name: &str, spec: ExecSpec) -> BoxFuture<'_, Result<ExecStream, SandboxError>> {
+        let _ = (name, spec);
+        Box::pin(async { Err(SandboxError::Unsupported("running a command in a container".to_owned())) })
+    }
 }
 
 /// The time source of idle reaping. Injected so tests control time.

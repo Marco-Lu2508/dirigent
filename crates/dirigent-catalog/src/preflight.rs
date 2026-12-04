@@ -6,6 +6,8 @@
 mod catalog_view;
 mod local;
 
+pub use catalog_view::login_options;
+
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

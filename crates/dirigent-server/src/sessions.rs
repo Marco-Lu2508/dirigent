@@ -19,6 +19,8 @@ use dirigent_types::{
 };
 use tokio::sync::{Mutex, mpsc};
 
+mod eager;
+
 use crate::app::{AppParts, AppState};
 use crate::error::HttpError;
 use crate::hooks::{SessionHook, TurnTracker, run_after, run_filters};
@@ -86,6 +88,8 @@ pub struct NewSession {
     pub profile: Option<String>,
     /// Agent session to continue instead of starting fresh.
     pub resume: Option<AgentBinding>,
+    /// Overrides `sandbox.mode` for this session: `Some(true)` runs it in the workspace's container.
+    pub sandbox: Option<bool>,
 }
 
 /// Owns every live session: the drivers, the store, the event hub and the session hooks.
@@ -210,7 +214,15 @@ impl SessionManager {
         agent_id: AgentId,
         cwd: Option<String>,
     ) -> Result<SessionInfo, HttpError> {
-        self.create_with(NewSession { agent_id, cwd, project_id: None, profile: None, resume: None }).await
+        self.create_with(NewSession {
+            agent_id,
+            cwd,
+            project_id: None,
+            profile: None,
+            resume: None,
+            sandbox: None,
+        })
+        .await
     }
 
     /// Creates a session with every option: project, profile and resume. Same steps as [`SessionManager::create`].
@@ -219,7 +231,7 @@ impl SessionManager {
     ///
     /// As [`SessionManager::create`], plus `NotFound` for an unknown project and `BadRequest` for a folder outside it.
     pub async fn create_with(self: &Arc<Self>, request: NewSession) -> Result<SessionInfo, HttpError> {
-        let NewSession { agent_id, cwd, project_id, profile, resume } = request;
+        let NewSession { agent_id, cwd, project_id, profile, resume, sandbox } = request;
         let name = self
             .directory
             .list()
@@ -228,7 +240,17 @@ impl SessionManager {
             .map(|info| info.name)
             .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "agent not found"))?;
         let (cwd, project_id) = self.resolve_location(cwd, project_id).await?;
-        let prepared = self.directory.prepare(&agent_id, &cwd, None).await?;
+        let prepared = self.directory.prepare(&agent_id, &cwd, sandbox).await?;
+        // An agent that can need a sign-in or a container starts before the session exists, so that failure is the
+        // answer of this request and leaves nothing behind.
+        let crate::catalog::PreparedAgent { driver, mut start, eager } = prepared;
+        let started = if eager {
+            start.resume.clone_from(&resume);
+            start.profile.clone_from(&profile);
+            Some(self.start_eager(&agent_id, &name, driver.as_ref(), start.clone()).await?)
+        } else {
+            None
+        };
         let now = now_ms();
         let info = SessionInfo {
             id: SessionId::new(uuid::Uuid::now_v7().to_string()),
@@ -266,18 +288,22 @@ impl SessionManager {
             info.id.clone(),
             Live {
                 lock,
-                commands: None,
-                caps: None,
-                agent_session_id: None,
+                commands: started.as_ref().map(|s| s.commands.clone()),
+                caps: started.as_ref().map(|s| s.capabilities),
+                agent_session_id: started.as_ref().and_then(|s| s.agent_session_id.clone()),
                 turns: TurnTracker::default(),
                 settling: false,
             },
         );
         let manager = Arc::clone(self);
         let id = info.id.clone();
-        tokio::spawn(async move {
-            manager.start_driver(prepared.driver, id, prepared.start, resume, profile).await;
-        });
+        if let Some(started) = started {
+            tokio::spawn(async move { manager.run_started(id, started).await });
+        } else {
+            tokio::spawn(async move {
+                manager.start_driver(driver, id, start, resume, profile).await;
+            });
+        }
         Ok(info)
     }
 
@@ -380,15 +406,23 @@ impl SessionManager {
         self: Arc<Self>,
         id: SessionId,
         lock: Arc<Mutex<()>>,
+        early: Vec<SessionEventKind>,
         mut events: mpsc::Receiver<SessionEventKind>,
     ) {
         let mut last_state: Option<SessionState> = None;
-        while let Some(first) = events.recv().await {
+        let mut early = std::collections::VecDeque::from(early);
+        loop {
+            let Some(first) = (match early.pop_front() {
+                Some(kind) => Some(kind),
+                None => events.recv().await,
+            }) else {
+                break;
+            };
             let mut batch = vec![first];
             while batch.len() < BATCH_LIMIT {
-                match events.try_recv() {
-                    Ok(kind) => batch.push(kind),
-                    Err(_) => break,
+                match early.pop_front().map_or_else(|| events.try_recv().ok(), Some) {
+                    Some(kind) => batch.push(kind),
+                    None => break,
                 }
             }
             crate::titles::gate_agent_titles(&self.store, &id, &mut batch).await;
@@ -564,7 +598,7 @@ impl SessionManager {
         if let Some(state) = self.server_state() {
             crate::lifecycle::on_driver_started(&state, &id, capabilities, agent_session_id).await;
         }
-        self.forward(id, lock, events).await;
+        self.forward(id, lock, Vec::new(), events).await;
     }
 }
 

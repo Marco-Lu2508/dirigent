@@ -60,7 +60,8 @@ pub(super) fn methods(spec: &AgentSpec, platform: &str) -> Vec<MethodView> {
 
 /// Every way to sign in, in order: the methods the agent announced, the terminal flows the entry declares, the
 /// environment variables it reads, then the documentation. The list is never empty.
-pub(super) fn login_options(spec: &AgentSpec, announced: &[AuthMethodView]) -> Vec<LoginOption> {
+#[must_use]
+pub fn login_options(spec: &AgentSpec, announced: &[AuthMethodView]) -> Vec<LoginOption> {
     // Announced methods come first, as the agent named them.
     let mut options: Vec<LoginOption> = announced
         .iter()

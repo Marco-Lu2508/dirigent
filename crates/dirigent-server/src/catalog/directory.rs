@@ -5,11 +5,13 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
+use dirigent_drivers::acp::{AcpAgentConfig, AcpDriver};
 use dirigent_drivers::{AgentDriver, StartSession};
 use dirigent_protocol::api::ErrorCode;
 use dirigent_types::{AgentId, AgentInfo};
 use futures::future::BoxFuture;
 
+use super::sandbox::{SandboxAttach, SandboxHub};
 use super::service::CatalogService;
 use crate::error::HttpError;
 
@@ -46,6 +48,9 @@ pub struct PreparedAgent {
     pub driver: Arc<dyn AgentDriver>,
     /// The start parameters: working directory and environment. The caller adds resume and profile.
     pub start: StartSession,
+    /// The driver starts before the session exists: its sign-in and container errors answer the create request
+    /// and the agent's stored picks are applied. Catalog agents are eager; fixed drivers start in the background.
+    pub eager: bool,
 }
 
 /// Finds agents and prepares them for a session.
@@ -53,8 +58,8 @@ pub trait AgentDirectory: Send + Sync {
     /// Every agent, with `available` from the last health check.
     fn list(&self) -> Vec<AgentInfo>;
 
-    /// Resolves how to start `id` in `cwd`. `sandbox` is the request's override; this directory has no sandbox yet
-    /// (CAT-15) and ignores it.
+    /// Resolves how to start `id` in `cwd`. `sandbox` is the request's override of `sandbox.mode`: a catalog agent
+    /// then runs in the workspace's container; a fixed driver cannot and ignores it.
     ///
     /// # Errors
     ///
@@ -106,7 +111,7 @@ impl AgentDirectory for FixedDirectory {
             if !driver.info().available {
                 return Err(DirectoryError::Unavailable("agent is not available".to_owned()));
             }
-            Ok(PreparedAgent { driver: Arc::clone(driver), start: StartSession::new(cwd) })
+            Ok(PreparedAgent { driver: Arc::clone(driver), start: StartSession::new(cwd), eager: false })
         })
     }
 
@@ -123,13 +128,21 @@ impl AgentDirectory for FixedDirectory {
 pub struct CatalogDirectory {
     fixed: FixedDirectory,
     catalog: Arc<CatalogService>,
+    sandbox: Option<Arc<SandboxHub>>,
 }
 
 impl CatalogDirectory {
     /// A directory over `fixed` drivers and the catalog.
     #[must_use]
     pub fn new(fixed: Vec<Arc<dyn AgentDriver>>, catalog: Arc<CatalogService>) -> Self {
-        Self { fixed: FixedDirectory::new(fixed), catalog }
+        Self { fixed: FixedDirectory::new(fixed), catalog, sandbox: None }
+    }
+
+    /// The same directory, with sessions able to run in containers.
+    #[must_use]
+    pub fn with_sandbox(mut self, sandbox: Arc<SandboxHub>) -> Self {
+        self.sandbox = Some(sandbox);
+        self
     }
 }
 
@@ -151,8 +164,20 @@ impl AgentDirectory for CatalogDirectory {
             return self.fixed.prepare(id, cwd, sandbox);
         }
         Box::pin(async move {
-            let driver = self.catalog.prepare_driver(id).await?;
-            Ok(PreparedAgent { driver, start: StartSession::new(cwd) })
+            let (info, launch) = self.catalog.prepare_launch(id).await?;
+            let config = AcpAgentConfig { info, command: launch.command };
+            let driver: Arc<dyn AgentDriver> = match &self.sandbox {
+                Some(hub) if hub.wanted(sandbox) => {
+                    let runtime =
+                        hub.runtime().map_err(|err| DirectoryError::Unavailable(err.to_string()))?;
+                    Arc::new(AcpDriver::with_attach(config, Arc::new(SandboxAttach { runtime })))
+                }
+                None if sandbox == Some(true) => {
+                    return Err(DirectoryError::Unavailable("sandboxing is not available here".to_owned()));
+                }
+                _ => Arc::new(AcpDriver::new(config)),
+            };
+            Ok(PreparedAgent { driver, start: StartSession::new(cwd), eager: true })
         })
     }
 

@@ -20,6 +20,7 @@ pub(super) struct Parts {
     pub(super) installer: Arc<Installer>,
     pub(super) resolver: Arc<Resolver>,
     pub(super) preflight: Arc<Preflight>,
+    pub(super) probe: Arc<dyn ProbeRunner>,
     pub(super) registry_cfg: (PathBuf, String),
     pub(super) npm_registry: String,
     pub(super) pypi_index: String,
@@ -89,8 +90,9 @@ impl Parts {
         };
         let installer = Arc::new(Installer::new(env, Arc::clone(&resolver), seeds));
         let probe: Arc<dyn ProbeRunner> = options.probe.clone().unwrap_or_else(|| Arc::new(AcpProbe));
-        let mut preflight = Preflight::new(Arc::clone(&installer), Arc::clone(&resolver), runtimes, probe)
-            .with_secrets(Arc::clone(secrets) as Arc<dyn dirigent_catalog::SecretResolver>);
+        let mut preflight =
+            Preflight::new(Arc::clone(&installer), Arc::clone(&resolver), runtimes, Arc::clone(&probe))
+                .with_secrets(Arc::clone(secrets) as Arc<dyn dirigent_catalog::SecretResolver>);
         if let Some(path) = &options.search_path {
             preflight = preflight.with_search_path(path.clone());
         }
@@ -104,6 +106,7 @@ impl Parts {
             installer,
             resolver,
             preflight: Arc::new(preflight),
+            probe,
             registry_cfg,
             npm_registry,
             pypi_index: options.pypi_index.clone().unwrap_or_else(|| DEFAULT_PYPI_INDEX.to_owned()),

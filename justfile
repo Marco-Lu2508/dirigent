@@ -37,3 +37,13 @@ bench *ARGS: ui-build
 # Real-Hermes contract suite (HM-H9): pinned Hermes and the fake LLM in a clean CI container. Refuses outside CI.
 hermes-contract:
     scripts/hermes-contract/run.sh
+
+# Manual gate G1, not part of `ci`: needs network and downloads several hundred MB. Installs into a throwaway
+# data directory, or CATALOG_LIVE_DIR to keep it; extra flags go to `agents check`, e.g. `--level 3`.
+# Install and check every catalog entry from the real network (manual gate G1)
+catalog-live *ARGS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="${CATALOG_LIVE_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/catalog-live.XXXXXX")}"
+    echo "catalog-live: data directory $dir"
+    cargo run -p dirigent-server -- agents --data-dir "$dir" check --install --all {{ARGS}}

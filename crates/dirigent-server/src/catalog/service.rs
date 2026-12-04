@@ -23,7 +23,7 @@ use crate::config::ServerConfig;
 use crate::hub::EventHub;
 
 mod ops;
-mod parts;
+pub(crate) mod parts;
 mod registry;
 
 /// The npm registry install and update checks use unless the operator names another.

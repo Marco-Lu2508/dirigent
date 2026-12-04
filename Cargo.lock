@@ -1345,6 +1345,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.30.0",

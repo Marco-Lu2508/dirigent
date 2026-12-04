@@ -12,3 +12,5 @@ Dirigent, not for the developer building it.
 - [Projects](projects.md): project folders, run scripts, and the output of a run.
 - [Settings](settings.md): the settings page, the conversation options and the shortcuts.
 - [Fork](fork.md): start a new session from an earlier reply, with the context of the original.
+- [Agents](agents.md): the agent catalog, installs, pins and updates, offline and seed directories, sign-in, and the
+  `dirigent agents` command.

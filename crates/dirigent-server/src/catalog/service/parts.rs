@@ -16,10 +16,12 @@ use crate::catalog::secrets::ServerSecrets;
 use crate::config::ServerConfig;
 
 /// What the constructor builds before it has the entries.
-pub(super) struct Parts {
-    pub(super) installer: Arc<Installer>,
-    pub(super) resolver: Arc<Resolver>,
-    pub(super) preflight: Arc<Preflight>,
+pub(crate) struct Parts {
+    pub(crate) installer: Arc<Installer>,
+    pub(crate) resolver: Arc<Resolver>,
+    pub(crate) preflight: Arc<Preflight>,
+    /// The downloader of the install machinery (cache, seed directories, mirror); `dirigent agents prefetch` uses it.
+    pub(crate) downloader: Arc<Downloader>,
     pub(super) probe: Arc<dyn ProbeRunner>,
     pub(super) registry_cfg: (PathBuf, String),
     pub(super) npm_registry: String,
@@ -27,7 +29,7 @@ pub(super) struct Parts {
 }
 
 impl Parts {
-    pub(super) fn build(
+    pub(crate) fn build(
         config: &ServerConfig,
         store: &Store,
         options: &CatalogOptions,
@@ -76,7 +78,7 @@ impl Parts {
         let mut runtimes = Runtimes::new(
             installer_dir.join("runtimes"),
             Arc::new(Catalog::builtin().clone()),
-            downloader,
+            Arc::clone(&downloader),
             mode,
         );
         let mut resolver = Resolver::new();
@@ -112,6 +114,7 @@ impl Parts {
             installer,
             resolver,
             preflight: Arc::new(preflight),
+            downloader,
             probe,
             registry_cfg,
             npm_registry,
@@ -122,7 +125,7 @@ impl Parts {
 
 /// The entries at start: built-ins, then the agents file's, then the user's. An agents-file entry that takes a
 /// built-in's id or alias is dropped with a warning, so ids stay unique.
-pub(super) fn load_entries(store: &Store, file_agents: Vec<AgentSpec>) -> Vec<Entry> {
+pub(crate) fn load_entries(store: &Store, file_agents: Vec<AgentSpec>) -> Vec<Entry> {
     let state_of = |id: &AgentId| match store.agent_state(id) {
         Ok(state) => state.unwrap_or_else(default_state),
         Err(err) => {

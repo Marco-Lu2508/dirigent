@@ -59,8 +59,13 @@ pub(crate) fn reserved_names(cat: &Catalog) -> Vec<String> {
 ///
 /// Two findings are expected for imports and are dropped: a missing npm `integrity` (it is recorded on the first
 /// install, as a checksum is) and, for a package named without a version, the missing exact version.
-pub(crate) fn check(spec: &AgentSpec, unpinned: bool, reserved: Vec<String>) -> Result<(), ImportError> {
-    let rules = Rules { allow_http_loopback: false, reserved_ids: reserved };
+pub(crate) fn check(
+    spec: &AgentSpec,
+    unpinned: bool,
+    reserved: Vec<String>,
+    allow_http_loopback: bool,
+) -> Result<(), ImportError> {
+    let rules = Rules { allow_http_loopback, reserved_ids: reserved };
     let messages: Vec<String> = validate_spec(spec, &rules)
         .into_iter()
         .filter(|issue| issue.level == LintLevel::Error)

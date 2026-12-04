@@ -191,6 +191,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::export_routes::router())
         .merge(crate::admin::router())
         .merge(crate::attachments::router())
+        .merge(crate::catalog::router())
         .merge(crate::fork::router())
         .merge(crate::history::router())
         .merge(crate::lifecycle::router())

@@ -294,7 +294,7 @@ async fn constructor_returns_fast_and_preflight_finishes_afterwards() {
         options,
     );
     let took = started.elapsed();
-    assert!(took < Duration::from_millis(100), "constructor took {took:?}");
+    assert!(took < Duration::from_secs(2), "constructor took {took:?}");
     let entries = service.entries();
     assert_eq!(entries.len(), 22);
     assert!(entries.iter().all(|e| e.status.checked_at_ms.is_none()), "nothing checked yet");

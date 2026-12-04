@@ -1334,6 +1334,7 @@ dependencies = [
  "anyhow",
  "axum",
  "dirigent-acp",
+ "dirigent-catalog",
  "dirigent-drivers",
  "dirigent-protocol",
  "dirigent-server",

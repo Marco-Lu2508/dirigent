@@ -44,16 +44,22 @@ impl Parts {
         {
             policy.max_bytes = limit;
         }
-        let mirror = Mirror {
-            rewrites: match store.get_setting("catalog.mirror") {
-                Ok(Some(serde_json::Value::Object(map))) => map
+        // `catalog.mirror` is an object of `from -> to` URL prefixes plus an optional `allow_http` boolean. The
+        // boolean lets plain http reach loopback and private hosts (the conformance suite uses it for fixtures).
+        let (rewrites, allow_http) = match store.get_setting("catalog.mirror") {
+            Ok(Some(serde_json::Value::Object(map))) => {
+                let allow_http = map.get("allow_http").and_then(serde_json::Value::as_bool).unwrap_or(false);
+                let rewrites = map
                     .iter()
+                    .filter(|(key, _)| key.as_str() != "allow_http")
                     .filter_map(|(from, to)| Some((from.clone(), to.as_str()?.to_owned())))
-                    .collect(),
-                _ => Vec::new(),
-            },
-            allow_http: false,
+                    .collect();
+                (rewrites, allow_http)
+            }
+            _ => (Vec::new(), false),
         };
+        policy.allow_insecure_loopback = allow_http;
+        let mirror = Mirror { rewrites, allow_http };
         let installer_dir = config.data_dir.clone();
         let mode = if text("catalog.runtimes").as_deref() == Some("system") {
             RuntimeMode::System

@@ -184,6 +184,29 @@ async fn t06_default_policy_blocks_private_addresses() {
 
 /// Test 7: a mirror rewrite changes the URL, the hash is still checked after it, and an error never carries a
 /// query string (tokens live there).
+/// Plain http to a loopback fixture downloads only with `allow_http` (the mirror flag); off, it is `BlockedUrl`.
+#[tokio::test]
+async fn t08_plain_http_loopback_needs_the_mirror_flag() {
+    let server = FixtureServer::start(vec![("/a.bin".into(), Route::Body(PAYLOAD.to_vec()))]).await.unwrap();
+    let url = format!("{}/a.bin", server.base());
+
+    let on = tempfile::tempdir().unwrap();
+    let dl = Downloader::new(on.path().to_path_buf(), loopback_policy(), mirror_http(), vec![]);
+    let ok = dl.fetch(req(url.clone(), Some(sha(PAYLOAD))), &no_progress).await.unwrap();
+    assert_eq!(ok.sha256, sha(PAYLOAD));
+    assert_eq!(server.hits("/a.bin"), 1, "the flag on: the fixture was fetched");
+
+    let off = tempfile::tempdir().unwrap();
+    let no_flag = Mirror { rewrites: Vec::new(), allow_http: false };
+    let dl = Downloader::new(off.path().to_path_buf(), loopback_policy(), no_flag, vec![]);
+    let err = dl.fetch(req(url, Some(sha(PAYLOAD))), &no_progress).await.unwrap_err();
+    assert!(
+        matches!(err, FetchError::BlockedUrl(_)),
+        "the flag off: refused before any request, got {err:?}"
+    );
+    assert_eq!(server.hits("/a.bin"), 1, "the flag off made no request");
+}
+
 #[tokio::test]
 async fn t07_mirror_rewrite_keeps_hash_check_and_hides_query() {
     let server = FixtureServer::start(vec![("/a.bin".into(), Route::Body(PAYLOAD.to_vec()))]).await.unwrap();

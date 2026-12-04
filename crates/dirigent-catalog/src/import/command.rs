@@ -82,7 +82,7 @@ pub fn spec_from_command_line(
         verified: None,
         todo: Vec::new(),
     };
-    check(&spec, false, reserved_names(Catalog::builtin()))?;
+    check(&spec, false, reserved_names(Catalog::builtin()), false)?;
     Ok((spec, lints))
 }
 

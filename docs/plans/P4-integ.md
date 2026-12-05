@@ -1,10 +1,10 @@
 # P4 integrations, design: FORGE-01, PLAT-04, USE-01
 
 Features: [FEATURES.md](../FEATURES.md) FORGE-01 (forge integrations), PLAT-04 (CLI), USE-01 (token usage analytics).
-Tasks: [P4-integ-tasks-1.md](P4-integ-tasks-1.md) (PI0-PI7, forge), [P4-integ-tasks-2.md](P4-integ-tasks-2.md)
-(PI8-PI14, CLI), [P4-integ-tasks-3.md](P4-integ-tasks-3.md) (PI15-PI22, usage, wave table, file ownership).
-Constraints: [ARCHITECTURE.md](../ARCHITECTURE.md) sections 2, 4, 6, 7, 9; [AGENTS.md](../../AGENTS.md).
-Model: [P2-git.md](P2-git.md) (decisions D1..Dn, task format).
+Tasks: [P4-integ-tasks-1.md](P4-integ-tasks-1.md) (PI0-PI2, contracts and URL rules), [tasks-2](P4-integ-tasks-2.md)
+(PI3-PI9, forge client and adapters), [tasks-3](P4-integ-tasks-3.md) (PI10-PI14, forge server, UI, MA-04 bridge),
+[tasks-4](P4-integ-tasks-4.md) (PI15-PI20, CLI), [tasks-5](P4-integ-tasks-5.md) (PI21-PI25, usage, wave table,
+file ownership, open questions).
 
 ## 1. Findings (file paths from the repo at a067fea)
 

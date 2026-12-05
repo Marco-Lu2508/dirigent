@@ -1,15 +1,16 @@
 # P4 integrations, tasks part 1: contracts and forge crate
 
-Design: [P4-integ.md](P4-integ.md) (D1-D13, layout, routes). Tasks: this file (PI0-PI8), [tasks-2](P4-integ-tasks-2.md)
-(PI9-PI15, forge server and UI, MA-04 bridge, CLI), [tasks-3](P4-integ-tasks-3.md) (PI16-PI22, usage, wave table,
-file ownership, open questions).
+Design: [P4-integ.md](P4-integ.md) (D1-D13, layout, routes). Tasks: this file (PI0-PI2, contracts and URL rules),
+[tasks-2](P4-integ-tasks-2.md) (PI3-PI9, forge client and adapters), [tasks-3](P4-integ-tasks-3.md) (PI10-PI14, forge
+server, UI, MA-04 bridge), [tasks-4](P4-integ-tasks-4.md) (PI15-PI20, CLI), [tasks-5](P4-integ-tasks-5.md) (PI21-PI25,
+usage, then the wave table, file ownership and open questions).
 
 ## Rules for every task
 
 - Follow [../../AGENTS.md](../../AGENTS.md) and `/opt/data/projects/BUILDER-BRIEF.md` (environment prefix, batch mode,
   scratch directory `/opt/data/cache/scratch/<task-id>/`, mutation runs, gates). Branch `feat/PI<n>-<slug>`,
   Conventional Commit naming the task, for example `feat(forge): base URL validator (PI2)`.
-- Feature IDs: FORGE-01 (PI0-PI12), PLAT-04 (PI0, PI13-PI15), USE-01 (PI0, PI16-PI22).
+- Feature IDs: FORGE-01 (PI0-PI14), PLAT-04 (PI0, PI15-PI20), USE-01 (PI0, PI21-PI25).
 - Tests never use the network. Forge tests run against recorded fixtures served by a local `wiremock`-style stub inside
   the test (no new crate: a `std::net::TcpListener` stub in `dirigent-forge/tests/support/`). The stub listens on
   127.0.0.1, so tests for the SSRF rules call the validator with a fake resolver, not with the stub.
@@ -25,8 +26,10 @@ file ownership, open questions).
 - **Mutation test:** a numbered test marked `[M]` states the deliberate break; the builder applies it once, sees the test
   fail, restores, and says so in the final answer.
 - A task that needs a file it does not own stops and reports; it never edits it.
-- Dependencies: `reqwest` 0.13.5 (already in the workspace, `default-features = false`, features `cookies`, `json`, plus
-  `rustls` for TLS, pinned by the lock file). New workspace key lines are added only by the task named in the table.
+- Dependencies (checked in the workspace `Cargo.toml` at a067fea): present: `reqwest` 0.13.5 (`default-features = false`,
+  `cookies`, `json`; no TLS feature line is visible, so PI3 verifies the TLS feature in the registry source before adding
+  it), `thiserror`, `clap`, `tokio-tungstenite`, `zeroize`. Not present: `url`, `wiremock`. New workspace key lines are
+  added only by the task named in the table.
 
 ## PI0 Contract additions (Sonnet; L; wave 0; needs: none)
 

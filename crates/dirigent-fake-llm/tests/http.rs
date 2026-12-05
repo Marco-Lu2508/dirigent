@@ -120,3 +120,40 @@ async fn exhausted_script_returns_conflict() {
     let response = post_chat(addr, &chat_body("m", false)).await;
     assert_eq!(response.status(), 409);
 }
+
+const CONDITIONAL: &str = r#"{
+  "models": ["m"],
+  "replies": [
+    { "when": { "system_contains": "name chat sessions" }, "repeat": true, "content": "title" },
+    { "when": { "user_contains": "ask" }, "tool_calls": [ { "id": "c1", "name": "clarify", "arguments": {} } ] },
+    { "when": { "tool_result_for": "c1" }, "content": "after tool" },
+    { "content": "plain" }
+  ]
+}"#;
+
+async fn content_for(addr: SocketAddr, messages: Value) -> Value {
+    let body = json!({ "model": "m", "messages": messages });
+    let reply: Value = post_chat(addr, &body).await.json().await.expect("json");
+    reply["choices"][0]["message"].clone()
+}
+
+#[tokio::test]
+async fn conditions_pick_replies_independent_of_request_order() {
+    let addr = start(CONDITIONAL).await;
+    // A title request arrives first and between the turns, as Hermes sends it; it never uses up a turn's reply.
+    let sys = json!({ "role": "system", "content": "You name chat sessions." });
+    let user = json!({ "role": "user", "content": "please ask me" });
+    assert_eq!(content_for(addr, json!([sys, user])).await["content"], "title");
+    let call = content_for(addr, json!([user])).await;
+    assert_eq!(call["tool_calls"][0]["id"], "c1");
+    assert_eq!(
+        content_for(addr, json!([sys, user])).await["content"],
+        "title",
+        "a repeat reply stays available"
+    );
+    let tool = json!({ "role": "tool", "tool_call_id": "c1", "content": "{}" });
+    assert_eq!(content_for(addr, json!([user, tool])).await["content"], "after tool");
+    // Nothing conditional matches: the unconditional reply, once.
+    let other = json!({ "role": "user", "content": "hello" });
+    assert_eq!(content_for(addr, json!([other])).await["content"], "plain");
+}

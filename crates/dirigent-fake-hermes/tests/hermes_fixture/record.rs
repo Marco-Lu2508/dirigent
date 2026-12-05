@@ -56,7 +56,7 @@ pub fn record_or_compare(name: &str, steps: &[Value]) {
 ///
 /// Panics when the fixture cannot be written; a contract test must not pass without its fixture.
 pub fn record_in(dir: &Path, name: &str, steps: &[Value]) {
-    let normal: Vec<Value> = steps.iter().map(normalise).collect();
+    let normal: Vec<Value> = canonical_order(steps).iter().map(normalise).collect();
     let path = dir.join(format!("{name}.json"));
     std::fs::create_dir_all(path.parent().expect("fixture dir")).expect("create the fixture directory");
     let text = serde_json::to_string_pretty(&normal).expect("serialise the fixture");
@@ -77,8 +77,36 @@ pub fn compare_in(dir: &Path, name: &str, steps: &[Value]) {
     });
     let recorded: Value =
         serde_json::from_str(&text).unwrap_or_else(|e| panic!("parse {}: {e}", path.display()));
-    let live: Vec<Value> = steps.iter().map(normalise).collect();
+    let live: Vec<Value> = canonical_order(steps).iter().map(normalise).collect();
     if let Some(report) = diff(&recorded, &Value::Array(live)) {
         panic!("{}: {report}", path.display());
     }
+}
+
+/// `session/update` kinds that Hermes sends from background tasks next to a turn: which of them arrives first is a
+/// race, not part of the contract. Runs of them are put in a fixed order before recording and comparing.
+const UNORDERED_UPDATES: [&str; 4] =
+    ["usage_update", "session_info_update", "config_option_update", "available_commands_update"];
+
+fn unordered_kind(step: &Value) -> Option<&str> {
+    let kind = step.pointer("/frame/params/update/sessionUpdate")?.as_str()?;
+    (step["direction"] == "incoming" && UNORDERED_UPDATES.contains(&kind)).then_some(kind)
+}
+
+/// The steps with every run of consecutive racing meta updates sorted by kind (stable, so equal kinds keep their
+/// order). A configOptions update carries the same options whenever it is sent, so the sort loses nothing.
+#[must_use]
+pub fn canonical_order(steps: &[Value]) -> Vec<Value> {
+    let mut out = steps.to_vec();
+    let mut start = 0;
+    while start < out.len() {
+        if unordered_kind(&out[start]).is_none() {
+            start += 1;
+            continue;
+        }
+        let end = (start..out.len()).find(|&i| unordered_kind(&out[i]).is_none()).unwrap_or(out.len());
+        out[start..end].sort_by_key(|step| unordered_kind(step).map(str::to_owned));
+        start = end;
+    }
+    out
 }

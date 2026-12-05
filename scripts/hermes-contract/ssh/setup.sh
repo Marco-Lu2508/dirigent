@@ -32,7 +32,15 @@ providers:
     models:
       fake-a: {}
       fake-b: {}
+platform_toolsets:
+  acp: [hermes-acp, clarify]
 EOF
 chown dirigent:dirigent "$HOME_DIR/config.yaml"
+
+# One synthetic memory entry for the admin test: Hermes edits and deletes memory entries through its API, but cannot
+# create them.
+mkdir -p "$HOME_DIR/memories"
+printf '%s\n' 'contract-synthetic-memory entry' > "$HOME_DIR/memories/MEMORY.md"
+chown -R dirigent:dirigent "$HOME_DIR"
 
 exec /usr/sbin/sshd -D -e

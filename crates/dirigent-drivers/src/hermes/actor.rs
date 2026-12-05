@@ -149,6 +149,12 @@ impl Actor {
         {
             return false;
         }
+        // The pickers are known before the session is usable (event contract: before `Idle`).
+        if let Some(controls) = self.session.controls()
+            && !self.emit(SessionEventKind::ControlsChanged(controls)).await
+        {
+            return false;
+        }
         self.emit(SessionEventKind::StateChanged(SessionState::Idle)).await
     }
 
@@ -195,10 +201,16 @@ impl Actor {
                 });
                 true
             }
-            // Controls need `session/set_config_option`, questions `elicitation/create`: neither is in the ACP client
-            // yet, so the caller learns that this driver does not offer them.
+            // Hermes 0.23.3 answers `session/set_config_option` for its `model`, `reasoning_effort` and
+            // `edit_approval_policy` options: the same path as the plain ACP driver.
+            SessionCommand::SetControl { control_id, value, reply } => {
+                crate::acp::actor::spawn_set_control(&self.session, control_id, value, reply);
+                true
+            }
+            // Questions need `elicitation/create`, which the ACP client does not advertise: Hermes then asks its
+            // clarify questions as permission requests (answered with `AnswerPermission`), so the caller learns that
+            // this driver has no question dialog.
             command @ (SessionCommand::Compact { .. }
-            | SessionCommand::SetControl { .. }
             | SessionCommand::AnswerQuestion { .. }
             | SessionCommand::Extension { .. }
             | SessionCommand::Export { .. }) => {

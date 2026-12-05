@@ -1,6 +1,6 @@
 FROM ubuntu:24.04
 
-# HM-H10: the Hermes side of the SSH pair. Pinned Hermes in a venv (linked into PATH for non-interactive ssh),
+# HM-H10: the Hermes side of the SSH pair. Pinned Hermes in a venv (`hermes` and `python3`, which the state.db check runs, are linked into PATH for non-interactive ssh),
 # the fake LLM, and sshd with key authentication only. Ubuntu matches the glibc of the CI runner, so the host-built
 # fake LLM binary runs unchanged. run-ssh.sh copies this file and the other pair files into a scratch build context.
 # HERMES_VERSION is the label `hermes --version` must print. HERMES_REF is the upstream git commit that is installed:
@@ -36,6 +36,7 @@ RUN apt-get update \
     && chmod -R a+rX /opt/uv-python /opt/hermes-venv /opt/hermes-src \
     && git config --system --add safe.directory /opt/hermes-src \
     && ln -s /opt/hermes-venv/bin/hermes /usr/local/bin/hermes \
+    && ln -s /opt/hermes-venv/bin/python /usr/local/bin/python3 \
     && short_ref="$(printf '%s' "${HERMES_REF}" | cut -c1-12)" \
     && actual="$(hermes --version)" \
     && echo "hermes: ${actual}" \

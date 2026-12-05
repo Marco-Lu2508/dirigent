@@ -38,6 +38,9 @@ pub struct AcpSessionConfig {
     /// When set, the handshake restores this agent session with `session/resume`, else `session/load` with the
     /// replay discarded, else `session/new`. Set by [`crate::AcpSession::start_resuming`].
     pub resume_session: Option<String>,
+    /// The agent runs on another machine or in a container (the command is `ssh` or `docker exec`), so `cwd` is a
+    /// path over there: it is not canonicalised here and the command is spawned in this process's own directory.
+    pub remote_cwd: bool,
     /// Frame observer on the ACP streams: every frame is reported to it in order. Test seam only.
     #[cfg(feature = "test-seams")]
     pub frame_observer: Option<crate::tap::Observer>,
@@ -53,6 +56,7 @@ impl AcpSessionConfig {
             handshake_timeout: DEFAULT_HANDSHAKE_TIMEOUT,
             load_session: None,
             resume_session: None,
+            remote_cwd: false,
             #[cfg(feature = "test-seams")]
             frame_observer: None,
         }
@@ -63,6 +67,13 @@ impl AcpSessionConfig {
     #[must_use]
     pub fn with_frame_observer(mut self, observer: crate::tap::Observer) -> Self {
         self.frame_observer = Some(observer);
+        self
+    }
+
+    /// Marks `cwd` as a path on the machine or container the command reaches, see [`AcpSessionConfig::remote_cwd`].
+    #[must_use]
+    pub fn with_remote_cwd(mut self, remote: bool) -> Self {
+        self.remote_cwd = remote;
         self
     }
 

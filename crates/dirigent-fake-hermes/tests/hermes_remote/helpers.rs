@@ -58,6 +58,13 @@ pub fn pinned_known_hosts(host_pattern: &str, host_key: &str) -> Result<String, 
     Ok(format!("{host_pattern} {key_type} {blob}\n"))
 }
 
+/// The port of a gateway URL such as `ws://127.0.0.1:41639/api/ws`, as `hermes gateway attach --json` prints it.
+#[must_use]
+pub fn port_of_gateway_url(url: &str) -> Option<u16> {
+    let authority = url.split_once("://")?.1.split('/').next()?;
+    authority.rsplit_once(':')?.1.parse().ok()
+}
+
 /// Checks that the per-run private key exists before `ssh` runs, so a missing key is named rather than reported as
 /// a generic authentication failure.
 ///
@@ -108,6 +115,16 @@ mod tests {
         assert!(pinned_known_hosts("host", "ssh-ed25519").is_err());
         assert!(pinned_known_hosts("host", "rsa AAAA").is_err());
         assert!(pinned_known_hosts("host", "ssh-ed25519 AA$A").is_err());
+    }
+
+    #[test]
+    fn the_gateway_port_comes_from_the_attach_url() {
+        // The shape `hermes gateway attach --json` printed on v0.23.3; the port differs on every start.
+        assert_eq!(port_of_gateway_url("ws://127.0.0.1:41639/api/ws"), Some(41639));
+        assert_eq!(port_of_gateway_url("ws://127.0.0.1:8/api/ws"), Some(8));
+        assert_eq!(port_of_gateway_url("ws://127.0.0.1/api/ws"), None);
+        assert_eq!(port_of_gateway_url("127.0.0.1:41639"), None);
+        assert_eq!(port_of_gateway_url("ws://127.0.0.1:99999/api/ws"), None);
     }
 
     #[test]

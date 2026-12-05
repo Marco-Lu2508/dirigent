@@ -30,13 +30,8 @@ impl Admin {
     }
 
     async fn jobs(&self) -> Result<Vec<ScheduledJob>, DriverError> {
-        #[derive(serde::Deserialize, Default)]
-        #[serde(default)]
-        struct Listed {
-            jobs: Vec<CronJob>,
-        }
-        let listed: Listed = self.get("/api/cron/jobs").await?;
-        Ok(listed.jobs.iter().map(job_view).collect())
+        let listed: JobList = self.get("/api/cron/jobs").await?;
+        Ok(listed.into_jobs().iter().map(job_view).collect())
     }
 
     /// Creates a job (no id) or updates the job with the draft's id.
@@ -94,6 +89,28 @@ impl Admin {
     }
 }
 
+/// The answer of `GET /api/cron/jobs`. Hermes 0.23.3 sends a bare JSON array (`_list_cron_jobs_sync` returns a
+/// list); an object wrapping it as `{"jobs": [...]}` is accepted as well, as older builds and the fake sent it.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum JobList {
+    /// `[ {job}, ... ]`.
+    Bare(Vec<CronJob>),
+    /// `{ "jobs": [ {job}, ... ] }`.
+    Wrapped {
+        #[serde(default)]
+        jobs: Vec<CronJob>,
+    },
+}
+
+impl JobList {
+    fn into_jobs(self) -> Vec<CronJob> {
+        match self {
+            Self::Bare(jobs) | Self::Wrapped { jobs } => jobs,
+        }
+    }
+}
+
 /// The `ScheduledJob` of a Hermes cron job.
 fn job_view(job: &CronJob) -> ScheduledJob {
     ScheduledJob {
@@ -138,4 +155,29 @@ fn encode_segment(text: &str) -> String {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// The shape of the real answer (Hermes 0.23.3, observed on the contract run): a bare array.
+    const BARE: &str = r#"[{"id":"abc123","name":"contract-synthetic-job","prompt":"p","schedule":{"kind":"cron","expr":"0 0 1 1 *","display":"0 0 1 1 *"},"schedule_display":"0 0 1 1 *","enabled":true,"state":"scheduled","next_run_at":"2027-01-01T00:00:00+01:00","deliver":"local"}]"#;
+
+    #[test]
+    fn a_bare_array_is_the_list_of_jobs() {
+        let jobs = serde_json::from_str::<JobList>(BARE).expect("bare array").into_jobs();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(job_view(&jobs[0]).name.as_deref(), Some("contract-synthetic-job"));
+    }
+
+    #[test]
+    fn an_object_wrapping_the_array_is_accepted_too() {
+        let wrapped = format!(r#"{{"jobs":{BARE}}}"#);
+        let jobs = serde_json::from_str::<JobList>(&wrapped).expect("wrapped").into_jobs();
+        assert_eq!(jobs.len(), 1);
+        let empty = serde_json::from_str::<JobList>("{}").expect("empty object").into_jobs();
+        assert_eq!(empty.len(), 0);
+    }
 }

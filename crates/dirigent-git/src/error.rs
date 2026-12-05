@@ -61,6 +61,25 @@ impl GitError {
     pub fn is_conflict(&self) -> bool {
         matches!(self, Self::Conflict(_))
     }
+
+    /// Classifies a failed git command from its subcommand line, exit code and standard error.
+    ///
+    /// `dubious ownership` maps to [`GitError::Dubious`], `not a git repository` to
+    /// [`GitError::NotARepo`], a held `index.lock` to [`GitError::Conflict`]; everything else is
+    /// [`GitError::Failed`]. The stored stderr has its URL credentials removed.
+    #[must_use]
+    pub fn from_stderr(command: &str, code: Option<i32>, stderr: &str) -> GitError {
+        if stderr.contains("dubious ownership") {
+            return GitError::Dubious;
+        }
+        if stderr.contains("not a git repository") {
+            return GitError::NotARepo;
+        }
+        if stderr.contains("index.lock") && stderr.contains("File exists") {
+            return GitError::Conflict("another git process is running".into());
+        }
+        GitError::Failed { command: command.to_string(), code, stderr: crate::paths::redact_url(stderr) }
+    }
 }
 
 #[cfg(test)]

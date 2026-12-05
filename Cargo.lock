@@ -1306,6 +1306,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirigent-diff"
+version = "0.0.1"
+dependencies = [
+ "dirigent-types",
+ "serde_json",
+ "similar",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "dirigent-drivers"
 version = "0.0.1"
 dependencies = [
@@ -1396,6 +1407,25 @@ dependencies = [
  "tempfile",
  "time",
  "tokio",
+]
+
+[[package]]
+name = "dirigent-git"
+version = "0.0.1"
+dependencies = [
+ "base64 0.23.1",
+ "dirigent-diff",
+ "dirigent-types",
+ "notify",
+ "notify-debouncer-full",
+ "rustix",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

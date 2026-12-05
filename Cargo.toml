@@ -17,6 +17,8 @@ members = [
     "crates/dirigent-catalog",
     "crates/dirigent-fake-hermes",
     "crates/dirigent-fake-llm",
+    "crates/dirigent-diff",
+    "crates/dirigent-git",
 ]
 
 [workspace.package]
@@ -43,6 +45,10 @@ dirigent-history = { path = "crates/dirigent-history", version = "0.0.1" }
 dirigent-store = { path = "crates/dirigent-store", version = "0.0.1" }
 dirigent-catalog = { path = "crates/dirigent-catalog", version = "0.0.1" }
 dirigent-hermes = { path = "crates/dirigent-hermes", version = "0.0.1" }
+# P2-GIT0b (git): pure text algorithms, builds for wasm32 so the UI can use it.
+dirigent-diff = { path = "crates/dirigent-diff", version = "0.0.1" }
+# P2-GIT0b (git): git CLI runner, repository operations and change watcher.
+dirigent-git = { path = "crates/dirigent-git", version = "0.0.1" }
 
 # Shared
 serde = { version = "1.0.229", features = ["derive"] }

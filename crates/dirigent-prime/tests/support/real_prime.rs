@@ -4,6 +4,7 @@
 //! `PRIME_AGENT_TELEMETRY=0`, and no provider credentials. Only the scripted and faux engines are used,
 //! so nothing calls a model.
 
+use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -19,6 +20,11 @@ pub const BIN_ENV: &str = "DIRIGENT_PRIME_BIN";
 
 /// How long a freshly started supervisor may take to send its hello.
 const HELLO_BUDGET: Duration = Duration::from_secs(10);
+
+/// Variables forwarded from the test process into the daemon's scrubbed environment. The kernel venv is created
+/// by the nightly bootstrap step outside the harness root, so the daemon cannot find it under its throwaway HOME.
+/// Nothing else is forwarded: the daemon starts from `env_clear()` so no host setting leaks into it.
+const KERNEL_ENV_FORWARD: [&str; 2] = ["PRIME_AGENT_KERNEL_VENV", "PRIME_AGENT_KERNEL_PYTHON"];
 
 /// A running real Prime supervisor in throwaway directories.
 pub struct RealPrime {
@@ -97,7 +103,8 @@ impl RealPrime {
         let log = File::create(self.tmp.path().join("tmp").join("daemon.log")).expect("create daemon log");
         let err = log.try_clone().expect("clone daemon log");
         let root = self.tmp.path();
-        Command::new(&self.binary)
+        let mut command = Command::new(&self.binary);
+        command
             .args(["--mode", "daemon", "--daemon-socket"])
             .arg(&self.socket)
             .env_clear()
@@ -106,13 +113,49 @@ impl RealPrime {
             .env("TMPDIR", root.join("tmp"))
             .env("PRIME_AGENT_CODING_AGENT_DIR", &self.agent_dir)
             .env("DO_NOT_TRACK", "1")
+            // Kept on. `PI_OFFLINE` gates package network operations (`packages/mod.rs`); the kernel
+            // bootstrap in `pa-core/src/kernel` does not read it, and the kernel venv already exists when
+            // the nightly suite runs, so the daemon itself needs no network.
             .env("PI_OFFLINE", "1")
             .env("PRIME_AGENT_TELEMETRY", "0")
             .stdin(Stdio::null())
             .stdout(Stdio::from(log))
-            .stderr(Stdio::from(err))
-            .spawn()
-            .expect("spawn prime-agent daemon")
+            .stderr(Stdio::from(err));
+        for key in KERNEL_ENV_FORWARD {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        command.spawn().expect("spawn prime-agent daemon")
+    }
+
+    /// Last `lines` lines of every `.log` file under the harness root, each under its path. Used in failure
+    /// messages so a missing child shows what the daemon and its workers logged.
+    pub fn log_tail(&self, lines: usize) -> String {
+        let mut out = String::new();
+        let mut stack = vec![self.tmp.path().to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                if path.extension().is_none_or(|ext| ext != "log") {
+                    continue;
+                }
+                let Ok(text) = fs::read_to_string(&path) else {
+                    continue;
+                };
+                let all: Vec<&str> = text.lines().collect();
+                let tail = &all[all.len().saturating_sub(lines)..];
+                let _ = writeln!(out, "--- {} ---\n{}", path.display(), tail.join("\n"));
+            }
+        }
+        if out.is_empty() { "(no .log files under the harness root)".to_string() } else { out }
     }
 
     async fn wait_for_hello(&self) {

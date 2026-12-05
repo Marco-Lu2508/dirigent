@@ -68,3 +68,17 @@ named by `DIRIGENT_PRIME_BIN`. They are `#[ignore]`d and skip without that varia
 `DIRIGENT_PRIME_KERNEL=1` and the kernel venv (`prime-agent --prime-agent-bootstrap`, one-time network). The nightly
 workflow `.github/workflows/nightly-prime.yml` fetches a pinned version with `scripts/fetch-prime-agent.sh`, which
 checks the SHA-256 before extracting. The workflow never runs `install.sh`.
+
+The nightly kernel suite (`real-binary` job) does the following:
+
+- Installs `uv` with `astral-sh/setup-uv`. The bootstrap needs `uv` on PATH to set up the Python kernel.
+- Runs `prime-agent --prime-agent-bootstrap` on every night (the venv is not cached: its `bin/python` links into uv's Python
+  directory outside the venv) with `PRIME_AGENT_KERNEL_VENV` and
+  `PRIME_AGENT_CODING_AGENT_DIR` set to runner-temp paths, then checks that `bin/python` exists.
+- Exports `PRIME_AGENT_KERNEL_VENV` through `$GITHUB_ENV`. The rig forwards it to the daemon, which runs with a
+  scrubbed environment and a throwaway HOME, so it cannot find a venv under the runner's real home.
+- Without the venv, `rlm_spawn_creates_a_child` fails at once and prints the bootstrap command, instead of waiting
+  60 s for a child that can never appear. A timeout prints the tail of the daemon and worker logs.
+
+`PI_OFFLINE=1` stays set for the daemon. It gates package network operations only; the kernel bootstrap does not
+read it, so the bootstrap runs outside the daemon and the daemon needs no network.

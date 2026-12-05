@@ -20,6 +20,8 @@ use support::scenarios::{attach, create_session, prompt};
 
 /// Environment variable that opts in to the kernel suite.
 const KERNEL_ENV: &str = "DIRIGENT_PRIME_KERNEL";
+/// Environment variable naming the kernel venv that `prime-agent --prime-agent-bootstrap` created.
+const KERNEL_VENV_ENV: &str = "PRIME_AGENT_KERNEL_VENV";
 /// How long the tree may take to appear.
 const TREE_BUDGET: Duration = Duration::from_secs(60);
 
@@ -44,6 +46,27 @@ fn opted_in() -> bool {
     true
 }
 
+/// Fails fast when the kernel venv is missing. Without it the sub-agent kernel never starts, so no child can
+/// appear and the test would only wait out `TREE_BUDGET`. `PRIME_AGENT_KERNEL_VENV` must name the venv that the
+/// bootstrap created, and its `bin/python` must exist.
+fn require_kernel_venv(binary: &std::path::Path) {
+    let bootstrap = format!(
+        "PRIME_AGENT_KERNEL_VENV=<venv> PRIME_AGENT_CODING_AGENT_DIR=<dir> {} --prime-agent-bootstrap",
+        binary.display()
+    );
+    let Some(venv) = std::env::var_os(KERNEL_VENV_ENV).filter(|value| !value.is_empty()) else {
+        panic!(
+            "{KERNEL_VENV_ENV} is not set; the kernel suite needs the venv. Bootstrap it with: {bootstrap}"
+        );
+    };
+    let python = std::path::PathBuf::from(&venv).join("bin").join("python");
+    assert!(
+        python.exists(),
+        "kernel venv has no python at {}; bootstrap it with: {bootstrap}",
+        python.display()
+    );
+}
+
 /// A faux `python_repl` call to `rlm.spawn` creates one child under the parent in `get_rlm_children`.
 #[tokio::test]
 #[ignore = "needs DIRIGENT_PRIME_BIN and DIRIGENT_PRIME_KERNEL=1; needs the kernel venv"]
@@ -51,6 +74,11 @@ async fn rlm_spawn_creates_a_child() {
     if !opted_in() {
         return;
     }
+    let Some(binary) = RealPrime::binary() else {
+        support::skip("DIRIGENT_PRIME_BIN is not set");
+        return;
+    };
+    require_kernel_venv(&binary);
     let Some(prime) = RealPrime::start().await else {
         support::skip("DIRIGENT_PRIME_BIN is not set");
         return;
@@ -70,6 +98,11 @@ async fn rlm_spawn_creates_a_child() {
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    let list = children.as_array().expect("get_rlm_children returned no child within 60 s");
+    let Some(list) = children.as_array() else {
+        panic!(
+            "get_rlm_children returned no child within 60 s. Daemon and worker logs (last 40 lines each):\n{}",
+            prime.log_tail(40)
+        );
+    };
     assert_eq!(list.len(), 1, "expected one child: {children}");
 }

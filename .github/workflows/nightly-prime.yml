@@ -45,6 +45,23 @@ jobs:
           echo "DIRIGENT_PRIME_BIN=$bin" >> "$GITHUB_ENV"
       - name: Real-binary suite
         run: cargo test -p dirigent-drivers --features test-seams --test prime_real -- --ignored --test-threads=1
+      - uses: astral-sh/setup-uv@v5
+      # No cache for the venv: `--prime-agent-bootstrap` builds it with `uv python install --managed-python --relocatable`,
+      # so its `bin/python` points into uv's own Python directory outside the venv. A cache of the venv alone
+      # restores a dangling link on every later night.
+      - name: Bootstrap the Prime kernel venv
+        run: |
+          set -euo pipefail
+          venv="$RUNNER_TEMP/prime-kernel-venv"
+          agent_dir="$RUNNER_TEMP/prime-agent-dir"
+          mkdir -p "$agent_dir"
+          PRIME_AGENT_KERNEL_VENV="$venv" PRIME_AGENT_CODING_AGENT_DIR="$agent_dir" \
+            "$DIRIGENT_PRIME_BIN" --prime-agent-bootstrap
+          test -x "$venv/bin/python" || { echo "kernel venv has no python at $venv/bin/python" >&2; exit 1; }
+      - name: Export the kernel venv path
+        run: |
+          test -x "$RUNNER_TEMP/prime-kernel-venv/bin/python" || { echo "kernel venv missing; bootstrap did not run" >&2; exit 1; }
+          echo "PRIME_AGENT_KERNEL_VENV=$RUNNER_TEMP/prime-kernel-venv" >> "$GITHUB_ENV"
       - name: Kernel suite (opt-in)
         env:
           DIRIGENT_PRIME_KERNEL: "1"

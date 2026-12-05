@@ -87,12 +87,16 @@ pub(super) fn validate(
     };
     let transport = match (raw.remote, raw.container) {
         (Some(_), Some(_)) => return Err(bad("`remote` and `container` cannot be combined")),
-        (Some(remote), None) => Transport::Ssh(SshTarget {
-            destination: remote.ssh,
-            program: remote.program.unwrap_or_else(|| program.clone()),
-            known_hosts: remote.known_hosts,
-            control_dir: remote.control_dir,
-        }),
+        (Some(remote), None) => {
+            let target = SshTarget {
+                destination: remote.ssh,
+                program: remote.program.unwrap_or_else(|| program.clone()),
+                known_hosts: remote.known_hosts,
+                control_dir: remote.control_dir,
+            };
+            target.check_control_path().map_err(|error| bad(&error.to_string()))?;
+            Transport::Ssh(target)
+        }
         (None, Some(container)) => Transport::Docker { container },
         (None, None) => Transport::Local,
     };

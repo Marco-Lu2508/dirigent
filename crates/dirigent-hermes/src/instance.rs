@@ -133,6 +133,9 @@ impl HermesInstance {
     }
 
     async fn connect(&self, state: &mut State) -> Result<Arc<GatewayClient>, HermesError> {
+        if let Transport::Ssh(target) = &self.cfg.transport {
+            target.check_control_path()?;
+        }
         if state.endpoint.is_some() {
             match self.open_socket(state).await {
                 Ok(client) => return Ok(client),

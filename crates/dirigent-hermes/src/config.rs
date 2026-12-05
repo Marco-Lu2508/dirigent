@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use crate::error::HermesError;
+
 /// One configured Hermes installation (an `[[agents]]` entry with `protocol = "hermes"`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HermesInstanceConfig {
@@ -64,4 +66,40 @@ pub struct SshTarget {
     pub known_hosts: PathBuf,
     /// Directory that holds the `ControlMaster` sockets (`%C` names).
     pub control_dir: PathBuf,
+}
+
+/// Bytes `ssh` appends to the configured directory: `/`, the 40-character `%C` hash and the `.` plus 16 random
+/// characters of the temporary name it binds before renaming the socket.
+const CONTROL_PATH_SUFFIX_LEN: usize = 1 + 40 + 1 + 16;
+
+/// The longest Unix socket path, terminating NUL included (`sun_path`): 108 on Linux, 104 on the BSDs and macOS.
+const SUN_PATH_LEN: usize = if cfg!(target_os = "linux") { 108 } else { 104 };
+
+impl SshTarget {
+    /// The length in bytes of the longest `ControlPath` socket name `ssh` will bind in [`Self::control_dir`].
+    #[must_use]
+    pub fn control_path_len(&self) -> usize {
+        self.control_dir.as_os_str().len() + CONTROL_PATH_SUFFIX_LEN
+    }
+
+    /// Checks that the `ControlMaster` socket path fits into a Unix socket address. `ssh` would otherwise exit 255
+    /// with `unix_listener: path ... too long for Unix domain socket` on every call.
+    ///
+    /// # Errors
+    ///
+    /// [`HermesError::Ssh`] naming the length, the limit and the advice to use a shorter directory.
+    pub fn check_control_path(&self) -> Result<(), HermesError> {
+        let len = self.control_path_len();
+        if len < SUN_PATH_LEN {
+            return Ok(());
+        }
+        let longest_dir = SUN_PATH_LEN - 1 - CONTROL_PATH_SUFFIX_LEN;
+        Err(HermesError::Ssh(format!(
+            "control_dir `{}` is too long: the ControlMaster socket path would take {len} bytes, but a Unix socket \
+             path holds at most {} bytes; use a directory of at most {longest_dir} bytes (for example under /tmp \
+             or /var/lib/dirigent)",
+            self.control_dir.display(),
+            SUN_PATH_LEN - 1,
+        )))
+    }
 }

@@ -134,3 +134,41 @@ Acceptance tests:
 8. `[M]` pass the project path instead of the copy: test 4 fails. `[M]` drop `env_clear()`: test 3 fails.
 
 Done when: tests pass; `cargo clippy -p dirigent-server -- -D warnings`; gates for `dirigent-server`.
+
+## ED18 Save conflict and reload flow on the server (Haiku; S; wave 6; needs: ED14, ED9)
+
+Creates: `crates/dirigent-server/tests/files_conflict.rs`. Protocol types are not touched here (ED2 owns `overwrite`).
+Modifies: `crates/dirigent-server/src/files/save.rs` (ED14 file; this task owns the conflict branch only: adds the `current` body on 409).
+
+Behaviour:
+- A 409 from `FILES_SAVE` carries `{ "code": "Conflict", "current": FileVersion }` (no contents, D10).
+- Save with `overwrite: true` in the request body (field `overwrite: bool`, `#[serde(default)]`, added to `FilesSaveRequest` in ED2 so the contract change stays in one task) skips the version check and writes; this is the only way the UI can force a write after a conflict.
+- Without the field, behaviour is unchanged (ED14 test 4 still passes).
+
+Acceptance tests:
+1. Stale save gives 409 with `current` whose `sha256_hex` equals the SHA-256 of the on-disk bytes.
+2. The 409 body has no `text` key (asserted by JSON key set).
+3. Save with `overwrite: true` after the same stale version writes the new bytes and returns 200 with the new version.
+4. Reload flow: after a 409, `FILES_OPEN` returns the on-disk text and a version that a following save accepts.
+5. `[M]` return `text` in the 409 body: test 2 fails. `[M]` make `overwrite` skip the temp-file write: test 3 fails (bytes not written).
+
+Done when: tests pass; `cargo clippy -p dirigent-server -- -D warnings`; gates for `dirigent-server`.
+
+## ED19 Search and files integration: index wiring and rebuild on project change (Sonnet; M; wave 6; needs: ED13, ED8, ED16)
+
+Creates: `crates/dirigent-server/src/search/index_map.rs`, `crates/dirigent-server/tests/search_index_wiring.rs`.
+Modifies: `crates/dirigent-server/src/search/mod.rs`, `crates/dirigent-server/src/files/roots.rs` (ED13 file; this task adds the index creation on project registration, nothing else).
+
+Behaviour:
+- On project registration, an `IndexHandle` is created and a background build starts (`spawn_blocking`). On removal, the index and its `notify` watcher are dropped.
+- The index is created lazily on first `SEARCH_*` or `FILES_LIST` call if the registration hook did not run (startup order safety); both paths use the same constructor, so there is one index per root.
+- `FILES_LIST` passes `|p| handle.ignored(p)` (ED7) when the index exists.
+
+Acceptance tests:
+1. Register project; within 3 s `SEARCH_INDEX_STATUS` reports `files` equal to the number of files and `building false`.
+2. Two concurrent first calls to `SEARCH_INDEX_STATUS` for the same project create one index (asserted by a counter under `cfg(test)`).
+3. Remove project: the watcher is dropped (asserted by the counter of live watchers under `cfg(test)` returning 0).
+4. `FILES_LIST` of a gitignored directory marks its entries `ignored true`.
+5. `[M]` create one index per request instead of per root: test 2 fails.
+
+Done when: tests pass; `cargo clippy -p dirigent-server -- -D warnings`; gates for `dirigent-server`.

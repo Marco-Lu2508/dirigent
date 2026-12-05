@@ -106,7 +106,7 @@ Behaviour:
 - `SearchOptions::default()` gives `max_file_bytes 2_097_152`, `max_results 10_000`, `include` and `exclude` empty, `regex`, `case_sensitive`, `whole_word` false.
 - `FilesSettings { office_converter: Option<String> }`, default `None`. `validate`: if set, the path is absolute and at most 4096 characters.
 - Request and response structs in `api/files.rs` and `api/search.rs`: `FilesListRequest { root, path }`, `FilesPathRequest { root, path }`,
-  `FilesListResponse { entries }`, `FilesOpenResponse { snapshot, text }`, `FilesSaveRequest { root, path, text, expected, line_ending }`,
+  `FilesListResponse { entries }`, `FilesOpenResponse { snapshot, text }`, `FilesSaveRequest { root, path, text, expected, line_ending, overwrite }` (`overwrite: bool`, `#[serde(default)]`, used by ED18),
   `FilesSaveResponse { version }`, `FilesHighlightRequest { root, path, from_line, to_line }`, `HighlightResponse { spans }`,
   `MarkdownPreview { html }`, `OfficePreview { kind, html_or_text, note }`, `SearchFilesRequest { root, query, limit }`,
   `SearchFilesResponse { matches }`, `SearchContentRequest { root, query, options }`, `SearchStartResponse { search_id }`,

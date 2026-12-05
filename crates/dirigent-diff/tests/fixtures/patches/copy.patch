@@ -1,0 +1,11 @@
+diff --git a/src/a.rs b/src/b.rs
+similarity index 90%
+copy from src/a.rs
+copy to src/b.rs
+index 1111111..2222222 100644
+--- a/src/a.rs
++++ b/src/b.rs
+@@ -1,2 +1,2 @@
+ keep
+-old
++new

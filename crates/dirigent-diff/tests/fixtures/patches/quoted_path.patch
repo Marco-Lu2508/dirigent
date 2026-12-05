@@ -1,0 +1,7 @@
+diff --git "a/tab\tname.txt" "b/tab\tname.txt"
+index 1111111..2222222 100644
+--- "a/tab\tname.txt"
++++ "b/tab\tname.txt"
+@@ -1 +1 @@
+-old
++new

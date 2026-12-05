@@ -1,0 +1,22 @@
+[package]
+name = "dirigent-term"
+description = "Server-side terminal sessions for Dirigent: PTY spawn, VT emulation, screen-diff frames, environment scrubbing and the working-directory guard."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-types.workspace = true
+alacritty_terminal.workspace = true
+pty-process.workspace = true
+rustix.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

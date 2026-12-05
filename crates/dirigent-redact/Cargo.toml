@@ -1,0 +1,13 @@
+[package]
+name = "dirigent-redact"
+description = "Secret redaction for Dirigent: secret-shaped text, sensitive field values and exact secret sets. Pure functions, no dependencies."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true

@@ -118,6 +118,11 @@ impl Repo {
         &self.root
     }
 
+    /// The runner this handle was opened with; crate-internal operations build their own call specs from it.
+    pub(crate) fn runner(&self) -> &GitRunner {
+        &self.runner
+    }
+
     /// Runs `git <args>` with the repository as working directory. A non-zero exit becomes an error
     /// classified by [`GitError::from_stderr`].
     pub(crate) async fn out(&self, items: &[&str], spec: RunSpec) -> Result<RawOutput, GitError> {

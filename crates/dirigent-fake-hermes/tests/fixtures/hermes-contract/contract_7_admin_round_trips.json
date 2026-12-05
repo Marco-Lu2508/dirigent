@@ -1,0 +1,377 @@
+[
+  {
+    "channel": "http",
+    "method": "PUT",
+    "request": {
+      "body": {
+        "enabled": false,
+        "name": "contract-synthetic-skill"
+      },
+      "path": "/api/skills/toggle"
+    },
+    "response": {
+      "body": {
+        "enabled": false,
+        "name": "contract-synthetic-skill",
+        "ok": true
+      },
+      "status": 200
+    }
+  },
+  {
+    "channel": "http",
+    "method": "POST",
+    "request": {
+      "body": {
+        "name": "contract-synthetic-job",
+        "prompt": "synthetic contract prompt",
+        "schedule": "0 0 1 1 *"
+      },
+      "path": "/api/cron/jobs"
+    },
+    "response": {
+      "body": {
+        "base_url": null,
+        "context_from": null,
+        "created_at": "<timestamp>",
+        "deliver": "local",
+        "enabled": true,
+        "enabled_toolsets": null,
+        "failure_streak": 0,
+        "hermes_home": "<temp-path>",
+        "id": "<id>",
+        "is_default_profile": true,
+        "last_delivery_error": null,
+        "last_delivery_unverified": null,
+        "last_error": null,
+        "last_failure": null,
+        "last_run_at": null,
+        "last_status": null,
+        "model": null,
+        "monitor_script": null,
+        "monitor_state": null,
+        "monitor_url": null,
+        "name": "contract-synthetic-job",
+        "next_run_at": "<timestamp>",
+        "no_agent": false,
+        "origin": null,
+        "paused_at": null,
+        "paused_reason": null,
+        "profile": "default",
+        "profile_name": "default",
+        "prompt": "synthetic contract prompt",
+        "provider": null,
+        "repeat": {
+          "completed": 0,
+          "times": null
+        },
+        "schedule": {
+          "display": "0 0 1 1 *",
+          "expr": "0 0 1 1 *",
+          "kind": "cron"
+        },
+        "schedule_display": "0 0 1 1 *",
+        "scheduler_heartbeat_age_s": "<timestamp>",
+        "script": null,
+        "skill": null,
+        "skills": [],
+        "state": "scheduled",
+        "workdir": null
+      },
+      "status": 200
+    }
+  },
+  {
+    "channel": "http",
+    "method": "GET",
+    "request": {
+      "body": null,
+      "path": "/api/cron/jobs"
+    },
+    "response": {
+      "body": [
+        {
+          "base_url": null,
+          "context_from": null,
+          "created_at": "<timestamp>",
+          "deliver": "local",
+          "enabled": true,
+          "enabled_toolsets": null,
+          "failure_streak": 0,
+          "hermes_home": "<temp-path>",
+          "id": "<id>",
+          "is_default_profile": true,
+          "last_delivery_error": null,
+          "last_delivery_unverified": null,
+          "last_error": null,
+          "last_failure": null,
+          "last_run_at": null,
+          "last_status": null,
+          "latest_execution": null,
+          "live_execution": null,
+          "model": null,
+          "monitor_script": null,
+          "monitor_state": null,
+          "monitor_url": null,
+          "name": "contract-synthetic-job",
+          "next_run_at": "<timestamp>",
+          "no_agent": false,
+          "origin": null,
+          "paused_at": null,
+          "paused_reason": null,
+          "profile": "default",
+          "profile_name": "default",
+          "prompt": "synthetic contract prompt",
+          "provider": null,
+          "repeat": {
+            "completed": 0,
+            "times": null
+          },
+          "schedule": {
+            "display": "0 0 1 1 *",
+            "expr": "0 0 1 1 *",
+            "kind": "cron"
+          },
+          "schedule_display": "0 0 1 1 *",
+          "scheduler_heartbeat_age_s": "<timestamp>",
+          "script": null,
+          "skill": null,
+          "skills": [],
+          "state": "scheduled",
+          "workdir": null
+        }
+      ],
+      "status": 200
+    }
+  },
+  {
+    "channel": "http",
+    "method": "DELETE",
+    "request": {
+      "body": null,
+      "path": "/api/cron/jobs/<id>"
+    },
+    "response": {
+      "body": {
+        "ok": true
+      },
+      "status": 200
+    }
+  },
+  {
+    "channel": "http",
+    "method": "GET",
+    "request": {
+      "body": null,
+      "path": "/api/learning/graph"
+    },
+    "response": {
+      "body": {
+        "clusters": [
+          {
+            "category": "memory",
+            "count": 1
+          }
+        ],
+        "edges": [],
+        "memory": [
+          {
+            "body": "contract-synthetic-memory entry",
+            "fingerprint": "1cb08578b117",
+            "source": "memory",
+            "timestamp": "<timestamp>",
+            "title": "contract-synthetic-memory entry"
+          }
+        ],
+        "nodes": [
+          {
+            "category": "memory",
+            "createdBy": "memory",
+            "id": "<id>",
+            "kind": "memory",
+            "label": "contract-synthetic-memory entry",
+            "memorySource": "memory",
+            "pinned": false,
+            "state": "active",
+            "timestamp": "<timestamp>",
+            "useCount": 0
+          }
+        ],
+        "stats": {
+          "agent_created": 0,
+          "categories": 0,
+          "edges_per_node": 0.0,
+          "isolated_pct": 100.0,
+          "learned_skills": 0,
+          "linked_nodes": 0,
+          "memory_nodes": 1,
+          "memory_skill_edges": 0,
+          "nodes": 0,
+          "related_edges": 0,
+          "top_categories": [],
+          "used": 0
+        }
+      },
+      "status": 200
+    }
+  },
+  {
+    "channel": "http",
+    "method": "GET",
+    "request": {
+      "body": null,
+      "path": "/api/learning/node?id=memory%3Amemory%3A0%3A1cb08578b117"
+    },
+    "response": {
+      "body": {
+        "content": "contract-synthetic-memory entry",
+        "id": "<id>",
+        "kind": "memory",
+        "label": "contract-synthetic-memory entry",
+        "ok": true
+      },
+      "status": 200
+    }
+  },
+  {
+    "channel": "http",
+    "method": "PUT",
+    "request": {
+      "body": {
+        "content": "contract-synthetic-memory edited",
+        "id": "<id>"
+      },
+      "path": "/api/learning/node"
+    },
+    "response": {
+      "body": {
+        "message": "updated memory in MEMORY.md",
+        "ok": true
+      },
+      "status": 200
+    }
+  },
+  {
+    "channel": "http",
+    "method": "GET",
+    "request": {
+      "body": null,
+      "path": "/api/learning/graph"
+    },
+    "response": {
+      "body": {
+        "clusters": [
+          {
+            "category": "memory",
+            "count": 1
+          }
+        ],
+        "edges": [],
+        "memory": [
+          {
+            "body": "contract-synthetic-memory edited",
+            "fingerprint": "21adbc516501",
+            "source": "memory",
+            "timestamp": "<timestamp>",
+            "title": "contract-synthetic-memory edited"
+          }
+        ],
+        "nodes": [
+          {
+            "category": "memory",
+            "createdBy": "memory",
+            "id": "<id>",
+            "kind": "memory",
+            "label": "contract-synthetic-memory edited",
+            "memorySource": "memory",
+            "pinned": false,
+            "state": "active",
+            "timestamp": "<timestamp>",
+            "useCount": 0
+          }
+        ],
+        "stats": {
+          "agent_created": 0,
+          "categories": 0,
+          "edges_per_node": 0.0,
+          "isolated_pct": 100.0,
+          "learned_skills": 0,
+          "linked_nodes": 0,
+          "memory_nodes": 1,
+          "memory_skill_edges": 0,
+          "nodes": 0,
+          "related_edges": 0,
+          "top_categories": [],
+          "used": 0
+        }
+      },
+      "status": 200
+    }
+  },
+  {
+    "channel": "http",
+    "method": "GET",
+    "request": {
+      "body": null,
+      "path": "/api/learning/node?id=memory%3Amemory%3A0%3A21adbc516501"
+    },
+    "response": {
+      "body": {
+        "content": "contract-synthetic-memory edited",
+        "id": "<id>",
+        "kind": "memory",
+        "label": "contract-synthetic-memory edited",
+        "ok": true
+      },
+      "status": 200
+    }
+  },
+  {
+    "channel": "http",
+    "method": "DELETE",
+    "request": {
+      "body": {
+        "id": "<id>"
+      },
+      "path": "/api/learning/node"
+    },
+    "response": {
+      "body": {
+        "message": "deleted memory from MEMORY.md",
+        "ok": true
+      },
+      "status": 200
+    }
+  },
+  {
+    "channel": "http",
+    "method": "GET",
+    "request": {
+      "body": null,
+      "path": "/api/learning/graph"
+    },
+    "response": {
+      "body": {
+        "clusters": [],
+        "edges": [],
+        "memory": [],
+        "nodes": [],
+        "stats": {
+          "agent_created": 0,
+          "categories": 0,
+          "edges_per_node": 0.0,
+          "isolated_pct": 100.0,
+          "learned_skills": 0,
+          "linked_nodes": 0,
+          "memory_nodes": 0,
+          "memory_skill_edges": 0,
+          "nodes": 0,
+          "related_edges": 0,
+          "top_categories": [],
+          "used": 0
+        }
+      },
+      "status": 200
+    }
+  }
+]

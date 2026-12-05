@@ -1,0 +1,860 @@
+[
+  {
+    "channel": "acp",
+    "direction": "outgoing",
+    "frame": {
+      "id": "<id>",
+      "jsonrpc": "2.0",
+      "method": "initialize",
+      "params": {
+        "clientCapabilities": {
+          "auth": {
+            "terminal": true
+          },
+          "fs": {
+            "readTextFile": true,
+            "writeTextFile": true
+          },
+          "session": {
+            "compaction": {}
+          },
+          "terminal": false
+        },
+        "protocolVersion": 1
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "id": "<id>",
+      "jsonrpc": "2.0",
+      "result": {
+        "agentCapabilities": {
+          "loadSession": true,
+          "promptCapabilities": {
+            "image": true
+          },
+          "sessionCapabilities": {
+            "fork": {},
+            "list": {},
+            "resume": {}
+          }
+        },
+        "agentInfo": {
+          "name": "hermes-agent",
+          "version": "<version>"
+        },
+        "authMethods": [
+          {
+            "description": "Authenticate Hermes using the currently configured custom runtime credentials.",
+            "id": "<id>",
+            "name": "custom runtime credentials"
+          },
+          {
+            "args": [
+              "--setup"
+            ],
+            "description": "Open Hermes' interactive model/provider setup in a terminal. Use this when Hermes has not been configured on this machine yet.",
+            "id": "<id>",
+            "name": "Configure Hermes provider",
+            "type": "terminal"
+          }
+        ],
+        "protocolVersion": 1
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "outgoing",
+    "frame": {
+      "id": "<id>",
+      "jsonrpc": "2.0",
+      "method": "session/new",
+      "params": {
+        "cwd": "<temp-path>",
+        "mcpServers": []
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "id": "<id>",
+      "jsonrpc": "2.0",
+      "result": {
+        "_meta": {
+          "hermes": {
+            "sessionProvenance": {
+              "acpSessionId": "<id>",
+              "compressionDepth": 0,
+              "currentHermesSessionId": "<id>",
+              "parentHermesSessionId": null,
+              "rootHermesSessionId": "<id>",
+              "sessionKind": "root"
+            }
+          }
+        },
+        "configOptions": [
+          {
+            "category": "mode",
+            "currentValue": "ask",
+            "id": "<id>",
+            "name": "Edits",
+            "options": [
+              {
+                "name": "Default",
+                "value": "ask"
+              },
+              {
+                "name": "Accept Edits",
+                "value": "workspace_session"
+              },
+              {
+                "name": "Don't Ask",
+                "value": "session"
+              }
+            ],
+            "type": "select"
+          },
+          {
+            "category": "model",
+            "currentValue": "custom:dirigent-fake:fake-a",
+            "id": "<id>",
+            "name": "Model",
+            "options": [
+              {
+                "name": "fake-a",
+                "value": "custom:dirigent-fake:fake-a"
+              },
+              {
+                "name": "fake-b",
+                "value": "custom:dirigent-fake:fake-b"
+              }
+            ],
+            "type": "select"
+          },
+          {
+            "category": "thought_level",
+            "currentValue": "default",
+            "id": "<id>",
+            "name": "Reasoning effort",
+            "options": [
+              {
+                "name": "default",
+                "value": "default"
+              },
+              {
+                "name": "none",
+                "value": "none"
+              },
+              {
+                "name": "minimal",
+                "value": "minimal"
+              },
+              {
+                "name": "low",
+                "value": "low"
+              },
+              {
+                "name": "medium",
+                "value": "medium"
+              },
+              {
+                "name": "high",
+                "value": "high"
+              },
+              {
+                "name": "xhigh",
+                "value": "xhigh"
+              },
+              {
+                "name": "max",
+                "value": "max"
+              },
+              {
+                "name": "ultra",
+                "value": "ultra"
+              }
+            ],
+            "type": "select"
+          }
+        ],
+        "models": {
+          "availableModels": [
+            {
+              "description": "Provider: dirigent-fake • current",
+              "modelId": "custom:dirigent-fake:fake-a",
+              "name": "fake-a"
+            },
+            {
+              "description": "Provider: dirigent-fake",
+              "modelId": "custom:dirigent-fake:fake-b",
+              "name": "fake-b"
+            }
+          ],
+          "currentModelId": "custom:dirigent-fake:fake-a"
+        },
+        "modes": {
+          "availableModes": [
+            {
+              "description": "Ask before edits.",
+              "id": "<id>",
+              "name": "Default"
+            },
+            {
+              "description": "Auto-allow workspace and temp-dir edits; still asks for sensitive paths.",
+              "id": "<id>",
+              "name": "Accept Edits"
+            },
+            {
+              "description": "Auto-allow file edits for this session except sensitive paths.",
+              "id": "<id>",
+              "name": "Don't Ask"
+            }
+          ],
+          "currentModeId": "default"
+        },
+        "sessionId": "<id>"
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "availableCommands": [
+            {
+              "description": "List available commands",
+              "name": "help"
+            },
+            {
+              "description": "Show current model and provider, or switch models",
+              "input": {
+                "hint": "model name to switch to"
+              },
+              "name": "model"
+            },
+            {
+              "description": "List available tools",
+              "name": "tools"
+            },
+            {
+              "description": "Show conversation context usage",
+              "name": "context"
+            },
+            {
+              "description": "Clear conversation history",
+              "name": "reset"
+            },
+            {
+              "description": "Compress conversation context",
+              "name": "compress"
+            },
+            {
+              "description": "Inject guidance into the currently running agent turn",
+              "input": {
+                "hint": "guidance for the active turn"
+              },
+              "name": "steer"
+            },
+            {
+              "description": "Queue a prompt to run after the current turn finishes",
+              "input": {
+                "hint": "prompt to run next"
+              },
+              "name": "queue"
+            },
+            {
+              "description": "Show token usage and rate limits",
+              "name": "usage"
+            },
+            {
+              "description": "Show session, model, token, and context info",
+              "name": "status"
+            },
+            {
+              "description": "Show Hermes version",
+              "name": "version"
+            },
+            {
+              "description": "Show or set the session title",
+              "input": {
+                "hint": "new title"
+              },
+              "name": "title"
+            },
+            {
+              "description": "Remove the last N user turns and their replies",
+              "input": {
+                "hint": "number of turns"
+              },
+              "name": "undo"
+            },
+            {
+              "description": "Resend the last user message",
+              "name": "retry"
+            }
+          ],
+          "sessionUpdate": "available_commands_update"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "outgoing",
+    "frame": {
+      "id": "<id>",
+      "jsonrpc": "2.0",
+      "method": "session/prompt",
+      "params": {
+        "prompt": [
+          {
+            "text": "ask me which colour",
+            "type": "text"
+          }
+        ],
+        "sessionId": "<id>"
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "configOptions": [
+            {
+              "category": "mode",
+              "currentValue": "ask",
+              "id": "<id>",
+              "name": "Edits",
+              "options": [
+                {
+                  "name": "Default",
+                  "value": "ask"
+                },
+                {
+                  "name": "Accept Edits",
+                  "value": "workspace_session"
+                },
+                {
+                  "name": "Don't Ask",
+                  "value": "session"
+                }
+              ],
+              "type": "select"
+            },
+            {
+              "category": "model",
+              "currentValue": "custom:dirigent-fake:fake-a",
+              "id": "<id>",
+              "name": "Model",
+              "options": [
+                {
+                  "name": "fake-a",
+                  "value": "custom:dirigent-fake:fake-a"
+                },
+                {
+                  "name": "fake-b",
+                  "value": "custom:dirigent-fake:fake-b"
+                }
+              ],
+              "type": "select"
+            },
+            {
+              "category": "thought_level",
+              "currentValue": "default",
+              "id": "<id>",
+              "name": "Reasoning effort",
+              "options": [
+                {
+                  "name": "default",
+                  "value": "default"
+                },
+                {
+                  "name": "none",
+                  "value": "none"
+                },
+                {
+                  "name": "minimal",
+                  "value": "minimal"
+                },
+                {
+                  "name": "low",
+                  "value": "low"
+                },
+                {
+                  "name": "medium",
+                  "value": "medium"
+                },
+                {
+                  "name": "high",
+                  "value": "high"
+                },
+                {
+                  "name": "xhigh",
+                  "value": "xhigh"
+                },
+                {
+                  "name": "max",
+                  "value": "max"
+                },
+                {
+                  "name": "ultra",
+                  "value": "ultra"
+                }
+              ],
+              "type": "select"
+            }
+          ],
+          "sessionUpdate": "config_option_update"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "title": "ask me which colour",
+          "updatedAt": "<timestamp>"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "content": [
+            {
+              "content": {
+                "text": "{\n  \"questions\": [\n    {\n      \"choices\": [\n        \"blue\",\n        \"red\"\n      ],\n      \"question\": \"Which colour?\"\n    }\n  ]\n}",
+                "type": "text"
+              },
+              "type": "content"
+            }
+          ],
+          "kind": "other",
+          "locations": [],
+          "sessionUpdate": "tool_call",
+          "title": "clarify: Which colour?",
+          "toolCallId": "<id>"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "id": 0,
+      "jsonrpc": "2.0",
+      "method": "session/request_permission",
+      "params": {
+        "options": [
+          {
+            "kind": "allow_once",
+            "name": "blue (Recommended)",
+            "optionId": "choice-0"
+          },
+          {
+            "kind": "allow_once",
+            "name": "red",
+            "optionId": "choice-1"
+          },
+          {
+            "kind": "reject_once",
+            "name": "Skip",
+            "optionId": "skip"
+          }
+        ],
+        "sessionId": "<id>",
+        "toolCall": {
+          "content": [
+            {
+              "content": {
+                "text": "Which colour?",
+                "type": "text"
+              },
+              "type": "content"
+            }
+          ],
+          "kind": "other",
+          "rawInput": {
+            "choices": [
+              "blue (Recommended)",
+              "red"
+            ],
+            "question": "Which colour?"
+          },
+          "status": "pending",
+          "title": "Which colour?",
+          "toolCallId": "<id>"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "outgoing",
+    "frame": {
+      "id": 0,
+      "jsonrpc": "2.0",
+      "result": {
+        "outcome": {
+          "optionId": "choice-0",
+          "outcome": "selected"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "sessionUpdate": "tool_call_update",
+          "status": "completed",
+          "toolCallId": "<id>"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "content": [
+            {
+              "content": {
+                "text": "clarify result\n- **responses:** 1 item\n  1.\n    - **question:** Which colour?\n    - **choices_offered:** 2 items\n      1. blue\n      2. red\n    - **status:** answered\n    - **user_response:** blue\n- **outcome:** submitted",
+                "type": "text"
+              },
+              "type": "content"
+            }
+          ],
+          "kind": "other",
+          "sessionUpdate": "tool_call_update",
+          "status": "completed",
+          "toolCallId": "<id>"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "sessionUpdate": "usage_update",
+          "size": 256000,
+          "used": 0
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "content": {
+            "text": "\n\nBlue it is.",
+            "type": "text"
+          },
+          "messageId": "<id>",
+          "sessionUpdate": "agent_message_chunk"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "configOptions": [
+            {
+              "category": "mode",
+              "currentValue": "ask",
+              "id": "<id>",
+              "name": "Edits",
+              "options": [
+                {
+                  "name": "Default",
+                  "value": "ask"
+                },
+                {
+                  "name": "Accept Edits",
+                  "value": "workspace_session"
+                },
+                {
+                  "name": "Don't Ask",
+                  "value": "session"
+                }
+              ],
+              "type": "select"
+            },
+            {
+              "category": "model",
+              "currentValue": "custom:dirigent-fake:fake-a",
+              "id": "<id>",
+              "name": "Model",
+              "options": [
+                {
+                  "name": "fake-a",
+                  "value": "custom:dirigent-fake:fake-a"
+                },
+                {
+                  "name": "fake-b",
+                  "value": "custom:dirigent-fake:fake-b"
+                }
+              ],
+              "type": "select"
+            },
+            {
+              "category": "thought_level",
+              "currentValue": "default",
+              "id": "<id>",
+              "name": "Reasoning effort",
+              "options": [
+                {
+                  "name": "default",
+                  "value": "default"
+                },
+                {
+                  "name": "none",
+                  "value": "none"
+                },
+                {
+                  "name": "minimal",
+                  "value": "minimal"
+                },
+                {
+                  "name": "low",
+                  "value": "low"
+                },
+                {
+                  "name": "medium",
+                  "value": "medium"
+                },
+                {
+                  "name": "high",
+                  "value": "high"
+                },
+                {
+                  "name": "xhigh",
+                  "value": "xhigh"
+                },
+                {
+                  "name": "max",
+                  "value": "max"
+                },
+                {
+                  "name": "ultra",
+                  "value": "ultra"
+                }
+              ],
+              "type": "select"
+            }
+          ],
+          "sessionUpdate": "config_option_update"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "configOptions": [
+            {
+              "category": "mode",
+              "currentValue": "ask",
+              "id": "<id>",
+              "name": "Edits",
+              "options": [
+                {
+                  "name": "Default",
+                  "value": "ask"
+                },
+                {
+                  "name": "Accept Edits",
+                  "value": "workspace_session"
+                },
+                {
+                  "name": "Don't Ask",
+                  "value": "session"
+                }
+              ],
+              "type": "select"
+            },
+            {
+              "category": "model",
+              "currentValue": "custom:dirigent-fake:fake-a",
+              "id": "<id>",
+              "name": "Model",
+              "options": [
+                {
+                  "name": "fake-a",
+                  "value": "custom:dirigent-fake:fake-a"
+                },
+                {
+                  "name": "fake-b",
+                  "value": "custom:dirigent-fake:fake-b"
+                }
+              ],
+              "type": "select"
+            },
+            {
+              "category": "thought_level",
+              "currentValue": "default",
+              "id": "<id>",
+              "name": "Reasoning effort",
+              "options": [
+                {
+                  "name": "default",
+                  "value": "default"
+                },
+                {
+                  "name": "none",
+                  "value": "none"
+                },
+                {
+                  "name": "minimal",
+                  "value": "minimal"
+                },
+                {
+                  "name": "low",
+                  "value": "low"
+                },
+                {
+                  "name": "medium",
+                  "value": "medium"
+                },
+                {
+                  "name": "high",
+                  "value": "high"
+                },
+                {
+                  "name": "xhigh",
+                  "value": "xhigh"
+                },
+                {
+                  "name": "max",
+                  "value": "max"
+                },
+                {
+                  "name": "ultra",
+                  "value": "ultra"
+                }
+              ],
+              "type": "select"
+            }
+          ],
+          "sessionUpdate": "config_option_update"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "sessionUpdate": "session_info_update",
+          "title": "Fake session title",
+          "updatedAt": "<timestamp>"
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "jsonrpc": "2.0",
+      "method": "session/update",
+      "params": {
+        "sessionId": "<id>",
+        "update": {
+          "sessionUpdate": "usage_update",
+          "size": 256000,
+          "used": 0
+        }
+      }
+    }
+  },
+  {
+    "channel": "acp",
+    "direction": "incoming",
+    "frame": {
+      "id": "<id>",
+      "jsonrpc": "2.0",
+      "result": {
+        "stopReason": "end_turn",
+        "usage": {
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "totalTokens": 0
+        }
+      }
+    }
+  }
+]

@@ -27,20 +27,7 @@ pub(crate) struct Resolved {
 /// 404 for an unknown project or session, 403 for a folder outside the allowed roots or a symlink that leaves them,
 /// 400 for a folder that is not a repository, a folder that is not a directory, or a worktree that is not listed.
 pub(crate) async fn resolve(state: &AppState, reference: &RepoRef) -> Result<Resolved, HttpError> {
-    let (folder, worktree) = match reference {
-        RepoRef::Project { project_id, worktree } => {
-            let store = state.store.clone();
-            let id = project_id.clone();
-            let project = blocking(move || store.get_project(&id))
-                .await?
-                .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "project not found"))?;
-            (PathBuf::from(project.path), worktree.clone())
-        }
-        RepoRef::Session { session_id, worktree } => {
-            let cwd = session_cwd(state, session_id).await?;
-            (cwd, worktree.clone())
-        }
-    };
+    let (folder, worktree) = target_folder(state, reference).await?;
     let folder = canonical_dir(&folder).await?;
     check_allowed(state, reference, &folder).await?;
     let repo = open(state, &folder).await?;
@@ -58,6 +45,42 @@ pub(crate) async fn resolve(state: &AppState, reference: &RepoRef) -> Result<Res
         }
     }
     Err(HttpError::new(ErrorCode::BadRequest, "worktree is not a worktree of this repository"))
+}
+
+/// The canonical allowed folder of `reference` without opening it as a repository (used by `init`). A worktree
+/// reference is refused: a worktree belongs to an existing repository.
+///
+/// # Errors
+/// The errors of [`resolve`] for the folder, 400 when the reference names a worktree.
+pub(crate) async fn resolve_folder(state: &AppState, reference: &RepoRef) -> Result<PathBuf, HttpError> {
+    let (folder, worktree) = target_folder(state, reference).await?;
+    if worktree.is_some() {
+        return Err(HttpError::new(ErrorCode::BadRequest, "a worktree cannot be initialised"));
+    }
+    let folder = canonical_dir(&folder).await?;
+    check_allowed(state, reference, &folder).await?;
+    Ok(folder)
+}
+
+/// The folder a reference points at (not yet canonical) and its worktree, from the store.
+async fn target_folder(
+    state: &AppState,
+    reference: &RepoRef,
+) -> Result<(PathBuf, Option<String>), HttpError> {
+    match reference {
+        RepoRef::Project { project_id, worktree } => {
+            let store = state.store.clone();
+            let id = project_id.clone();
+            let project = blocking(move || store.get_project(&id))
+                .await?
+                .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "project not found"))?;
+            Ok((PathBuf::from(project.path), worktree.clone()))
+        }
+        RepoRef::Session { session_id, worktree } => {
+            let cwd = session_cwd(state, session_id).await?;
+            Ok((cwd, worktree.clone()))
+        }
+    }
 }
 
 /// The working directory of a session, from the store.

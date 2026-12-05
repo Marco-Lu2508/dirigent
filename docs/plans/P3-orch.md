@@ -2,8 +2,9 @@
 
 Scope: MA-02 (delegation), MA-03 (agent-created sessions), MA-04 (tasks), MA-08 (ask-user). MA-01 activity view, MA-05
 automations, MA-06 personal agent and MA-07 heartbeats share the same scheduler and kill switch but are planned elsewhere
-in phase 3. Task files: [P3-orch-tasks-1.md](P3-orch-tasks-1.md) (CO0-CO6), [P3-orch-tasks-2.md](P3-orch-tasks-2.md)
-(CO7-CO12, waves, file ownership). Model of format: [P2-git.md](P2-git.md) and [P2-git-tasks-1.md](P2-git-tasks-1.md).
+in phase 3. Task files: [P3-orch-tasks-1.md](P3-orch-tasks-1.md) (CO0-CO4), [P3-orch-tasks-2.md](P3-orch-tasks-2.md)
+(CO5-CO7), [P3-orch-tasks-3.md](P3-orch-tasks-3.md) (CO8-CO9), [P3-orch-tasks-4.md](P3-orch-tasks-4.md) (CO10-CO12),
+[P3-orch-tasks-5.md](P3-orch-tasks-5.md) (CO13, task table, waves, file ownership, open questions). Model of format: [P2-git.md](P2-git.md) and [P2-git-tasks-1.md](P2-git-tasks-1.md).
 Dependencies on phase 2 are cited by task id: worktrees GIT12, worktree routes GIT22, merge engine GIT4, git service GIT18.
 
 ## 1. Findings from the code (paths checked in this worktree)
@@ -219,4 +220,4 @@ Benchmarks run on the 4-core, 8 GB machine of ARCHITECTURE section 7; CI fails o
 
 ## 10. Open product questions
 
-See the numbered list at the end of [P3-orch-tasks-2.md](P3-orch-tasks-2.md#open-product-questions).
+See the numbered list at the end of [P3-orch-tasks-5.md](P3-orch-tasks-5.md#open-product-questions).

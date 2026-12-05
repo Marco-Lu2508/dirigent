@@ -11,6 +11,7 @@
 # Env:     SANDBOX_CLI       docker or podman (default: podman, else docker)
 #          SANDBOX_IMAGE     image to run (default: docker.io/library/debian:stable-slim)
 #          SANDBOX_ENDPOINT  engine endpoint for part B, e.g. unix:///run/user/1000/podman/podman.sock
+#                            or tcp://127.0.0.1:2375 for a docker-in-docker sidecar (plain TCP is allowed for loopback only)
 #          DIRIGENT_URL      base URL of a running Dirigent for part B, e.g. http://127.0.0.1:3080
 #          DIRIGENT_TOKEN    its access token (required with DIRIGENT_URL)
 set -euo pipefail
@@ -100,7 +101,10 @@ status="$(cat "$work/status")"
 pass "the host Docker socket is refused as an endpoint (HTTP $status)"
 
 # The real endpoint: apply it, then run the mount round trip.
-post /api/v1/settings/update "{\"patch\":{\"sandbox\":{\"mode\":\"on\",\"endpoint\":\"$SANDBOX_ENDPOINT\",\"image\":\"$image\"}}}" >/dev/null
+# A plain tcp:// endpoint (a docker-in-docker sidecar on loopback) needs the explicit allowance; unix:// and TLS do not.
+plain_tcp=false
+case "$SANDBOX_ENDPOINT" in tcp://127.0.0.1:* | tcp://localhost:* | tcp://\[::1\]:*) plain_tcp=true ;; esac
+post /api/v1/settings/update "{\"patch\":{\"sandbox\":{\"mode\":\"on\",\"endpoint\":\"$SANDBOX_ENDPOINT\",\"allow_plain_tcp\":$plain_tcp,\"image\":\"$image\"}}}" >/dev/null
 [[ "$(cat "$work/status")" == 200 ]] || die "settings refused the endpoint $SANDBOX_ENDPOINT: $(cat "$work/body")"
 report="$(post /api/v1/sandbox/check '{}')"
 [[ "$(cat "$work/status")" == 200 ]] || die "sandbox/check failed (HTTP $(cat "$work/status")): $report"

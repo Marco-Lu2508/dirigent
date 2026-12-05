@@ -33,6 +33,8 @@ pub struct ServerConfig {
     pub history_env: Option<dirigent_history::SourceEnv>,
     /// Read-only directories that offline installs of catalog agents may take artifacts from (`DIRIGENT_SEED_DIR`).
     pub seed_dirs: Vec<PathBuf>,
+    /// Runtime settings of the git service: program, hook policy, timeouts and limits.
+    pub git: dirigent_git::GitConfig,
 }
 
 impl ServerConfig {
@@ -40,8 +42,11 @@ impl ServerConfig {
     /// insecure cookies disabled, no proxy trust, the data directory as default working directory and a 30-day TTL.
     #[must_use]
     pub fn new(data_dir: PathBuf) -> Self {
+        let git =
+            dirigent_git::GitConfig { home: data_dir.join("git-home"), ..dirigent_git::GitConfig::default() };
         Self {
             listen: SocketAddr::from(([127, 0, 0, 1], 3080)),
+            git,
             default_cwd: data_dir.clone(),
             data_dir,
             access_token: None,

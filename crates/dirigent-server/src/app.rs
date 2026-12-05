@@ -60,6 +60,8 @@ pub struct AppParts {
     pub catalog: Option<Arc<CatalogService>>,
     /// Containers for sandboxed sessions; present exactly when the catalog is.
     pub sandbox: Option<Arc<crate::catalog::SandboxHub>>,
+    /// The git service: repository resolution, change events and the trusted roots.
+    pub git: Arc<crate::git::GitService>,
 }
 
 impl AppState {
@@ -150,6 +152,8 @@ impl AppState {
         ));
         let exports_root = config.data_dir.join("exports");
         let export_ttl = config.export_token_ttl;
+        let git =
+            crate::git::GitService::new(dirigent_git::GitRunner::new(config.git.clone()), Arc::clone(&hub));
         let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,
@@ -162,6 +166,7 @@ impl AppState {
             exports: Arc::new(crate::exports::ExportStore::with_ttl(exports_root, export_ttl)),
             catalog,
             sandbox,
+            git,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -207,6 +212,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::attachments::router())
         .merge(crate::catalog::router())
         .merge(crate::fork::router())
+        .merge(crate::git::router())
         .merge(crate::history::router())
         .merge(crate::lifecycle::router())
         .merge(crate::passthrough::router())

@@ -93,6 +93,7 @@ pub fn all_hooks() -> Vec<Arc<dyn SessionHook>> {
         crate::activity::hook(),
         crate::queue::hook(),
         crate::history::hook(),
+        crate::git::hook(),
     ]
 }
 

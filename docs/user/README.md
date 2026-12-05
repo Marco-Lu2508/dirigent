@@ -14,3 +14,5 @@ Dirigent, not for the developer building it.
 - [Fork](fork.md): start a new session from an earlier reply, with the context of the original.
 - [Agents](agents.md): the agent catalog, installs, pins and updates, offline and seed directories, sign-in, and the
   `dirigent agents` command.
+- [Git](git.md): the Git panel's tabs, staging, commits, branches, stash, worktrees, log, and what is not in this release.
+- [Diff and merge](diff-and-merge.md): split and inline diffs, word and whitespace options, truncated and binary files, and the merge editor.

@@ -150,7 +150,7 @@ async fn hunk_out_of_range_is_invalid_input() {
 #[tokio::test]
 async fn discard_preview_changes_nothing_and_discard_follows_the_rules() {
     let fx = FixtureRepo::new();
-    for name in ["a.txt", "b.txt", "k.txt"] {
+    for name in ["a.txt", "b.txt", "k.txt", "t.txt"] {
         fx.write_bytes(name, b"base\n");
     }
     let _ = fx.git(&["add", "-A"]);
@@ -183,10 +183,25 @@ async fn discard_preview_changes_nothing_and_discard_follows_the_rules() {
     assert!(fx.root().join("u.txt").exists());
     assert_eq!(fx.git(&["diff", "--cached", "--name-only"]), "");
 
-    // With include_untracked: the untracked file goes; the clean tracked k.txt is not cleaned.
-    repo.discard(&strings(&["k.txt", "u.txt"]), true).await.unwrap();
+    // With include_untracked: the untracked file goes; the clean tracked k.txt and t.txt are not cleaned.
+    // t.txt is unmodified and sits in the same list; both keep their bytes, their HEAD entry and their tracking.
+    let head_before = fx.git(&["rev-parse", "HEAD"]);
+    fx.write_bytes("u.txt", b"u\n"); // recreated: the discard above removed it
+    repo.discard(&strings(&["k.txt", "t.txt", "u.txt"]), true).await.unwrap();
     assert!(!fx.root().join("u.txt").exists());
-    assert!(fx.root().join("k.txt").exists(), "a tracked clean path must not be removed");
+    assert_eq!(std::fs::read_to_string(fx.root().join("k.txt")).unwrap(), "base\n");
+    assert_eq!(std::fs::read_to_string(fx.root().join("t.txt")).unwrap(), "base\n");
+    assert_eq!(
+        fx.git(&["ls-files", "--", "k.txt", "t.txt"]),
+        "k.txt\nt.txt\n",
+        "tracked paths must stay tracked"
+    );
+    assert_eq!(fx.git(&["rev-parse", "HEAD"]), head_before);
+    assert_eq!(
+        fx.git(&["status", "--porcelain"]),
+        "",
+        "clean tracked paths must not appear as changed or untracked"
+    );
 }
 
 #[tokio::test]

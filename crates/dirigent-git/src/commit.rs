@@ -111,7 +111,7 @@ impl Repo {
         }
         let raw = self.git_raw(argv, Some(req.message.clone().into_bytes()), true).await?;
         if raw.code != Some(0) {
-            if let Err(e) = self.unstage(&first_time).await {
+            if let Err(e) = self.unstage_own(&first_time).await {
                 tracing::warn!(target: "git", "could not unstage after a refused commit: {e}");
             }
             return Err(GitError::Failed {
@@ -188,7 +188,7 @@ impl Repo {
     }
 
     /// Removes `names` from the index again. On an unborn branch `restore` cannot run, so `rm --cached` does it.
-    async fn unstage(&self, names: &[String]) -> Result<(), GitError> {
+    async fn unstage_own(&self, names: &[String]) -> Result<(), GitError> {
         if names.is_empty() {
             return Ok(());
         }

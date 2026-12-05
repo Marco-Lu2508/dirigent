@@ -78,6 +78,10 @@ pub fn compare_in(dir: &Path, name: &str, steps: &[Value]) {
     let recorded: Value =
         serde_json::from_str(&text).unwrap_or_else(|e| panic!("parse {}: {e}", path.display()));
     let live: Vec<Value> = canonical_order(steps).iter().map(normalise).collect();
+    let recorded = match recorded {
+        Value::Array(items) => Value::Array(collapse_polls(&items)),
+        other => other,
+    };
     if let Some(report) = diff(&recorded, &Value::Array(live)) {
         panic!("{}: {report}", path.display());
     }
@@ -101,13 +105,30 @@ fn polling_exchange(step: &Value) -> bool {
     step["channel"] == "rpc" && step["method"].as_str().is_some_and(|m| POLLING_METHODS.contains(&m))
 }
 
-/// The steps without repeated polls: of several identical polling exchanges (same channel, method, request and
-/// response, adjacent or not) only the first stays. A poll with another response is a different step and stays.
+/// True for a polling answer that reports nothing: every value of the response is empty (`{"delegations": [],
+/// "subagents": []}`). Whether such a poll fits into a run at all depends on how long the run takes (a run under one
+/// second has none), so an empty poll is not part of the contract, not even once.
+fn idle_poll(step: &Value) -> bool {
+    polling_exchange(step)
+        && step["response"].as_object().is_some_and(|fields| {
+            fields.values().all(|v| {
+                v.is_null()
+                    || v.as_array().is_some_and(Vec::is_empty)
+                    || v.as_object().is_some_and(serde_json::Map::is_empty)
+            })
+        })
+}
+
+/// The steps without idle polls, and of several identical polls that report something (same channel, method, request
+/// and response, adjacent or not) only the first stays. A poll with another response is a different step and stays.
 #[must_use]
 pub fn collapse_polls(steps: &[Value]) -> Vec<Value> {
     let mut seen: Vec<Value> = Vec::new();
     let mut out = Vec::with_capacity(steps.len());
     for step in steps {
+        if idle_poll(step) {
+            continue;
+        }
         if polling_exchange(step) {
             let key = normalise(step);
             if seen.contains(&key) {

@@ -725,16 +725,5 @@
         }
       }
     }
-  },
-  {
-    "channel": "rpc",
-    "method": "subagent.list",
-    "request": {
-      "session_id": "<id>"
-    },
-    "response": {
-      "delegations": [],
-      "subagents": []
-    }
   }
 ]

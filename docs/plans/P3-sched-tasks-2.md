@@ -1,7 +1,7 @@
-# P3 scheduling tasks, part 2: heartbeats, personal agent, Web Push (CS7-CS14)
+# P3 scheduling tasks, part 2: heartbeat read path, heartbeat commands, personal store (CS7-CS9)
 
 Design: [P3-sched.md](P3-sched.md) (D1-D10, layout section 3, routes section 5, security section 6).
-Part 1: [P3-sched-tasks-1.md](P3-sched-tasks-1.md) (CS0-CS6). Rules for every task are the same as in part 1.
+Part 1: [P3-sched-tasks-1.md](P3-sched-tasks-1.md) (CS0-CS6). Part 3: [P3-sched-tasks-3.md](P3-sched-tasks-3.md) (CS10-CS12). Parts 4-5: [P3-sched-tasks-4.md](P3-sched-tasks-4.md) (CS13-CS14), [P3-sched-tasks-5.md](P3-sched-tasks-5.md) (CS15-CS16, wave and ownership tables). Rules for every task are the same as in part 1.
 
 Additional rules for part 2:
 
@@ -14,12 +14,10 @@ Additional rules for part 2:
 
 | Wave | Tasks | Model | Size | Owns (exclusive) |
 |---|---|---|---|---|
-| 5 | CS7 (Prime and Hermes read path), CS8 (heartbeat and goal commands), CS9 (personal store and memory files) | Haiku, Haiku, Sonnet | M, M, M | `heartbeat.rs`; `personal/memory.rs`; `personal/mod.rs` |
-| 6 | CS10 (personal turns, hand-off, compaction), CS12 (push store and notifier) | Sonnet, Sonnet | M, M | `personal/mod.rs` (CS10 only); `notify.rs` |
-| 7 | CS11 (ADR 0003 and worker text), CS13 (UI heartbeats, schedules, personal, push), CS14 (bench and docs) | Haiku, Haiku, Haiku | S, L, S | `docs/adr/0003-service-worker.md`; `crates/dirigent-ui/src/{schedules,personal,push}/`; `docs/user/schedules.md` |
+| 5 | CS7 (Prime and Hermes read path), CS9 (personal store and memory files) | Haiku, Sonnet | M, M | `heartbeat.rs`; `personal/mod.rs`, `personal/memory.rs` |
+| 6 | CS8 (heartbeat and goal commands) | Haiku | M | `heartbeat/` (moved from CS7's file) |
 
-CS10 and CS8 both want Prime-side code paths: CS8 owns `heartbeat.rs`'s write functions, CS10 never touches `heartbeat.rs`.
-CS12 is Sonnet because it owns the subscription and fan-out path that the server calls from turn-end events.
+CS8 needs CS7's read code, so it is in wave 6, not 5. Waves 6-9 for the rest of the plan: see tasks-5 (ownership table).
 
 ## CS7 Prime and Hermes read path into the merged list (Haiku; M; wave 5; needs: CS6)
 
@@ -50,14 +48,16 @@ Acceptance tests:
 
 Done when: tests 1-5 pass; clippy clean for `dirigent-sched`; `cargo test -p dirigent-fake-prime` passes.
 
-## CS8 Heartbeat and goal commands through the Prime driver (Haiku; M; wave 5; needs: CS7)
+## CS8 Heartbeat and goal commands through the Prime driver (Haiku; M; wave 6; needs: CS7)
 
 Creates: `crates/dirigent-sched/src/heartbeat/commands.rs` (module `heartbeat` becomes a directory: `heartbeat/mod.rs` holds
 the CS7 read code and `pub mod commands;`), `crates/dirigent-sched/tests/heartbeat_commands.rs`.
 Modifies: `crates/dirigent-sched/src/heartbeat.rs` moves to `heartbeat/mod.rs` (git mv in the same commit).
-Modifies: `crates/dirigent-drivers/src/prime/admin.rs` only if a new `HeartbeatCommand` variant is missing; the variants
-`Set`, `Update` (pause/resume) and `Manage` (stop) already map to `HeartbeatSet`, `HeartbeatUpdate`, `HeartbeatManage`. If a variant
-is missing, the task stops and reports (it must not edit drivers without its own task, see risk R2).
+Modifies: none in `dirigent-drivers`. Verified in `crates/dirigent-drivers/src/prime/admin.rs`: `HeartbeatCommand` (in
+`crates/dirigent-types/src/extras.rs:170`) has `Set`, `Pause`, `Resume`, `Clear`, `Get`, mapped by `heartbeat_command`
+(`admin.rs:233`) to `HeartbeatSet`, `HeartbeatUpdate` (`pause`/`resume`/`clear`), `HeartbeatGet`. Stop is not a
+`HeartbeatCommand`: it goes through `AgentRequest::ScheduleAction { action: Stop }` to `Command::HeartbeatManage`
+(`admin.rs:134-148`). If any of these is missing at build time, the task stops and reports (risk R2).
 
 Behaviour:
 - `pub async fn set(driver, agent, session: Option<SessionId>, draft: HeartbeatDraft) -> Result<ScheduledJob, SchedError>`

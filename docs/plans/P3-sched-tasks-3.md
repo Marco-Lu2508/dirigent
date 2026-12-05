@@ -2,7 +2,7 @@
 
 Design: [P3-sched.md](P3-sched.md) (D1-D10, layout section 3, types section 4, routes section 5, security section 6).
 Part 1: [P3-sched-tasks-1.md](P3-sched-tasks-1.md) (CS0-CS6). Part 2: [P3-sched-tasks-2.md](P3-sched-tasks-2.md) (CS7-CS9).
-Part 4: [P3-sched-tasks-4.md](P3-sched-tasks-4.md) (CS13-CS16, wave table and file-ownership table for all tasks).
+Parts 4-5: [P3-sched-tasks-4.md](P3-sched-tasks-4.md) (CS13-CS14), [P3-sched-tasks-5.md](P3-sched-tasks-5.md) (CS15-CS16, wave and ownership tables).
 
 Rules for every task are the same as in part 1. Additional rules for part 3:
 
@@ -14,11 +14,11 @@ Rules for every task are the same as in part 1. Additional rules for part 3:
 
 | Wave | Tasks | Model | Size | Owns (exclusive within the wave) |
 |---|---|---|---|---|
-| 6 | CS10 (personal turns, hand-off, compaction), CS12 (push store, notifier, server hook) | Sonnet, Sonnet | M, M | `personal/mod.rs`, `personal/memory.rs` (CS10); `notify.rs`, `crates/dirigent-server/src/agent_events.rs` (CS12) |
-| 7 | CS11 (ADR 0003 and worker), CS15 (server routes, see part 4) | Haiku, Haiku | S, M | `docs/adr/0003-service-worker.md`, worker file (CS11); `crates/dirigent-server/src/{schedules_api,personal_api,push_api}.rs` (CS15) |
+| 6 | CS10 (personal turns, hand-off, compaction), CS12 (push store, notifier, server hook) | Sonnet, Sonnet | M, M | `personal/mod.rs`, `personal/handoff.rs`, `personal/memory.rs` (CS10); `notify.rs`, `migrations.rs` entry, `agent_events.rs` (CS12) |
+| 7 | CS11 (ADR 0003 and worker) | Haiku | S | `docs/adr/0003-service-worker.md`, `sw.js`, `tests/sw_contract.rs` |
 
 CS11 is in wave 7 because the worker file is referenced by CS12's push payload contract only as a name, not as code.
-Full ownership table: part 4.
+CS15 (server routes) is wave 7 too, see tasks-5. Full ownership table: tasks-5.
 
 ## CS10 Personal turns, hand-off and compaction (Sonnet; M; wave 6; needs: CS9)
 
@@ -104,8 +104,7 @@ Acceptance tests:
 
 Done when: tests 1-4 and 6 pass; the ADR is linked from `docs/adr/` if an index exists.
 
-## CS12 Push subscriptions, VAPID and the notifier (Sonnet; M; wave 6; needs: CS9 (secrets scope), CS10 (turn-end event
-shape))
+## CS12 Push subscriptions, VAPID and the notifier (Sonnet; M; wave 6; needs: CS9)
 
 Creates: `crates/dirigent-sched/src/notify.rs` (replaces the empty module from CS0; under 230 lines),
 `crates/dirigent-sched/tests/notify.rs`, `crates/dirigent-store/migrations/0NNN_push.sql` (`NNN` is the next free number;

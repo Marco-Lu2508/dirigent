@@ -13,6 +13,7 @@ use crate::attach::{AttachButton, AttachmentTray};
 use crate::composer_input::{ComposerInput, KeyInfo, chord_matches, is_mac};
 use crate::context::{CompactButton, ContextMeter};
 use crate::controls::ControlsBar;
+use crate::git::WorktreeSwitcher;
 use crate::queue_view::QueueView;
 
 /// What a key press or button asks the composer to do.
@@ -277,6 +278,7 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
             <div class="composer-footer">
             <AttachButton ctx=ctx entries=attachments />
             <ControlsBar ctx=ctx />
+            <WorktreeSwitcher ctx=ctx />
             <ContextMeter ctx=ctx />
             <CompactButton ctx=ctx />
                 <div class="composer-actions">

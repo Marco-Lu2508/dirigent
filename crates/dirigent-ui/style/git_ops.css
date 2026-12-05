@@ -1,1 +1,41 @@
-/* Stub: styles of the git_ops screen arrive with their owning task. */
+/* Worktrees tab, worktree switcher and the operation banner. */
+
+.git-worktrees .git-worktree-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0;
+}
+
+.git-worktrees form.git-card {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+}
+
+.git-badge {
+    font-size: 0.75rem;
+    padding: 0 0.35rem;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+}
+
+.git-operation {
+    display: grid;
+    gap: 0.5rem;
+    border-left: 3px solid var(--warn, #b58900);
+}
+
+.git-operation-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.git-worktree-switch {
+    max-width: 14rem;
+}
+
+.git-worktree-switch[hidden] {
+    display: none;
+}

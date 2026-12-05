@@ -1,1 +1,143 @@
-/* Stub: styles of the diff screen arrive with their owning task. */
+/* Diff view and image diff. Colours come from the tokens in main.css and theme.css. */
+
+.diff-view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  min-width: 0;
+}
+
+.diff-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75em;
+  font-size: 0.9em;
+}
+
+.diff-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5em;
+}
+
+.diff-path {
+  overflow-wrap: anywhere;
+}
+
+.diff-counts {
+  color: var(--muted, inherit);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The scroll container. Rows are 20 px high; ROW_HEIGHT_PX in diff_vm.rs must match. */
+.diff-scroll {
+  max-height: 60vh;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 20px;
+  border: 1px solid var(--border, currentColor);
+  border-radius: 4px;
+}
+
+.diff-row {
+  display: flex;
+  min-height: 20px;
+  white-space: pre;
+}
+
+.diff-row.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.diff-row .gutter {
+  flex: 0 0 4em;
+  padding: 0 0.5em;
+  text-align: right;
+  user-select: none;
+  opacity: 0.6;
+}
+
+.diff-row .sign {
+  flex: 0 0 1.2em;
+  text-align: center;
+  user-select: none;
+}
+
+.diff-row .code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diff-row .cell {
+  display: flex;
+  min-width: 0;
+}
+
+.diff-row .cell.empty {
+  background: var(--surface-2, transparent);
+}
+
+.diff-added {
+  background: color-mix(in srgb, var(--ok, #2e7d32) 18%, transparent);
+}
+
+.diff-removed {
+  background: color-mix(in srgb, var(--danger, #c62828) 18%, transparent);
+}
+
+.diff-hunk {
+  background: var(--surface-2, transparent);
+  font-weight: 600;
+  align-items: center;
+}
+
+.diff-row mark {
+  background: color-mix(in srgb, currentColor 25%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.hunk-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 0.25em;
+  padding-right: 0.5em;
+}
+
+.diff-details > summary {
+  cursor: pointer;
+  padding: 0.25em 0;
+}
+
+.image-diff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1em;
+}
+
+.image-side {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25em;
+  max-width: 100%;
+}
+
+.image-side img {
+  max-width: min(100%, 480px);
+  max-height: 360px;
+  image-rendering: auto;
+  border: 1px solid var(--border, currentColor);
+}
+
+.image-side figcaption {
+  font-size: 0.85em;
+  opacity: 0.7;
+}

@@ -77,7 +77,7 @@ impl AcpProbe {
         opts: ProbeOptions,
     ) -> Result<ProbeReport, AcpError> {
         let deadline = Instant::now() + opts.timeout;
-        let opened = Link::open(&command, &cwd, opts.new_session, false, deadline).await;
+        let opened = Link::open(&command, &cwd, opts.new_session, false, deadline, true).await;
         let (mut link, mut report) = opened?;
         link.finish().await;
         report.stderr_tail = link.tail.snapshot();
@@ -88,6 +88,8 @@ impl AcpProbe {
 /// One agent process with one ACP connection.
 pub(crate) struct Link {
     child: Child,
+    /// The process group the agent leads, when it was started in one. `finish` kills the whole group.
+    group: Option<u32>,
     pub(crate) tail: Arc<StderrTail>,
     capture: Option<JoinHandle<()>>,
     task: JoinHandle<()>,
@@ -96,16 +98,19 @@ pub(crate) struct Link {
 
 impl Link {
     /// Spawns the agent and runs the handshake before `deadline`. With `serve`, the connection stays open and
-    /// answers [`Op`]s afterwards. On failure the process is gone.
+    /// answers [`Op`]s afterwards. With `group`, the agent leads its own process group, which `finish` kills with
+    /// it. On failure the process is gone.
     pub(crate) async fn open(
         command: &AgentCommand,
         cwd: &std::path::Path,
         new_session: bool,
         serve: bool,
         deadline: Instant,
+        group: bool,
     ) -> Result<(Link, ProbeReport), AcpError> {
         let cwd = tokio::fs::canonicalize(cwd).await.map_err(AcpError::Spawn)?;
-        let mut child = spawn_agent(command, &cwd).await?;
+        let mut child = spawn_agent(command, &cwd, group).await?;
+        let group = if group { child.id() } else { None };
         let (Some(stdin), Some(stdout), Some(stderr_pipe)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
@@ -131,7 +136,7 @@ impl Link {
                 })
                 .await;
         });
-        let mut link = Link { child, tail, capture, task, ops };
+        let mut link = Link { child, group, tail, capture, task, ops };
         let remaining = deadline.saturating_duration_since(Instant::now());
         let cause = match timeout(remaining, report_rx).await {
             Ok(Ok(Ok(mut report))) => {
@@ -149,11 +154,23 @@ impl Link {
     /// Ends the connection and the process and waits until it is gone and stderr is read.
     pub(crate) async fn finish(&mut self) {
         self.task.abort();
+        kill_group(self.group);
         let _ = self.child.kill().await;
         if let Some(capture) = self.capture.take() {
             let _ = timeout(EXIT_WAIT, capture).await;
         }
     }
+}
+
+/// Sends SIGKILL to a process group the agent led: the agent and every process it started that stayed in it.
+/// A process that called `setsid` leaves the group and is not reached here; the CLI reports those instead.
+fn kill_group(group: Option<u32>) {
+    #[cfg(unix)]
+    if let Some(pid) = group.and_then(|id| i32::try_from(id).ok()).and_then(rustix::process::Pid::from_raw) {
+        let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
+    }
+    #[cfg(not(unix))]
+    let _ = group;
 }
 
 /// Sends `initialize` and, when asked, `session/new`, and maps the answers.

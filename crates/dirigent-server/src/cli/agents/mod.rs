@@ -6,10 +6,12 @@
 //! write to a [`Terminal`] and return the exit code, so tests drive them in process.
 
 mod check;
+mod confirm;
 mod env;
 mod install;
 mod list;
 mod login;
+mod orphans;
 mod prefetch;
 
 use std::io::Write;
@@ -52,8 +54,9 @@ pub enum AgentsCommand {
         json: bool,
     },
     /// Check agents up to a level (0 files, 1 `--version`, 2 handshake, 3 sign-in). Exits 1 when a check fails.
+    /// A missing system-only entry is skipped under `--all`; `--confirm <id>` accepts an entry's install confirmation.
     Check(CheckArgs),
-    /// Install the version the catalog pins.
+    /// Install the version the catalog pins. An install that needs a confirmation needs `--confirm <id>`.
     Install(InstallArgs),
     /// Download the artifacts of agents into a seed directory for offline installs.
     Prefetch(PrefetchArgs),

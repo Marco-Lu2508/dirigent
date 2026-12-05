@@ -1,11 +1,14 @@
 //! `dirigent agents check`.
 
+use std::io::Write;
+
 use clap::Args;
-use dirigent_catalog::{InstallOptions, NoEvents};
 use dirigent_types::catalog::{AgentStatus, Availability, CheckStatus, PreflightLevel};
 use dirigent_types::{AgentSpec, AgentState};
 use serde::Serialize;
 
+use super::confirm::install_confirmed;
+use super::orphans::detached_pids;
 use super::{AgentsEnv, Terminal, table};
 
 /// Arguments of `agents check`.
@@ -17,6 +20,10 @@ pub struct CheckArgs {
     /// Install entries that are not installed yet, then check them.
     #[arg(long)]
     pub install: bool,
+    /// Accept the confirmation of this entry's install (repeatable). Confirmation is per entry; its text is echoed
+    /// to stderr as `confirmed <id>: <text>`.
+    #[arg(long = "confirm", value_name = "ID")]
+    pub confirm: Vec<String>,
     /// How deep to check: 0 files and runtimes, 1 `--version`, 2 ACP handshake, 3 sign-in state.
     #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u8).range(0..=3))]
     pub level: u8,
@@ -41,13 +48,26 @@ fn word<T: Serialize>(value: &T) -> String {
 
 /// Checks the selected entries and prints one row per entry. Returns 1 when any entry is not ready or has a
 /// failed check, else 0. A signed-out agent at level 3 is reported, not failed: sign-in is the user's step.
+/// With `--install`, a system-only entry that is not named on the command line is a skip row, not a failure.
 pub(super) async fn check(args: &CheckArgs, env: &AgentsEnv, term: &mut Terminal<'_>) -> anyhow::Result<u8> {
     let selected = env.select(args.all, &args.ids)?;
     let level = level_of(args.level);
     let mut rows = Vec::new();
-    let mut failed = 0_usize;
+    let (mut failed, mut skipped) = (0_usize, 0_usize);
     for (spec, state) in &selected {
-        let (status, install_error) = checked(env, spec, state, level, args.install).await;
+        let (status, install_error) = checked(env, spec, state, level, args, term.err).await;
+        let named = args.ids.iter().any(|id| id == spec.id.as_str());
+        if args.install && spec.install.is_empty() && !named && missing(&status) {
+            skipped += 1;
+            rows.push(vec![
+                spec.id.to_string(),
+                "skip".to_owned(),
+                word(&status.availability),
+                "-".to_owned(),
+                format!("system install needed: {}", system_hint(spec)),
+            ]);
+            continue;
+        }
         let problems = problems(&status, install_error);
         if !problems.is_empty() {
             failed += 1;
@@ -63,31 +83,58 @@ pub(super) async fn check(args: &CheckArgs, env: &AgentsEnv, term: &mut Terminal
             status.installed_version.clone().unwrap_or_else(|| "-".to_owned()),
             note,
         ]);
+        report_detached(env, spec, term.err)?;
     }
     table(term.out, &rows)?;
-    writeln!(term.err, "{} of {} agents passed", selected.len() - failed, selected.len())?;
+    let passed = selected.len() - failed - skipped;
+    writeln!(term.err, "{passed} of {} agents passed, {skipped} skipped", selected.len())?;
     Ok(u8::from(failed > 0))
 }
 
-/// Runs the check; with `install`, installs a missing entry first. Returns the status and the install error.
+/// True when the entry is not installed (or lacks its runtime), which `--install` would repair.
+fn missing(status: &AgentStatus) -> bool {
+    matches!(status.availability, Availability::NeedsInstall | Availability::NeedsRuntime)
+}
+
+/// The command or the page that installs a system-only entry, for the skip row.
+fn system_hint(spec: &AgentSpec) -> String {
+    spec.system
+        .as_ref()
+        .and_then(|s| s.cmd.clone().or_else(|| s.install_url.clone()))
+        .unwrap_or_else(|| "-".to_owned())
+}
+
+/// Prints one note when a process still runs from the checked agent's install directory after its probe, the way a
+/// daemon the agent detached itself does. Prints nothing when none is found (Linux only).
+fn report_detached(env: &AgentsEnv, spec: &AgentSpec, err: &mut dyn Write) -> anyhow::Result<()> {
+    let dir = env.installer.layout().agent_dir(&spec.id);
+    let pids = detached_pids(&dir);
+    if !pids.is_empty() {
+        let list: Vec<String> = pids.iter().map(u32::to_string).collect();
+        writeln!(err, "a detached {} daemon may still run: {}", spec.id, list.join(", "))?;
+    }
+    Ok(())
+}
+
+/// Runs the check; with `--install`, installs a missing entry first. Returns the status and the install error.
 async fn checked(
     env: &AgentsEnv,
     spec: &AgentSpec,
     state: &AgentState,
     level: PreflightLevel,
-    install: bool,
+    args: &CheckArgs,
+    err: &mut dyn Write,
 ) -> (AgentStatus, Option<String>) {
     let mut status = env.preflight.run(spec, state, level).await;
-    let missing = matches!(status.availability, Availability::NeedsInstall | Availability::NeedsRuntime);
-    if !(install && missing && !spec.install.is_empty()) {
+    if !(args.install && missing(&status) && !spec.install.is_empty()) {
         return (status, None);
     }
-    match env.installer.install(spec, InstallOptions::default(), None, &NoEvents).await {
+    match install_confirmed(env, spec, false, &args.confirm, err).await {
         Ok(_) => {
             status = env.preflight.run(spec, state, level).await;
             (status, None)
         }
-        Err(err) => (status, Some(format!("install failed: {err}"))),
+        Err(error) => (status, Some(format!("install failed: {error}"))),
     }
 }
 

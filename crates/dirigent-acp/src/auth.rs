@@ -37,7 +37,7 @@ impl AcpAuth {
     /// [`AcpError::Spawn`] or [`AcpError::Initialize`] as for [`crate::AcpProbe::run`].
     pub async fn connect(command: AgentCommand, cwd: PathBuf) -> Result<(AcpAuth, ProbeReport), AcpError> {
         let deadline = Instant::now() + CONNECT_TIMEOUT;
-        let (link, report) = Link::open(&command, &cwd, true, true, deadline).await?;
+        let (link, report) = Link::open(&command, &cwd, true, true, deadline, false).await?;
         Ok((AcpAuth { link }, report))
     }
 

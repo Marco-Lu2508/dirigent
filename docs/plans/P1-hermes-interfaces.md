@@ -1,7 +1,9 @@
 # P1 Hermes reference: verified machine interfaces of Hermes Agent
 
 Companion to [P1-hermes.md](P1-hermes.md). Verified on 2026-11-30 against Hermes Agent **v0.23.3** (upstream
-`caafe538`, MIT, Copyright (c) 2025 Nous Research) installed at `/opt/hermes`. Paths are relative to the Hermes source
+`caafe538`, MIT, Copyright (c) 2025 Nous Research) installed at `/opt/hermes`. The contract suite pins this build by
+git commit (`caafe5389ae585ef77387a962aee05b1bcf17029`), not by PyPI version: PyPI's `hermes-agent` is another release
+line. Paths are relative to the Hermes source
 root; re-check line numbers whenever the pinned Hermes version changes (`hermes --version`). "Recorded" marks facts
 observed by running Hermes in a throwaway `HERMES_HOME` with a scrubbed environment, no credentials and no prompts.
 

@@ -9,7 +9,11 @@ if [[ "${CI:-}" != "true" ]]; then
 fi
 
 # Pinned Hermes Agent release the driver targets (docs/plans/P1-hermes-interfaces.md, v0.23.3).
+# PyPI's hermes-agent is a different release line (its newest is 0.19.0), and the real v0.23.3 carries version 0.0.0
+# in its pyproject, so the install pins the upstream git commit HERMES_REF. HERMES_VERSION is only the label that
+# `hermes --version` must print.
 HERMES_VERSION="${HERMES_VERSION:-0.23.3}"
+HERMES_REF="${HERMES_REF:-caafe5389ae585ef77387a962aee05b1bcf17029}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # Throwaway home. Every variable Hermes reads is pointed here, never at the caller's home.
@@ -38,9 +42,17 @@ export DIRIGENT_CONTRACT_KEY="contract-dummy-key"
 uv venv --quiet "$WORK/venv"
 # shellcheck disable=SC1091
 source "$WORK/venv/bin/activate"
-uv pip install --quiet "hermes-agent==${HERMES_VERSION}"
+uv pip install --quiet "hermes-agent @ git+https://github.com/NousResearch/hermes-agent.git@${HERMES_REF}"
 HERMES_BIN="$(command -v hermes)"
-echo "hermes: $("$HERMES_BIN" --version)"
+HERMES_VERSION_OUT="$("$HERMES_BIN" --version)"
+echo "hermes: $HERMES_VERSION_OUT"
+# Fail early if the installed build is not the pinned one: the label and the commit prefix must both appear.
+if [[ "$HERMES_VERSION_OUT" != *"Hermes Agent v${HERMES_VERSION} "* || "$HERMES_VERSION_OUT" != *"${HERMES_REF:0:8}"* ]]; then
+    echo "run.sh: installed Hermes is not v${HERMES_VERSION} (commit ${HERMES_REF:0:8})." >&2
+    echo "run.sh: expected: Hermes Agent v${HERMES_VERSION} ... ${HERMES_REF:0:8}" >&2
+    echo "run.sh: got:      $HERMES_VERSION_OUT" >&2
+    exit 1
+fi
 
 # Fake LLM on loopback, serving the scripted replies from the committed script.
 cargo build --quiet -p dirigent-fake-llm --manifest-path "$REPO_ROOT/Cargo.toml"

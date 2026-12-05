@@ -256,7 +256,9 @@ H9 ──▶ H10
 - **Q4** After a viewer crash, P1 resumes into a new Dirigent session. In-place reconnect would need replay
   de-duplication, because Hermes' replayed history has no stable message ids. Later or never?
 - **Q5** Supported Hermes versions: pin the contract suite to v0.23.3 and accept newer gateways only by
-  `runtime.describe` capabilities? Hermes changes its gateway contract often.
+  `runtime.describe` capabilities? Hermes changes its gateway contract often. The pin is the upstream git commit
+  (`HERMES_REF` caafe538…, `HERMES_VERSION` 0.23.3 as the label), not a PyPI version: PyPI's `hermes-agent` is a
+  different release line (newest 0.19.0), and v0.23.3 carries version 0.0.0 in its pyproject.
 - **Q6** Sub-agents: poll `subagent.list` (P1 choice) or attach the control channel to the session's event stream as a
   second viewer for push updates?
 - **Q7** If H4 or H6 translate Hermes code (for example the history replay mapping), Hermes Agent (MIT) must be added

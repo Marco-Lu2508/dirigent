@@ -18,6 +18,7 @@ pub mod error;
 pub mod export_routes;
 pub mod exports;
 pub mod fork;
+pub mod git;
 pub mod guard;
 pub mod highlight;
 pub mod history;

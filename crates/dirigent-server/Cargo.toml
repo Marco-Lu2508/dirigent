@@ -23,6 +23,7 @@ dirigent-catalog.workspace = true
 dirigent-types.workspace = true
 dirigent-protocol.workspace = true
 dirigent-drivers.workspace = true
+dirigent-git.workspace = true
 dirigent-prime.workspace = true
 dirigent-history.workspace = true
 dirigent-store.workspace = true
@@ -43,6 +44,7 @@ sha2.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 rustix.workspace = true
 toml.workspace = true
 tower.workspace = true
@@ -54,6 +56,8 @@ uuid.workspace = true
 [dev-dependencies]
 dirigent-catalog = { workspace = true, features = ["testkit"] }
 dirigent-fake-prime.workspace = true
+dirigent-git = { workspace = true, features = ["testkit"] }
+tokio = { workspace = true, features = ["test-util"] }
 http-body-util.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true

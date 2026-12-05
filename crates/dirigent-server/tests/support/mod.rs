@@ -57,6 +57,10 @@ pub struct TestServer {
     pub history: Arc<dirigent_server::history::HistoryHandle>,
     /// The export store, so a test can count live download tokens.
     pub exports: Arc<dirigent_server::exports::ExportStore>,
+    /// The git service, so a git test can read the trusted roots and watchers.
+    pub git: Arc<dirigent_server::git::GitService>,
+    /// The server state the app was built from; a test can call server functions with it.
+    pub app: dirigent_server::app::AppState,
     serve: tokio::task::JoinHandle<()>,
     dir: tempfile::TempDir,
 }
@@ -96,14 +100,17 @@ impl TestServer {
         let hub = Arc::clone(&state.hub);
         let history = Arc::clone(&state.history);
         let exports = Arc::clone(&state.exports);
-        let app = build_app(state);
+        let git = Arc::clone(&state.git);
+        let app = state.clone();
+        let app_router = build_app(state);
         let listener =
             tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.expect("bind");
         let addr = listener.local_addr().expect("addr");
         let serve = tokio::spawn(async move {
-            let _ = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await;
+            let _ =
+                axum::serve(listener, app_router.into_make_service_with_connect_info::<SocketAddr>()).await;
         });
-        Self { addr, data_dir, hub, history, exports, serve, dir }
+        Self { addr, data_dir, hub, history, exports, git, app, serve, dir }
     }
 
     /// Stops accepting connections and returns the data directory, so a new server can start on the same data.

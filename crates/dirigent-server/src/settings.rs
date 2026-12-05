@@ -41,6 +41,7 @@ pub async fn update(
         .update(&req.patch)
         .map_err(|err| HttpError::new(ErrorCode::BadRequest, err.to_string()))?;
     let snapshot = (*settings).clone();
+    state.git.runner().set_policy(snapshot.git.run_hooks, snapshot.git.trust_foreign_owner);
     state.hub.publish_global(GlobalEvent::SettingsChanged(Box::new(snapshot.clone())));
     Ok(Json(snapshot))
 }

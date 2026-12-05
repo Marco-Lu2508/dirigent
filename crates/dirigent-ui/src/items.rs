@@ -1,14 +1,15 @@
 //! Views for transcript items other than messages: tool cards, plans, permission requests, turn ends and notices.
 
 use dirigent_types::{
-    NoticeLevel, PermissionOptionKind, PermissionRequest, PermissionResolution, PlanEntry, PlanEntryStatus,
-    StopReason, ToolCall, ToolCallStatus, ToolContent, ToolKind,
+    DiffViewMode, NoticeLevel, PermissionOptionKind, PermissionRequest, PermissionResolution, PlanEntry,
+    PlanEntryStatus, StopReason, ToolCall, ToolCallStatus, ToolContent, ToolKind,
 };
 use leptos::prelude::*;
 
 use crate::actions::answer_permission;
 use crate::app::Ctx;
-use crate::diff::{DiffTag, diff_lines};
+use crate::git::diff_view::DiffView;
+use crate::git::diff_vm;
 use crate::markdown;
 
 /// Icon for a tool kind. Plain text or emoji; decorative, so hidden from assistive technology.
@@ -73,24 +74,23 @@ fn content_view(content: &ToolContent) -> AnyView {
             view! { <div class="md" inner_html=markdown::render(text)></div> }.into_any()
         }
         ToolContent::Diff { path, old_text, new_text } => {
-            let lines = diff_lines(old_text.as_deref(), new_text)
-                .into_iter()
-                .map(|line| {
-                    let (class, prefix) = match line.tag {
-                        DiffTag::Added => ("diff-added", "+"),
-                        DiffTag::Removed => ("diff-removed", "-"),
-                        DiffTag::Context => ("diff-context", " "),
-                    };
-                    view! { <div class=class>{format!("{prefix} {}", line.text)}</div> }
-                })
-                .collect_view();
-            view! {
-                <div class="diff">
-                    <p class="diff-path"><code>{path.clone()}</code></p>
-                    <pre>{lines}</pre>
-                </div>
+            let file = dirigent_diff::build::diff_texts(
+                old_text.as_deref().unwrap_or(""),
+                new_text,
+                path,
+                path,
+                &dirigent_diff::build::DiffOptions::default(),
+            );
+            let rows = dirigent_diff::layout::row_count(&file, DiffViewMode::Split);
+            let file = Signal::derive(move || file.clone());
+            let mode = Signal::derive(|| DiffViewMode::Split);
+            let view = view! { <DiffView file=file mode=mode actions=None /> };
+            if diff_vm::collapsed(rows) {
+                view! { <details class="diff-details"><summary>{format!("Diff, {rows} rows")}</summary>{view}</details> }
+                    .into_any()
+            } else {
+                view.into_any()
             }
-            .into_any()
         }
         ToolContent::Terminal { terminal_id } => {
             view! { <p class="muted">{format!("Terminal {terminal_id}")}</p> }.into_any()

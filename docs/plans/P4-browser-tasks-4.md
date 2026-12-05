@@ -7,7 +7,7 @@ Rules: as in [tasks-3](P4-browser-tasks-3.md#rules-for-every-task). Sizes and mo
 
 Creates: `crates/dirigent-drivers/src/skills/{mod,manifest,index}.rs`, `crates/dirigent-drivers/tests/skill_manifest.rs`,
 `crates/dirigent-drivers/tests/fixtures/skills/{valid_pack,bad_hash,escape_path}/pack.toml` (plus the files they list).
-Modifies: `crates/dirigent-drivers/src/lib.rs` (one `pub mod skills;` line).
+Modifies: none (module is a PB0 stub).
 
 Behaviour: `pack.toml` has `name`, `version` (semver), `agent` (one of the configured agents), and `files` = array of `{ path, sha256 }`.
 `PackManifest::load(dir)` rejects a manifest whose file path is absolute, contains `..`, or resolves (after symlink resolution) outside
@@ -30,8 +30,7 @@ Done when: tests 1-6 pass; `cargo test -p dirigent-drivers skill_manifest`.
 
 Creates: `crates/dirigent-drivers/src/skills/{install,adopt,remove,backup}.rs`, `crates/dirigent-drivers/tests/skill_packs.rs`,
 `crates/dirigent-server/src/routes/skills.rs`, `crates/dirigent-server/tests/skills_routes.rs`.
-Modifies: `crates/dirigent-drivers/src/skills/mod.rs` (declare the new modules, PB18 owns the rest of the file's contents),
-`crates/dirigent-server/src/routes/mod.rs` (mount).
+Modifies: `crates/dirigent-drivers/src/skills/mod.rs` (declare the new modules; PB18 owns the file and runs in an earlier wave).
 
 Behaviour: install copies each verified file into the agent's own skill directory (path from the agent config, checked under the
 home directory, symlinks refused at the destination), records every written file in the index. Remove deletes exactly the files the

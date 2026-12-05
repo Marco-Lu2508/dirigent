@@ -5,7 +5,7 @@ Rules: [P2-git-tasks-1.md](P2-git-tasks-1.md) "Rules for every task" apply uncha
 
 ## PB6 Browser service routes and session guard (Haiku; M; wave 4; needs PB0, PB5)
 
-Creates: `crates/dirigent-server/src/browser/{mod,routes,guard}.rs`, `crates/dirigent-server/tests/browser_routes.rs`.
+Creates: `crates/dirigent-server/src/browser/{mod,routes,guard}.rs`, `crates/dirigent-server/tests/browser_routes.rs`. `mod.rs` declares empty `stream`, `annotations` and `share` modules that PB7, PB9 and PB10 fill; `routes.rs` merges their routers, so those tasks never edit `mod.rs`.
 Modifies: `crates/dirigent-server/src/lib.rs` (mount `browser::routes`), `crates/dirigent-server/src/state.rs` (`browser: Option<Arc<BrowserService>>`,
 `None` when Chromium is missing; the routes then return `503 browser_unavailable`), `crates/dirigent-server/Cargo.toml` (`dirigent-browser`).
 
@@ -31,7 +31,7 @@ Done when: tests pass; `dirigent-server` gates.
 
 Creates: `crates/dirigent-browser/src/screencast.rs`, `crates/dirigent-browser/tests/screencast.rs`,
 `crates/dirigent-server/src/browser/stream.rs`, `crates/dirigent-server/tests/browser_stream.rs`.
-Modifies: `crates/dirigent-browser/src/lib.rs`, `crates/dirigent-server/src/browser/mod.rs`, `crates/dirigent-server/src/ws.rs` (subscription message
+Modifies: `crates/dirigent-server/src/ws.rs` (subscription message
 `browser.subscribe {tab}` and `browser.unsubscribe {tab}`; the WebSocket hub filters `GlobalEvent::Browser(Frame)` to subscribers only).
 
 Behaviour (D4, D10): `Page.startScreencast` with `format: jpeg`, `quality: 60`, `everyNthFrame` derived from `frame_fps`; each `Page.screencastFrame` is
@@ -80,7 +80,7 @@ Done when: tests pass; gates.
 
 Creates: `crates/dirigent-browser/src/annotate.rs`, `crates/dirigent-browser/tests/annotate.rs`, `crates/dirigent-server/src/browser/annotations.rs`,
 `crates/dirigent-server/tests/browser_annotations.rs`.
-Modifies: `crates/dirigent-browser/src/lib.rs`, `crates/dirigent-server/src/browser/mod.rs` (route `POST /api/v1/browser/tabs/{tab}/annotations`,
+Modifies: (route `POST /api/v1/browser/tabs/{tab}/annotations`, served by the created `annotations.rs`,
 body `{x, y, w, h, note}`, response `Annotation`), `crates/dirigent-server/src/agent/prompt.rs` (appends the annotations of the session's pending list to the
 next prompt as a typed block; the block is built by `dirigent-types`, text escaped).
 
@@ -105,7 +105,7 @@ Done when: tests pass; gates.
 
 Creates: `crates/dirigent-browser/src/share.rs`, `crates/dirigent-browser/tests/share.rs`, `crates/dirigent-server/src/browser/share.rs`,
 `crates/dirigent-server/tests/browser_share.rs`.
-Modifies: `crates/dirigent-browser/src/lib.rs`, `crates/dirigent-server/src/browser/mod.rs` (route `POST /api/v1/browser/tabs/{tab}/share`, response `PageShare`),
+Modifies: (route `POST /api/v1/browser/tabs/{tab}/share`, response `PageShare`, served by the created `share.rs`),
 `crates/dirigent-server/src/agent/prompt.rs` (attaches the `PageShare` as a context entry with the same escaping rule as PB9).
 
 Behaviour (D12): `share_page` enables `Runtime` and `Log` events, reads the buffered `Runtime.consoleAPICalled` (type `error`) and `Log.entryAdded`
@@ -128,8 +128,7 @@ Done when: tests pass; gates.
 
 Creates: `crates/dirigent-ui/src/browser/{mod,viewer,overlay,toolbar,annotate}.rs`, `crates/dirigent-ui/tests/browser_ui.rs` (wasm-bindgen-test for the pure
 functions only), `docs/user/browser.md` (user documentation: enabling Chromium, allow-list, takeover, annotations, share, limits).
-Modifies: `crates/dirigent-ui/src/state.rs` (replace `GlobalEvent::Browser(_) => {}` from PB0 with the frame store), `crates/dirigent-ui/src/lib.rs`
-(mount the browser pane), `crates/dirigent-ui/src/chat/composer.rs` (annotation chips above the composer).
+Modifies: `crates/dirigent-ui/src/state.rs` (replace `GlobalEvent::Browser(_) => {}` from PB0 with the frame store), `crates/dirigent-ui/src/chat/composer.rs` (annotation chips above the composer).
 
 Behaviour: viewer renders the latest `BrowserFrame` as an `<img>` with a `blob:` URL created from the JPEG bytes (`web-sys` `Blob`, no JS file). Cursor overlay
 is a positioned `div` at `cursor` coordinates scaled to the displayed size. Takeover button sends `POST browser/takeover`; while taken over, pointer and key

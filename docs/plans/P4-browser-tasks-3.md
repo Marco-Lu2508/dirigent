@@ -44,7 +44,7 @@ Done when: tests 1-7 pass; `cargo test -p dirigent-store canvas`; `just fmt-chec
 ## PB13 Board routes and events (Haiku; M; wave 3; needs PB12, PB0)
 
 Creates: `crates/dirigent-server/src/routes/canvas.rs`, `crates/dirigent-server/tests/canvas_routes.rs`.
-Modifies: `crates/dirigent-server/src/routes/mod.rs` (mount the canvas router), `crates/dirigent-server/src/events.rs` (publish
+Modifies: `crates/dirigent-server/src/events.rs` (publish
 `GlobalEvent::Canvas` on every change; the enum arm was added in PB0).
 
 Behaviour: routes from `routes/p4.rs` of PB0 (`GET/POST /api/v1/canvas/boards`, `GET /api/v1/canvas/boards/{id}/items`,
@@ -68,7 +68,7 @@ Done when: tests 1-6 pass; `cargo test -p dirigent-server canvas`; `docs/user/ca
 
 Creates: `crates/dirigent-ui/src/canvas/{mod,layer,item,camera,cull}.rs`, `crates/dirigent-ui/tests/canvas_ui.rs` (wasm-bindgen-test for the
 pure functions only), `crates/dirigent-ui/tests/canvas_bench.rs` (native, measures the cull and transform functions with 200 items).
-Modifies: `crates/dirigent-ui/src/lib.rs` (mount the canvas pane), `crates/dirigent-ui/src/state.rs` (replace `GlobalEvent::Canvas(_) => {}`
+Modifies: `crates/dirigent-ui/src/state.rs` (replace `GlobalEvent::Canvas(_) => {}`
 from PB0 with the board store update).
 
 Behaviour: one layer `div` holds all visible items, transformed with a single CSS `transform: translate(x,y) scale(s)` (D13). `camera.rs`
@@ -95,7 +95,7 @@ Done when: tests 1-7 pass; `just fmt-check`; wasm clippy for `dirigent-ui`.
 
 Creates: `crates/dirigent-drivers/src/capabilities/{mod,probe,parse_hermes,parse_pi,parse_acp,cache}.rs`,
 `crates/dirigent-drivers/tests/capabilities.rs`, `crates/dirigent-drivers/tests/fixtures/capabilities/{hermes,pi,acp}/*.txt`.
-Modifies: `crates/dirigent-drivers/src/lib.rs` (one `pub mod capabilities;` line).
+Modifies: none (module and mount are PB0 stubs).
 
 Behaviour: `CapabilityProbe` runs each agent's own listing command through the driver process rules (no `DIRIGENT_*` env inheritance,
 unprivileged user, timeout 10 s, stdout cap 1 MiB). Listing commands per agent (D14): Hermes `hermes skills list`, Pi `pi list`, ACP
@@ -122,7 +122,7 @@ Done when: tests 1-7 pass; `cargo test -p dirigent-drivers capabilities`; no rea
 
 Creates: `crates/dirigent-server/src/routes/capabilities.rs`, `crates/dirigent-server/tests/capabilities_routes.rs`,
 `crates/dirigent-ui/src/capabilities/{mod,page,table}.rs`, `crates/dirigent-ui/tests/capabilities_ui.rs`.
-Modifies: `crates/dirigent-server/src/routes/mod.rs` (mount), `crates/dirigent-ui/src/lib.rs` (mount the page route),
+Modifies: (mount and pane are PB0 stubs),
 `crates/dirigent-ui/src/state.rs` (none beyond the PB0 arm).
 
 Behaviour: `GET /api/v1/capabilities/{agent}` returns the snapshot from PB15 (`kinds` filter query parameter: `package`, `plugin`,
@@ -148,7 +148,7 @@ This is a security-sensitive task. Secrets: `SecretStore` (`dirigent-store/src/s
 Creates: `crates/dirigent-drivers/src/mcp/{mod,scan,config,spawn,validate}.rs`, `crates/dirigent-drivers/tests/mcp_config.rs`,
 `crates/dirigent-server/src/routes/mcp.rs`, `crates/dirigent-server/tests/mcp_routes.rs`,
 `crates/dirigent-drivers/tests/fixtures/mcp/{hermes,acp}/*.json`.
-Modifies: `crates/dirigent-drivers/src/lib.rs` (one `pub mod mcp;` line), `crates/dirigent-server/src/routes/mod.rs` (mount).
+Modifies: none (module and mount are PB0 stubs).
 
 Behaviour:
 - Scan: reads each agent's MCP config file from an allow-listed path relative to the user's home (per agent; D15). The path is

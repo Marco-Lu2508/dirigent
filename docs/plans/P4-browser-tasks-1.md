@@ -66,8 +66,9 @@ Done when: tests 1-8 pass; `just fmt-check`; clippy for `dirigent-types dirigent
 
 Wiring: PB0 also adds the empty declarations and mounts that feature tasks fill in, so no later task edits a shared wiring file:
 `crates/dirigent-browser/src/lib.rs` (declares `cdp`, `launch`, `tabs`, `screencast`, `ssrf`, `downloads`, `annotate`, `share`, `control`, `testkit`),
+`crates/dirigent-drivers/src/lib.rs` (declares `capabilities`, `mcp`, `skills`),
 `crates/dirigent-server/src/routes/mod.rs` (mounts empty `browser`, `canvas`, `capabilities`, `mcp`, `skills` routers),
-`crates/dirigent-ui/src/lib.rs` (declares `browser`, `canvas`, `capabilities` modules). Feature tasks own only their own files.
+`crates/dirigent-ui/src/lib.rs` (declares `browser`, `canvas`, `capabilities` modules and empty panes `browser::Pane`, `canvas::Pane`, `capabilities::Page` that PB11, PB14 and PB16 fill). Feature tasks own only their own files.
 
 ## PB1 CDP client over WebSocket (Sonnet; L; wave 1; needs PB0)
 
@@ -96,7 +97,7 @@ Done when: tests pass; gates for `dirigent-browser`; `cargo check -p dirigent-br
 ## PB2 Fake CDP server testkit (Haiku; M; wave 1; needs PB0)
 
 Creates: `crates/dirigent-browser/src/testkit/{mod,fake_cdp}.rs`, `crates/dirigent-browser/tests/fake_cdp_self.rs`.
-Modifies: `crates/dirigent-browser/src/lib.rs` (`#[cfg(feature = "testkit")] pub mod testkit;`), `Cargo.toml` (`[features] testkit = []`, dev-dependency on itself with `testkit`).
+Modifies: `Cargo.toml` (`[features] testkit = []`, dev-dependency on itself with `testkit`). The `testkit` module declaration is the PB0 stub, gated by `#[cfg(feature = "testkit")]`.
 
 Behaviour: `FakeCdp::start() -> FakeCdp` binds `127.0.0.1:0`, serves WebSocket. `FakeCdp::script(method, handler)` where handler is `fn(Value) -> Reply`
 (`Reply::Result(Value)`, `Reply::Error(String)`, `Reply::Silent`). `FakeCdp::emit(event: Value)`. `FakeCdp::close_all()`. Records every received request in order
@@ -116,7 +117,7 @@ Done when: tests pass; gates.
 ## PB3 SSRF and URL policy (Haiku; M; wave 1; needs PB0)
 
 Creates: `crates/dirigent-browser/src/ssrf.rs`, `crates/dirigent-browser/tests/ssrf.rs`.
-Modifies: `crates/dirigent-browser/src/lib.rs` (`pub mod ssrf;`).
+Modifies: none (`pub mod ssrf;` is the PB0 stub).
 
 Behaviour (D7): `check_url(url: &Url, policy: &UrlPolicy, resolved: &[IpAddr]) -> Result<(), BlockReason>`. Pure function, no I/O; the caller resolves DNS.
 Scheme must be `http` or `https` (others: `Scheme`). Blocked IP ranges unless the host is allow-listed: IPv4 loopback, unspecified, link-local, RFC 1918, CGNAT

@@ -1,0 +1,13 @@
+diff --git a/main.rs b/main.rs
+index 1111111..2222222 100644
+--- a/main.rs
++++ b/main.rs
+@@ -1,3 +1,3 @@ fn first()
+ a
+-b
++B
+ c
+@@ -10,2 +10,2 @@ fn second() -> u32
+ x
+-y
++Y

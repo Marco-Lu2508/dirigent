@@ -1,1 +1,31 @@
-/* Stub: styles of the git_stash screen arrive with their owning task. */
+/* The Branches and Stash tabs: lists, row buttons, the stash push dialog and the branch form. */
+
+.git-branches .git-card,
+.git-stash form.git-card {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+}
+
+.git-branch-row,
+.git-stash-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0;
+}
+
+.git-branch-name {
+    font-family: monospace;
+}
+
+.git-stash-bar {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.git-stash-diff {
+    margin-top: 0.5rem;
+}

@@ -9,5 +9,6 @@ pub mod compose;
 pub mod layout;
 pub mod lines;
 pub mod merge3;
+mod pairs;
 pub mod patch;
 pub mod words;

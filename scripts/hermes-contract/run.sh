@@ -38,18 +38,34 @@ trap cleanup EXIT
 # Dummy key: the fake LLM does not check it, and no real provider is contacted.
 export DIRIGENT_CONTRACT_KEY="contract-dummy-key"
 
-# Venv with the pinned Hermes, installed with uv.
-uv venv --quiet "$WORK/venv"
+# Install the pinned tag from a checkout and verify the commit behind it. A git+https install cannot work here:
+# Hermes refuses to build wheels outside its own editable flow (setup.py), so the checkout is installed editable.
+# The tag is cloned, and HEAD must equal HERMES_REF: that comparison is the supply-chain pin.
+git clone --quiet --depth 1 --branch "v${HERMES_VERSION}" https://github.com/NousResearch/hermes-agent.git "$WORK/hermes-src"
+HERMES_HEAD="$(git -C "$WORK/hermes-src" rev-parse HEAD)"
+if [[ "$HERMES_HEAD" != "$HERMES_REF" ]]; then
+    echo "run.sh: tag v${HERMES_VERSION} resolves to commit $HERMES_HEAD, expected HERMES_REF $HERMES_REF." >&2
+    exit 1
+fi
+
+# Hermes needs Python 3.14 for its uv.lock (requires-python allows 3.11 to 3.14, the lock covers >= 3.14).
+uv venv --quiet --python 3.14 "$WORK/venv"
 # shellcheck disable=SC1091
 source "$WORK/venv/bin/activate"
-uv pip install --quiet "hermes-agent @ git+https://github.com/NousResearch/hermes-agent.git@${HERMES_REF}"
+
+# browser-harness pins pillow 12.3.0, while Hermes pins Pillow 13.0.0 in its own [tool.uv] override-dependencies,
+# which only applies to checkout installs. Passing the same override here keeps the resolution working.
+printf '%s\n' 'Pillow==13.0.0' > "$WORK/overrides.txt"
+uv pip install --quiet --override "$WORK/overrides.txt" -e "$WORK/hermes-src[acp]"
+
 HERMES_BIN="$(command -v hermes)"
 HERMES_VERSION_OUT="$("$HERMES_BIN" --version)"
 echo "hermes: $HERMES_VERSION_OUT"
-# Fail early if the installed build is not the pinned one: the label and the commit prefix must both appear.
-if [[ "$HERMES_VERSION_OUT" != *"Hermes Agent v${HERMES_VERSION} "* || "$HERMES_VERSION_OUT" != *"${HERMES_REF:0:8}"* ]]; then
-    echo "run.sh: installed Hermes is not v${HERMES_VERSION} (commit ${HERMES_REF:0:8})." >&2
-    echo "run.sh: expected: Hermes Agent v${HERMES_VERSION} ... ${HERMES_REF:0:8}" >&2
+# Fail early if the installed build is not the pinned one: the release label and the commit prefix must both appear.
+# `hermes --version` prints e.g. "Hermes Agent v0.23.3 (2026.9.24) · stable · local caafe5389ae5".
+if [[ "$HERMES_VERSION_OUT" != *"Hermes Agent v${HERMES_VERSION} "* || "$HERMES_VERSION_OUT" != *"local ${HERMES_REF:0:12}"* ]]; then
+    echo "run.sh: installed Hermes is not v${HERMES_VERSION} (commit ${HERMES_REF:0:12})." >&2
+    echo "run.sh: expected: Hermes Agent v${HERMES_VERSION} ... local ${HERMES_REF:0:12}" >&2
     echo "run.sh: got:      $HERMES_VERSION_OUT" >&2
     exit 1
 fi

@@ -28,7 +28,7 @@ Model: Sonnet (the token contract all UI depends on). Size L.
 ## PFL7 Appearance settings: server validation and routes (PLAT-06) (Haiku; M; wave 2; needs: PFL0, PFL6)
 
 Files created: `crates/dirigent-server/src/routes/appearance.rs` (`GET` and `PUT /api/appearance`), `crates/dirigent-server/tests/appearance.rs`.
-Files modified: `crates/dirigent-server/src/routes/mod.rs` (one `mod appearance;` line, merged after PF-P1 to PF-P4 per the platform plan's order).
+Files modified: `crates/dirigent-server/src/routes/mod.rs` (one `mod appearance;` line, merged after PFP1 to PFP4 per the platform plan's order).
 
 Behaviour: `PUT` validates `locale` against the ten tags (PFL1 `Locale::parse`), `theme` against the catalogue names (PFL6), and
 the bounds of PFL0. Invalid values return `400` with the field name, never the value. All settings are server state.
@@ -121,8 +121,8 @@ Full task table, parts 1 and 2 together:
 | 2 | PFL2, PFL3, PFL4, PFL5, PFL7, PFL8 | PFL2 owns `dirigent-i18n/tests/coverage.rs`, `status.rs`, CI file; PFL3 owns `dirigent-ui/src/i18n.rs` and the App root; PFL4 owns `dirigent-i18n/src/format.rs` and `heartbeat.rs`; PFL5 owns `style/*.css` lines listed in the task and `rtl-exceptions.txt`; PFL7 owns `routes/appearance.rs`; PFL8 owns `theme/sanitise.rs`, `theme/wallpaper.rs`, `routes/wallpapers.rs`. PFL5 and PFL8 do not share CSS files. |
 | 3 | PFL9 | `main.css` reduced-motion block, `docs/look/` |
 
-Ownership conflicts to watch: PFL5 edits CSS files that PF-P7 also touches (`style/settings.css`, `style/settings-platform.css`).
-PF-P7 merges first; PFL5 rebases and converts any physical property in those files. PFL9 edits `main.css` only after PFL5 is merged.
+Ownership conflicts to watch: PFL5 edits CSS files that PFP7 also touches (`style/settings.css`, `style/settings-platform.css`).
+PFP7 merges first; PFL5 rebases and converts any physical property in those files. PFL9 edits `main.css` only after PFL5 is merged.
 
 ## Open product questions (look)
 

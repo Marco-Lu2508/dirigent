@@ -10,7 +10,7 @@ Shared crates (`dirigent-types`) change only in PFL0. Every task changes fewer t
 Files modified: `crates/dirigent-types/src/settings.rs` (add `AppearanceSettings` to `Settings` with `#[serde(default)]`),
 `crates/dirigent-types/src/lib.rs` (no new module; the struct lives in `settings.rs`), `crates/dirigent-protocol/src/routes.rs`
 (route constants `/api/appearance`, `/api/wallpapers`).
-Files created: `docs/adr/0005-i18n-catalogue.md` (D1 and D2 in ADR form; next free number after 0004 from PF-P0).
+Files created: `docs/adr/0005-i18n-catalogue.md` (D1 and D2 in ADR form; next free number after 0004 from PFP0).
 
 Behaviour: `AppearanceSettings { locale: String, theme: String, corner_radius: u8, chat_width_em: u16, text_percent: u8,
 reduced_motion: bool, custom_css_id: Option<String>, wallpaper_id: Option<String> }`. Defaults: `locale = "en"`,

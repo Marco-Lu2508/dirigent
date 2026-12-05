@@ -1,7 +1,7 @@
 # P5 media: computer use, dictation, realtime voice
 
 Scope: BRW-04 (computer use), VOICE-01 (dictation), VOICE-02 (realtime voice companion). Task files:
-[P5-media-tasks-1.md](P5-media-tasks-1.md) (PF-M0 to PF-M6). Feature rows: [FEATURES.md](../FEATURES.md) lines 102, 122-123.
+[P5-media-tasks-1.md](P5-media-tasks-1.md) (PFM0 to PFM6). Feature rows: [FEATURES.md](../FEATURES.md) lines 102, 122-123.
 Constraints: [AGENTS.md](../../AGENTS.md) (no JavaScript or npm without ADR), [ARCHITECTURE.md](../ARCHITECTURE.md) sections 2 and 7.
 
 ## 1. Findings from the real code
@@ -13,7 +13,7 @@ Constraints: [AGENTS.md](../../AGENTS.md) (no JavaScript or npm without ADR), [A
   the design adds one (D2).
 - Leptos UI cannot capture microphone audio without browser APIs. `web-sys` exposes `getUserMedia` and `MediaRecorder`
   as Rust bindings, so no authored JavaScript is needed for dictation. `AudioWorklet` needs a JavaScript module file; it is
-  not used unless the ADR in PF-M0 approves it.
+  not used unless the ADR in PFM0 approves it.
 - Secrets: provider API keys go through `dirigent-store` secrets at rest (existing). Keys never reach the UI; the server
   calls providers.
 
@@ -46,7 +46,7 @@ Constraints: [AGENTS.md](../../AGENTS.md) (no JavaScript or npm without ADR), [A
   and the UI says so. Rejected: shelling out to a `whisper` binary (another install path, no typed errors).
 - **D8 Audio capture: `MediaRecorder` (WebM/Opus) from `web-sys`,** sent to the server as `audio/webm`. The server
   decodes with `symphonia` (MIT/Apache-2.0) to 16 kHz mono PCM for `local`; the remote providers accept WebM directly.
-  AudioWorklet is blocked until the ADR (PF-M0) approves a JavaScript module.
+  AudioWorklet is blocked until the ADR (PFM0) approves a JavaScript module.
 - **D9 Realtime companion (VOICE-02): server-side relay.** The browser opens a WebSocket to the server
   (`/api/v1/voice/realtime`); the server opens the OpenAI Realtime WebSocket (`wss://api.openai.com/v1/realtime`) with
   the key from the store. The key never reaches the UI or the browser. Audio frames pass through with no storage.
@@ -65,16 +65,16 @@ Constraints: [AGENTS.md](../../AGENTS.md) (no JavaScript or npm without ADR), [A
 |---|---|---|---|
 | `dirigent-desktop` (new) | new | Xvfb supervision, frame capture (x11rb SHM), JPEG encode, XTEST input | types |
 | `dirigent-voice` (new) | new | `Transcriber` trait, four providers, audio decode, realtime relay session type | types |
-| `dirigent-types` | changed in PF-M0 | `DesktopEvent`, `DesktopSettings`, `VoiceSettings`, `VoiceProvider`, `TranscriptResult` | serde |
-| `dirigent-protocol` | changed in PF-M0 | routes under `/api/v1/desktop/*` and `/api/v1/voice/*` | types |
+| `dirigent-types` | changed in PFM0 | `DesktopEvent`, `DesktopSettings`, `VoiceSettings`, `VoiceProvider`, `TranscriptResult` | serde |
+| `dirigent-protocol` | changed in PFM0 | routes under `/api/v1/desktop/*` and `/api/v1/voice/*` | types |
 | `dirigent-server` | changed | route handlers, sandbox gate, WS hub subscription | all service crates |
 | `dirigent-store` | changed | secrets for provider keys (existing API), settings | types |
 | `dirigent-ui` | changed | desktop pane, dictation button in composer, companion panel | types, protocol |
 
 Licences: `x11rb` (MIT/Apache-2.0), `jpeg-encoder` (MIT/Apache-2.0) or `image` JPEG only (MIT/Apache-2.0),
-`symphonia` is MPL-2.0 and therefore NOT allowed by AGENTS.md; PF-M3 must pick an MIT/Apache-2.0 decoder or a
+`symphonia` is MPL-2.0 and therefore NOT allowed by AGENTS.md; PFM3 must pick an MIT/Apache-2.0 decoder or a
 WebM-to-PCM path on the browser side (open question 4). `whisper-rs` and `whisper.cpp` licences are not verified in this
-pass: PF-M3 checks them in the registry before adding. None of these crates is in Cargo.toml yet.
+pass: PFM3 checks them in the registry before adding. None of these crates is in Cargo.toml yet.
 
 ## 4. Routes (style of crates/dirigent-protocol/src/routes.rs)
 
@@ -92,7 +92,7 @@ pass: PF-M3 checks them in the registry before adding. None of these crates is i
 Desktop frames are not a route: they arrive as `GlobalEvent::Desktop(DesktopEvent::Frame { jpeg_b64, seq })` on the hub.
 Base64 in JSON is accepted because it keeps one transport; the 5 fps budget makes it affordable (section 7).
 
-## 5. Types (dirigent-types, PF-M0)
+## 5. Types (dirigent-types, PFM0)
 
 ```rust
 pub enum DesktopEvent { Frame { seq: u64, width: u32, height: u32, jpeg_b64: String }, Stopped { reason: String } }

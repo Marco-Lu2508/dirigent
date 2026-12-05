@@ -4,9 +4,9 @@ Design: [P5-media.md](P5-media.md) (D1-D11, routes, types). Rules: [P2-git-tasks
 apply unchanged (tests never use the network, `[M]` mutation check, files under 300 lines, one write under 200 lines).
 Branch `feat/<ID>-<slug>`, commit `feat(media): <summary> (PF-M<n>)`. Model Haiku unless marked Sonnet.
 
-Task ids: PF-M0 contract and ADR, PF-M1 to PF-M6 features.
+Task ids: PFM0 contract and ADR, PFM1 to PFM6 features.
 
-## PF-M0 Contract additions and ADR (Sonnet; M; wave 0; needs: none)
+## PFM0 Contract additions and ADR (Sonnet; M; wave 0; needs: none)
 
 Creates: `crates/dirigent-types/src/media.rs`, `crates/dirigent-types/tests/pf_media.rs`,
 `crates/dirigent-types/tests/golden_media/*.json` (one per type in test 2), `crates/dirigent-protocol/src/api/media.rs`,
@@ -24,7 +24,7 @@ Behaviour: implement the types of [P5-media.md](P5-media.md) section 5 and the r
 
 ADR 0003 (text, written here, decided): the browser needs microphone capture for dictation. Decision: use `web-sys`
 `MediaRecorder` from Rust (no JavaScript authored). AudioWorklet (requires a JavaScript module) is rejected for now; the
-first real-time PCM path uses the server-side decode (see PF-M3). Reversal condition: if MediaRecorder WebM chunks cannot be
+first real-time PCM path uses the server-side decode (see PFM3). Reversal condition: if MediaRecorder WebM chunks cannot be
 decoded server-side with an MIT/Apache-2.0 decoder, this ADR is reopened and a JavaScript glue file is proposed as a separate ADR.
 
 Acceptance tests:
@@ -44,7 +44,7 @@ Acceptance tests:
 
 Done when: tests 1-7 pass; `just fmt-check`, clippy and tests for the three crates pass.
 
-## PF-M1 Sandbox gate and desktop capture (Sonnet; L; wave 1; needs: PF-M0)
+## PFM1 Sandbox gate and desktop capture (Sonnet; L; wave 1; needs: PFM0)
 
 Creates: `crates/dirigent-desktop/Cargo.toml`, `crates/dirigent-desktop/src/{lib,error,sandbox,xvfb,capture,jpeg,supervisor}.rs`,
 `crates/dirigent-desktop/tests/{gate,capture}.rs`, `crates/dirigent-server/src/routes/desktop.rs`, `docs/features/computer-use.md`.
@@ -82,13 +82,13 @@ existing server auth covers these routes (flag this in the PR: routes are networ
 Done when: tests 1-7 pass; `just ci` green in a sandbox image build (run locally with the `just` target; if Docker is not
 available in CI, state that in the PR).
 
-## PF-M2 Desktop input and streaming UI (Haiku; M; wave 2; needs: PF-M1)
+## PFM2 Desktop input and streaming UI (Haiku; M; wave 2; needs: PFM1)
 
 Creates: `crates/dirigent-desktop/src/input.rs`, `crates/dirigent-desktop/tests/input.rs`,
 `crates/dirigent-server/src/routes/desktop_input.rs`, `crates/dirigent-ui/src/desktop/{mod,pane,frame}.rs`.
 Modifies: `crates/dirigent-server/src/routes/mod.rs`, `crates/dirigent-ui/src/layout/pane_registry.rs` (one new pane kind
 `Desktop`; the pane is hidden unless the server reports `enabled && sandboxed`), `crates/dirigent-ui/src/state.rs` (replace
-the PF-M0 stub arm for `GlobalEvent::Desktop`).
+the PFM0 stub arm for `GlobalEvent::Desktop`).
 
 Behaviour: `input::Action` (key press/release with keysym, pointer move, button, scroll). Each maps to XTEST calls in one
 function. Rate limit: token bucket of 50 events/s per session; over the limit returns 429 with `rate_limited`. The UI
@@ -110,7 +110,7 @@ Acceptance tests:
 
 Done when: tests 1-6 pass; `cargo check -p dirigent-ui --target wasm32-unknown-unknown` passes; clippy clean.
 
-## PF-M3 Dictation: transcriber trait and providers (Haiku; L; wave 1; needs: PF-M0)
+## PFM3 Dictation: transcriber trait and providers (Haiku; L; wave 1; needs: PFM0)
 
 Creates: `crates/dirigent-voice/Cargo.toml`, `crates/dirigent-voice/src/{lib,error,transcriber,openai,groq,deepgram,local,decode,model}.rs`,
 `crates/dirigent-voice/tests/{providers,local,decode}.rs`, `crates/dirigent-voice/tests/fixtures/{hello-16k.wav,hello.webm}`
@@ -126,7 +126,7 @@ Behaviour:
   impl redacts). Timeout 30 s; one retry on 429/5xx with backoff.
 - `local`: whisper-rs (feature `voice-local`), model path from the catalog cache; if missing: `VoiceError::ModelMissing`.
   Runs in `spawn_blocking`.
-- Decode: WebM/Opus to 16 kHz mono PCM for `local` only; decoder choice is per the PF-M0 ADR and the licence check in this task.
+- Decode: WebM/Opus to 16 kHz mono PCM for `local` only; decoder choice is per the PFM0 ADR and the licence check in this task.
 - Default provider: `local` when no provider key exists in the store and the feature is compiled; otherwise the first provider with a key.
 - Route: `POST /api/v1/voice/transcribe` (multipart, 25 MiB cap, `audio/webm` or `audio/wav` only; others 415).
   `GET /api/v1/voice/status`.
@@ -148,7 +148,7 @@ Acceptance tests:
 
 Done when: tests 1-6, 8, 9 pass; test 7 runs in nightly with the real model, result recorded in the PR; clippy clean.
 
-## PF-M4 Dictation UI (Haiku; M; wave 2; needs: PF-M3)
+## PFM4 Dictation UI (Haiku; M; wave 2; needs: PFM3)
 
 Creates: `crates/dirigent-ui/src/voice/{mod,recorder,button}.rs`, `crates/dirigent-ui/tests/voice_state.rs`.
 Modifies: `crates/dirigent-ui/src/composer/mod.rs` (dictation button; inserts text at the caret), `crates/dirigent-ui/src/settings/voice.rs`
@@ -168,7 +168,7 @@ Acceptance tests:
 
 Done when: tests 1-5 pass; `cargo check ... wasm32` passes.
 
-## PF-M5 Realtime companion relay (Sonnet; L; wave 2; needs: PF-M0, PF-M3)
+## PFM5 Realtime companion relay (Sonnet; L; wave 2; needs: PFM0, PFM3)
 
 Creates: `crates/dirigent-voice/src/realtime/{mod,session,tools,relay}.rs`, `crates/dirigent-voice/tests/realtime.rs`,
 `crates/dirigent-server/src/routes/voice_realtime.rs`, `crates/dirigent-ui/src/voice/companion.rs`.
@@ -200,7 +200,7 @@ added to this task). Rate limit: 1 realtime session per user at a time.
 
 Done when: tests 1-9 pass; clippy clean; a short manual check (with a real key, not in CI) recorded in the PR as "not run in CI".
 
-## PF-M6 Media docs and budget check (Haiku; S; wave 3; needs: PF-M1 to PF-M5)
+## PFM6 Media docs and budget check (Haiku; S; wave 3; needs: PFM1 to PFM5)
 
 Creates: `docs/features/voice.md`, `docs/features/computer-use.md` (finalised), `docs/security/sandbox-gate.md`.
 Modifies: `docs/FEATURES.md` (rows BRW-04, VOICE-01, VOICE-02 marked with the PR link, not reworded), `crates/dirigent-bench/src/`
@@ -220,10 +220,10 @@ Done when: tests 1-4 pass.
 
 | Wave | Tasks | Notes |
 |---|---|---|
-| 0 | PF-M0 | contract and ADR; everything waits |
-| 1 | PF-M1, PF-M3 | disjoint crates (`dirigent-desktop` vs `dirigent-voice`); both touch `routes/mod.rs` only by one `mod` line each, merged in order |
-| 2 | PF-M2, PF-M4, PF-M5 | M2 owns `dirigent-desktop/src/input.rs`; M4 owns `voice/` UI; M5 owns `voice/realtime/` |
-| 3 | PF-M6 | docs and bench, after all features |
+| 0 | PFM0 | contract and ADR; everything waits |
+| 1 | PFM1, PFM3 | disjoint crates (`dirigent-desktop` vs `dirigent-voice`); both touch `routes/mod.rs` only by one `mod` line each, merged in order |
+| 2 | PFM2, PFM4, PFM5 | M2 owns `dirigent-desktop/src/input.rs`; M4 owns `voice/` UI; M5 owns `voice/realtime/` |
+| 3 | PFM6 | docs and bench, after all features |
 
 Shared files (`routes/mod.rs`, `state.rs`, `Cargo.toml`, `docs/FEATURES.md`) are touched by at most one task per wave;
 conflicts are resolved by the wave order, not by editing the same line from two branches.

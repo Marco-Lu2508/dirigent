@@ -27,13 +27,13 @@ Media plan: [P5-media.md](P5-media.md). Look plan: [P5-look.md](P5-look.md).
 - D5 PDF: text extraction and page rendering come from an external converter (`pdftotext`, `pdftoppm`, poppler, GPL-free
   build assumed) enabled by configuration. Without the converter, the PDF viewer shows the file in an `<iframe>` served
   from `/api/docs/{id}/raw` with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`. Rejected: a pure
-  Rust PDF renderer (no candidate verified in the cache; verify in PF-P1 before adopting one).
+  Rust PDF renderer (no candidate verified in the cache; verify in PFP1 before adopting one).
 - D6 Research skills (DOC-02) are ordinary CAP-03 skill packs with a `research` tag. DOC-02 adds no new install path.
 - D7 Backup uses `age` with a passphrase or recipient keys. Rejected: a custom cipher (never). The `age` crate is not in the
-  cache; verify in PF-P3 that it is MIT/Apache-2.0 and that its streaming API exists.
+  cache; verify in PFP3 that it is MIT/Apache-2.0 and that its streaming API exists.
 - D8 Restore is a dry run by default: it lists the files and the settings diff, and writes only after confirmation.
 - D9 Sync (PLAT-05) is two backends: a directory path (file sync, for example a mounted share) and WebDAV over HTTPS.
-  WebDAV needs an HTTP client; none is confirmed in the cache, so PF-P3 verifies it before the task starts. Sync is
+  WebDAV needs an HTTP client; none is confirmed in the cache, so PFP3 verifies it before the task starts. Sync is
   one-way push or pull per profile; there is no automatic merge of settings.
 - D10 Updates (PLAT-11) verify a SHA-256 digest of the artifact and an Ed25519 signature over the digest. `sha2` and
   `ed25519-compact` are in the cache. The public key ships in the binary; the server never trusts a key from the download.
@@ -52,11 +52,11 @@ Media plan: [P5-media.md](P5-media.md). Look plan: [P5-look.md](P5-look.md).
 | Crate | Size | Licence | In Cargo.toml? |
 |---|---|---|---|
 | zip 9.9.0 | present | MIT | yes (deflate only) |
-| sha2 0.11.x | present | MIT/Apache-2.0 | verify in PF-P4 whether it is a direct dep |
-| ed25519-compact 2.6.1 | present | MIT | verify in PF-P4 |
-| quick-xml | not cached | MIT | no; verify in PF-P1 |
-| age | not cached | MIT/Apache-2.0 | no; verify in PF-P3 |
-| WebDAV client or reqwest | not cached | MIT/Apache-2.0 | no; verify in PF-P3 |
+| sha2 0.11.x | present | MIT/Apache-2.0 | verify in PFP4 whether it is a direct dep |
+| ed25519-compact 2.6.1 | present | MIT | verify in PFP4 |
+| quick-xml | not cached | MIT | no; verify in PFP1 |
+| age | not cached | MIT/Apache-2.0 | no; verify in PFP3 |
+| WebDAV client or reqwest | not cached | MIT/Apache-2.0 | no; verify in PFP3 |
 
 Modules:
 
@@ -95,7 +95,7 @@ Modules:
 ## 7. Risks
 
 - Converter quality for complex DOCX layouts is partial; the preview is a text-and-image approximation, stated in the UI.
-- age and WebDAV crates are unverified; PF-P3 may force a different crate, which changes the task sizes.
+- age and WebDAV crates are unverified; PFP3 may force a different crate, which changes the task sizes.
 - Self-update on a bare binary needs an atomic rename; Windows file locking can make it fail, so rollback is mandatory.
 
 ## 8. Open product questions

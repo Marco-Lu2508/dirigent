@@ -3,7 +3,7 @@
 Scope: PLAT-07 (ten languages, Arabic RTL) and PLAT-08 (light, dark, system, 12 themes, token recolouring, wallpapers,
 corner radius, chat width, custom CSS, text size, reduced motion). Tasks: [P5-look-tasks-1.md](P5-look-tasks-1.md) (PFL0 to
 PFL5, i18n) and [tasks-2](P5-look-tasks-2.md) (PFL6 to PFL9, theming, task table, waves).
-Feature rows: docs/FEATURES.md lines 142-143. Related: [P5-platform.md](P5-platform.md) (settings panes, PF-P7) and
+Feature rows: docs/FEATURES.md lines 142-143. Related: [P5-platform.md](P5-platform.md) (settings panes, PFP7) and
 [P5-media.md](P5-media.md).
 
 ## 1. Findings (checked in this worktree and on main)

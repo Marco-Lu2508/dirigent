@@ -1,9 +1,9 @@
 # P5 platform tasks, part 2: scaffold, sync, UI, pinning, docs, waves
 
-Design: [P5-platform.md](P5-platform.md). Part 1: [P5-platform-tasks-1.md](P5-platform-tasks-1.md) (PF-P0 to PF-P4).
+Design: [P5-platform.md](P5-platform.md). Part 1: [P5-platform-tasks-1.md](P5-platform-tasks-1.md) (PFP0 to PFP4).
 Rules are those of part 1.
 
-## PF-P5 Project boot: scaffold and live preview (PLAT-10) (Haiku; M; wave 2; needs: PF-P0)
+## PFP5 Project boot: scaffold and live preview (PLAT-10) (Haiku; M; wave 2; needs: PFP0)
 
 Files created: `crates/dirigent-scaffold/Cargo.toml`, `src/lib.rs`, `src/template.rs` (reads `template.toml`), `src/render.rs`
 (`{{name}}` substitution only), `templates/web-static/template.toml` and its files, `templates/rust-bin/template.toml` and its
@@ -27,15 +27,15 @@ Acceptance:
 
 Model: Haiku. Size M.
 
-## PF-P6 Configuration sync: directory and WebDAV (PLAT-05, sync half) (Sonnet; L; wave 2; needs: PF-P3)
+## PFP6 Configuration sync: directory and WebDAV (PLAT-05, sync half) (Sonnet; L; wave 2; needs: PFP3)
 
 Files created: `crates/dirigent-backup/src/sync.rs` (`SyncBackend` trait, `DirSync`, `WebDavSync`), `crates/dirigent-backup/tests/sync.rs`,
 `crates/dirigent-server/src/routes/sync.rs` (`POST /api/backup/sync/push`, `POST /api/backup/sync/pull`).
 Files modified: `crates/dirigent-backup/src/lib.rs` (one `pub mod sync;` line), `crates/dirigent-server/src/routes/mod.rs`
-(one `mod sync;` line), `crates/dirigent-backup/Cargo.toml` (HTTP client only if PF-P6 verifies it: MIT/Apache-2.0, pinned,
+(one `mod sync;` line), `crates/dirigent-backup/Cargo.toml` (HTTP client only if PFP6 verifies it: MIT/Apache-2.0, pinned,
 not in the local cache).
 
-Behaviour: a sync pushes one encrypted backup (PF-P3 output) to the target and pulls it back for restore through the PF-P3
+Behaviour: a sync pushes one encrypted backup (PFP3 output) to the target and pulls it back for restore through the PFP3
 plan. There is no merge of settings: pull shows the dry-run plan and writes only on confirm (design D9). `DirSync` writes
 through a temp file and rename. `WebDavSync` requires HTTPS; plain HTTP is refused unless the operator sets a documented
 flag. WebDAV credentials come from the secret store.
@@ -52,7 +52,7 @@ Acceptance:
 
 Model: Sonnet (remote state and atomicity). Size L.
 
-## PF-P7 Settings panes: documents, backup, updates (PLAT-06 extension) (Haiku; L; wave 2; needs: PF-P0, PF-P1 to PF-P4 routes)
+## PFP7 Settings panes: documents, backup, updates (PLAT-06 extension) (Haiku; L; wave 2; needs: PFP0, PFP1 to PFP4 routes)
 
 Files created: `crates/dirigent-ui/src/settings/docs.rs`, `src/settings/backup.rs`, `src/settings/update.rs`,
 `style/settings-platform.css`, `crates/dirigent-ui/src/docs_viewer.rs` (preview pane, text and page images, macro notice),
@@ -76,7 +76,7 @@ Acceptance:
 
 Model: Haiku. Size L.
 
-## PF-P8 Platform docs, budget check and bench case (Haiku; S; wave 3; needs: PF-P1 to PF-P7)
+## PFP8 Platform docs, budget check and bench case (Haiku; S; wave 3; needs: PFP1 to PFP7)
 
 Files created: `docs/platform/documents.md`, `docs/platform/backup.md`, `docs/platform/updates.md`,
 `docs/platform/scaffold.md`, `crates/dirigent-bench/src/cases/docs_preview.rs` (new bench case, design section 6).
@@ -91,7 +91,7 @@ Acceptance:
 
 Model: Haiku. Size S.
 
-## PF-P9 Agent version pinning (PLAT-11, pinning half) (Haiku; M; wave 2; needs: PF-P0, PF-P4)
+## PFP9 Agent version pinning (PLAT-11, pinning half) (Haiku; M; wave 2; needs: PFP0, PFP4)
 
 Files created: `crates/dirigent-server/src/catalog/pin.rs` (pin lookup and refusal), `crates/dirigent-server/tests/pinning.rs`.
 Files modified: `crates/dirigent-server/src/catalog/mod.rs` (one `mod pin;` line), `crates/dirigent-server/src/routes/catalog.rs`
@@ -113,25 +113,25 @@ Model: Haiku. Size M.
 
 | Id | Size | Model | Wave | Needs |
 |---|---|---|---|---|
-| PF-P0 | M | Sonnet | 0 | none |
-| PF-P1 | L | Haiku | 1 | PF-P0 |
-| PF-P2 | S | Haiku | 1 | PF-P0, P4 CAP-03 on main |
-| PF-P3 | L | Sonnet | 1 | PF-P0 |
-| PF-P4 | L | Sonnet | 1 | PF-P0 |
-| PF-P5 | M | Haiku | 2 | PF-P0 |
-| PF-P6 | L | Sonnet | 2 | PF-P3 |
-| PF-P7 | L | Haiku | 2 | PF-P0, PF-P1 to PF-P4 |
-| PF-P8 | S | Haiku | 3 | PF-P1 to PF-P7 |
-| PF-P9 | M | Haiku | 2 | PF-P0, PF-P4 |
+| PFP0 | M | Sonnet | 0 | none |
+| PFP1 | L | Haiku | 1 | PFP0 |
+| PFP2 | S | Haiku | 1 | PFP0, P4 CAP-03 on main |
+| PFP3 | L | Sonnet | 1 | PFP0 |
+| PFP4 | L | Sonnet | 1 | PFP0 |
+| PFP5 | M | Haiku | 2 | PFP0 |
+| PFP6 | L | Sonnet | 2 | PFP3 |
+| PFP7 | L | Haiku | 2 | PFP0, PFP1 to PFP4 |
+| PFP8 | S | Haiku | 3 | PFP1 to PFP7 |
+| PFP9 | M | Haiku | 2 | PFP0, PFP4 |
 
 ## Waves and file ownership
 
 | Wave | Tasks | Ownership |
 |---|---|---|
-| 0 | PF-P0 | shared contracts, ADR 0003 |
-| 1 | PF-P1, PF-P2, PF-P3, PF-P4 | disjoint crates `dirigent-docs`, pack directory, `dirigent-backup`, `dirigent-update`; each adds one `mod` line to `routes/mod.rs`, merged in order P1, P3, P4 |
-| 2 | PF-P5, PF-P6, PF-P7, PF-P9 | P5 owns `dirigent-scaffold`, `templates/`, `routes/scaffold.rs`; P6 owns `dirigent-backup/src/sync.rs` (and `lib.rs` line after P3 merged); P7 owns `dirigent-ui/src/settings/{docs,backup,update,mod}.rs`; P9 owns `catalog/pin.rs` and `routes/catalog.rs` |
-| 3 | PF-P8 | docs, bench case, `FEATURES.md` status column |
+| 0 | PFP0 | shared contracts, ADR 0003 |
+| 1 | PFP1, PFP2, PFP3, PFP4 | disjoint crates `dirigent-docs`, pack directory, `dirigent-backup`, `dirigent-update`; each adds one `mod` line to `routes/mod.rs`, merged in order P1, P3, P4 |
+| 2 | PFP5, PFP6, PFP7, PFP9 | P5 owns `dirigent-scaffold`, `templates/`, `routes/scaffold.rs`; P6 owns `dirigent-backup/src/sync.rs` (and `lib.rs` line after P3 merged); P7 owns `dirigent-ui/src/settings/{docs,backup,update,mod}.rs`; P9 owns `catalog/pin.rs` and `routes/catalog.rs` |
+| 3 | PFP8 | docs, bench case, `FEATURES.md` status column |
 
 Conflicts: two wave-1 tasks both add a `mod` line to `routes/mod.rs`. Merge order is fixed (P1, P3, P4) and each rebases on
 the previous; no task in a wave rewrites that file otherwise.

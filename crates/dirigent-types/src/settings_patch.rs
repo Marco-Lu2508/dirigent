@@ -4,6 +4,7 @@
 
 use serde_json::{Map, Value};
 
+use crate::layout::LayoutNode;
 use crate::settings::{Settings, SettingsError};
 use crate::shortcuts::Chord;
 
@@ -54,6 +55,9 @@ impl Settings {
             &1_000,
             &500_000,
         )?;
+        in_range("terminal.scrollback", &self.terminal.scrollback, &1_000, &10_000)?;
+        in_range("terminal.idle_minutes", &self.terminal.idle_minutes, &5, &1_440)?;
+        validate_layout(&self.layout.root, "layout.root")?;
         let roots = &self.general.project_roots;
         if roots.len() > 32 {
             return Err(SettingsError(format!(
@@ -177,6 +181,21 @@ fn in_range<T: PartialOrd + std::fmt::Display>(
         return Err(SettingsError(format!("{path}: {value} is outside {min}..={max}")));
     }
     Ok(())
+}
+
+/// Checks every split ratio of a layout tree: finite and in 0.1..=0.9. NaN is refused explicitly, because a plain
+/// range comparison lets it through.
+fn validate_layout(node: &LayoutNode, path: &str) -> Result<(), SettingsError> {
+    match node {
+        LayoutNode::Split { ratio, a, b, .. } => {
+            if !ratio.is_finite() || !(0.1..=0.9).contains(ratio) {
+                return Err(SettingsError(format!("{path}.ratio: {ratio} is outside 0.1..=0.9")));
+            }
+            validate_layout(a, &format!("{path}.a"))?;
+            validate_layout(b, &format!("{path}.b"))
+        }
+        LayoutNode::Pane { .. } => Ok(()),
+    }
 }
 
 /// Absolute on every platform the server runs on: a leading `/`, a UNC prefix, or a drive letter with a slash.

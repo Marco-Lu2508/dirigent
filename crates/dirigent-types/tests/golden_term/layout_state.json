@@ -1,0 +1,20 @@
+{
+  "root": {
+    "split": {
+      "axis": "horizontal",
+      "ratio": 0.25,
+      "a": {
+        "pane": {
+          "panel": "sessions",
+          "tabs": []
+        }
+      },
+      "b": {
+        "pane": {
+          "panel": "terminal",
+          "tabs": []
+        }
+      }
+    }
+  }
+}

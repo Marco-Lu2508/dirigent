@@ -9,8 +9,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::git::GitSettings;
 use crate::ids::{AgentId, ProjectId};
+use crate::layout::LayoutState;
 use crate::settings_agents::{CatalogSettings, SandboxSettings};
 use crate::shortcuts::ShortcutSettings;
+use crate::terminal::TerminalSettings;
 
 /// All settings.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +35,12 @@ pub struct Settings {
     /// Git: diff view, commits, author identity and commit-message agent.
     #[serde(default)]
     pub git: GitSettings,
+    /// Terminal service: shell, scrollback and idle reaping.
+    #[serde(default)]
+    pub terminal: TerminalSettings,
+    /// Dock layout (P2 decision D9), patched through the settings route.
+    #[serde(default)]
+    pub layout: LayoutState,
 }
 
 /// Defaults for new sessions and allowed project roots.

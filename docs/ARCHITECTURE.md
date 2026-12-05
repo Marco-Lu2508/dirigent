@@ -37,7 +37,8 @@ A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny`
 | `dirigent-history` | Session-store parsers per agent, unified transcript model, tantivy index | types |
 | `dirigent-diff` | Pure text algorithms: text diff, unified-patch parser, hunk patch builder, word spans, row layout, three-way merge, merge composer; builds for wasm32 | types, similar |
 | `dirigent-git` | Git operations through the git CLI, change watcher, fixture repositories; diff and merge algorithms live in `dirigent-diff` | types, dirigent-diff |
-| `dirigent-term` | PTY management and VT emulation (alacritty_terminal), screen-diff streaming | types |
+| `dirigent-term` | PTY management and VT emulation (alacritty_terminal), screen-diff streaming; depends on dirigent-types | types |
+| `dirigent-redact` | Secret redaction for logs and terminals; no dependencies | none |
 | `dirigent-browser` | Headless Chromium over CDP, screencast, annotations | types |
 | `dirigent-sched` | Automations, tasks (kanban), personal agent timeline, heartbeats | drivers, store |
 | `dirigent-store` | SQLite schema and migrations, settings, secrets at rest | types |

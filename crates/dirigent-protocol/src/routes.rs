@@ -11,12 +11,16 @@ mod catalog;
 mod conversation;
 mod git;
 mod history;
+mod logs;
+mod term;
 
 pub use admin::*;
 pub use catalog::*;
 pub use conversation::*;
 pub use git::*;
 pub use history::*;
+pub use logs::*;
+pub use term::*;
 
 /// `GET`: liveness probe, no authentication. Returns `ok`.
 pub const HEALTH: &str = "/healthz";
@@ -195,16 +199,36 @@ mod tests {
         GIT_INFO,
         GIT_IGNORE_FILE,
         GIT_TRUST,
+        TERM_LIST,
+        TERM_CREATE,
+        TERM_GET,
+        TERM_CLOSE,
+        TERM_INPUT,
+        TERM_RESIZE,
+        TERM_SNAPSHOT,
+        TERM_STREAM,
+        TERM_EXTRACT,
+        TERM_ATTACH_CLEAR,
+        LOG_QUERY,
+        LOG_CLEAR,
+        LOG_DOWNLOAD,
     ];
+
+    /// Paths that serve two methods (list and create, get and close, query and clear). The method tells them apart,
+    /// so the path alone is not unique for these three; every other path must appear once.
+    const SHARED_PATHS: &[&str] = &["/api/v1/terminals", "/api/v1/terminals/{id}", "/api/v1/logs"];
 
     #[test]
     fn routes_are_unique_and_versioned() {
         let mut seen = std::collections::HashSet::new();
         for route in ALL {
-            assert!(seen.insert(*route), "duplicate route {route}");
+            if !seen.insert(*route) {
+                assert!(SHARED_PATHS.contains(route), "duplicate route {route}");
+            }
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
-        assert_eq!(ALL.len(), 137);
+        assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
+        assert_eq!(ALL.len(), 150);
     }
 
     #[test]
@@ -214,6 +238,33 @@ mod tests {
         for route in git {
             assert!(route.starts_with("/api/v1/git/"), "git route outside namespace: {route}");
         }
+    }
+
+    #[test]
+    fn term_and_log_routes_use_their_namespaces() {
+        let term = [
+            TERM_LIST,
+            TERM_CREATE,
+            TERM_GET,
+            TERM_CLOSE,
+            TERM_INPUT,
+            TERM_RESIZE,
+            TERM_SNAPSHOT,
+            TERM_STREAM,
+            TERM_EXTRACT,
+        ];
+        for route in term {
+            assert!(route.starts_with("/api/v1/terminals"), "terminal route outside namespace: {route}");
+            assert!(ALL.contains(&route), "terminal route missing from ALL: {route}");
+        }
+        // The pending-attachment clear acts on the session, so it lives under `sessions` by design.
+        assert!(TERM_ATTACH_CLEAR.starts_with("/api/v1/sessions/"));
+        assert!(ALL.contains(&TERM_ATTACH_CLEAR));
+        for route in [LOG_QUERY, LOG_CLEAR, LOG_DOWNLOAD] {
+            assert!(route.starts_with("/api/v1/logs"), "log route outside namespace: {route}");
+            assert!(ALL.contains(&route), "log route missing from ALL: {route}");
+        }
+        assert_eq!(term.len() + 1 + 3, 13);
     }
 
     #[test]

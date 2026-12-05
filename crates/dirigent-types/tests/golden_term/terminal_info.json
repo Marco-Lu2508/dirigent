@@ -1,0 +1,13 @@
+{
+  "id": "t1",
+  "session": "s1",
+  "project": null,
+  "title": "sh",
+  "cwd_rel": "",
+  "cols": 80,
+  "rows": 24,
+  "state": "exited",
+  "exit_code": 3,
+  "sandbox": false,
+  "created_at_ms": 1700000000000
+}

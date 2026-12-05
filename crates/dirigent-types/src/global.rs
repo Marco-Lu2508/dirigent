@@ -7,8 +7,10 @@ use crate::agent_event::AgentEvent;
 use crate::catalog::CatalogEvent;
 use crate::git::GitEvent;
 use crate::ids::ProjectId;
+use crate::logs::LogEvent;
 use crate::project::{ProjectInfo, ScriptRunEvent};
 use crate::settings::Settings;
+use crate::terminal::TerminalEvent;
 
 /// An event outside any session. JSON: `{"type": "<snake_case name>", "data": <payload>}`. Payloads stay small
 /// (a few KiB); bulk state is announced with a refetch hint, never pushed.
@@ -37,4 +39,8 @@ pub enum GlobalEvent {
     Agent(AgentEvent),
     /// A git repository changed; see [`GitEvent`].
     Git(GitEvent),
+    /// A terminal was created, changed, received a frame or closed; see [`TerminalEvent`].
+    Terminal(TerminalEvent),
+    /// A log entry was stored; see [`LogEvent`].
+    Logs(LogEvent),
 }

@@ -1,0 +1,34 @@
+{
+  "root": {
+    "split": {
+      "axis": "vertical",
+      "ratio": 0.5,
+      "a": {
+        "pane": {
+          "panel": "logs",
+          "tabs": [
+            "all"
+          ]
+        }
+      },
+      "b": {
+        "split": {
+          "axis": "horizontal",
+          "ratio": 0.4,
+          "a": {
+            "pane": {
+              "panel": "files",
+              "tabs": []
+            }
+          },
+          "b": {
+            "pane": {
+              "panel": "diff",
+              "tabs": []
+            }
+          }
+        }
+      }
+    }
+  }
+}

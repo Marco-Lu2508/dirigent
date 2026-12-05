@@ -4,6 +4,9 @@
 //! `prime-agent --prime-agent-bootstrap` creates (one-time network), so the nightly job sets up both. Without the
 //! opt-in it prints a skip notice. It settles open question 5 (`childScript`): the child's script comes from the
 //! parent's `rlm.spawn` call, not from a separate seam.
+//!
+//! The parent is a `{"engine": "faux"}` script: only that engine runs `python_repl` on the kernel. A plain
+//! scripted engine replays the canned tool result and never reaches `rlm.spawn`.
 #![cfg(feature = "test-seams")]
 #![allow(clippy::expect_used, clippy::unwrap_used, missing_docs)]
 
@@ -16,7 +19,7 @@ use serde_json::{Value, json};
 
 use support::raw_client::RawClient;
 use support::real_prime::RealPrime;
-use support::scenarios::{attach, create_session, prompt};
+use support::scenarios::{attach, create_session_with_config, prompt};
 
 /// Environment variable that opts in to the kernel suite.
 const KERNEL_ENV: &str = "DIRIGENT_PRIME_KERNEL";
@@ -24,17 +27,31 @@ const KERNEL_ENV: &str = "DIRIGENT_PRIME_KERNEL";
 const KERNEL_VENV_ENV: &str = "PRIME_AGENT_KERNEL_VENV";
 /// How long the tree may take to appear.
 const TREE_BUDGET: Duration = Duration::from_secs(60);
+/// How long the child stays running, so the roster read sees it while it is still alive.
+const CHILD_HOLD_MS: u64 = 20_000;
 
-/// Scripted turns: the parent calls `python_repl` with an `rlm.spawn`, the child answers once.
+/// The kernel cell: awaits `rlm.spawn` and prints the child id.
+const SPAWN_CELL: &str = r#"handle = await rlm.spawn("run the lane task", name="kid")
+print(handle.rlm_child_id)"#;
+
+/// Faux parent script: the first turn runs the spawn cell through the real `python_repl` tool; the next two
+/// answer the spawn turn and the child's terminal-notice turn.
 fn parent_script() -> Value {
-    json!({ "responses": [
-        { "text": "delegating", "toolCalls": [
-            { "toolCallId": "kernel-1", "toolName": "python_repl",
-              "args": { "code": "rlm.spawn('child task', name='child')" },
-              "result": "spawned", "delayMs": 100 }
-        ] },
-        "parent done"
-    ] })
+    json!({
+        "engine": "faux",
+        "responses": [
+            { "content": [
+                { "type": "toolCall", "name": "python_repl", "arguments": { "code": SPAWN_CELL } },
+            ] },
+            { "text": "spawn turn done" },
+            { "text": "notice seen" },
+        ],
+    })
+}
+
+/// Child script: one held turn, so the child is still running when the roster is read.
+fn child_script() -> Value {
+    json!({ "responses": [ { "text": "kid done", "delayMs": CHILD_HOLD_MS } ] })
 }
 
 /// Returns `true` when the kernel suite is opted in and a binary is configured; prints a skip notice otherwise.
@@ -83,26 +100,31 @@ async fn rlm_spawn_creates_a_child() {
         support::skip("DIRIGENT_PRIME_BIN is not set");
         return;
     };
+    let child_path = prime.script("kernel-child", &child_script());
+    let extra = json!({ "childScript": child_path.display().to_string() });
+
     let mut client = RawClient::connect(&prime.socket).await.expect("connect to daemon");
-    let id = create_session(&prime, &mut client, "kernel-tree", parent_script()).await;
+    let id = create_session_with_config(&prime, &mut client, "kernel-tree", parent_script(), extra).await;
     attach(&mut client, &id).await;
     prompt(&mut client, &id, "spawn a child").await;
 
     let started = Instant::now();
-    let mut children = Value::Null;
+    let mut roster = Value::Null;
+    let mut children: Vec<Value> = Vec::new();
     while started.elapsed() < TREE_BUDGET {
         let resp = client.request(json!({ "type": "get_rlm_children", "activeSessionId": id })).await;
-        if resp["data"].as_array().is_some_and(|a| !a.is_empty()) {
-            children = resp["data"].clone();
+        roster = resp.clone();
+        if let Some(list) = resp["data"]["children"].as_array().filter(|a| !a.is_empty()) {
+            children = list.clone();
             break;
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    let Some(list) = children.as_array() else {
-        panic!(
-            "get_rlm_children returned no child within 60 s. Daemon and worker logs (last 40 lines each):\n{}",
-            prime.log_tail(40)
-        );
-    };
-    assert_eq!(list.len(), 1, "expected one child: {children}");
+    assert!(
+        !children.is_empty(),
+        "get_rlm_children returned no child within 60 s. Last roster: {roster}. \
+         Daemon and worker logs (last 40 lines each):\n{}",
+        prime.log_tail(40)
+    );
+    assert_eq!(children.len(), 1, "expected exactly one child; roster: {roster}");
 }

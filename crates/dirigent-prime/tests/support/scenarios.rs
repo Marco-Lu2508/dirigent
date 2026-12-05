@@ -26,18 +26,34 @@ pub async fn until_agent_end(client: &mut RawClient) -> Vec<Value> {
 
 /// Creates a scripted session named `name` and returns its active id.
 pub async fn create_session(prime: &RealPrime, client: &mut RawClient, name: &str, script: Value) -> String {
+    create_session_with_config(prime, client, name, script, json!({})).await
+}
+
+/// Creates a scripted session named `name` with extra create-config keys merged into `config` (for example
+/// `childScript`, a path written with [`RealPrime::script`]). Returns the active id.
+pub async fn create_session_with_config(
+    prime: &RealPrime,
+    client: &mut RawClient,
+    name: &str,
+    script: Value,
+    extra_config: Value,
+) -> String {
     let script_path = prime.script(name, &script);
+    let mut config = json!({
+        "cwd": prime.work,
+        "sessionDir": prime.agent_dir.join("sessions"),
+        "script": script_path,
+    });
+    if let (Some(base), Some(extra)) = (config.as_object_mut(), extra_config.as_object()) {
+        base.extend(extra.iter().map(|(k, v)| (k.clone(), v.clone())));
+    }
     let resp = client
         .request(json!({
             "type": "create",
             "name": name,
             "telemetryDisabled": true,
             "lifecycle": "resident",
-            "config": {
-                "cwd": prime.work,
-                "sessionDir": prime.agent_dir.join("sessions"),
-                "script": script_path,
-            },
+            "config": config,
         }))
         .await;
     resp["data"]["id"].as_str().expect("create returns an active id").to_owned()

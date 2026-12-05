@@ -44,6 +44,7 @@ jobs:
         env:
           CI: "true"
           HERMES_VERSION: "0.23.3"
+          HERMES_REF: "caafe5389ae585ef77387a962aee05b1bcf17029"
           DIRIGENT_RECORD: ${{ steps.mode.outputs.record }}
         run: just hermes-contract
       - name: Check the recorded fixture set
@@ -82,4 +83,5 @@ jobs:
         env:
           CI: "true"
           HERMES_VERSION: "0.23.3"
+          HERMES_REF: "caafe5389ae585ef77387a962aee05b1bcf17029"
         run: scripts/hermes-contract/ssh/run-ssh.sh

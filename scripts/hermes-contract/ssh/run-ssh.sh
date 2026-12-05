@@ -12,6 +12,8 @@ if [[ "${CI:-}" != "true" ]]; then
 fi
 
 HERMES_VERSION="${HERMES_VERSION:-0.23.3}"
+# Upstream commit installed by the Dockerfile (PyPI's hermes-agent is a different release line).
+HERMES_REF="${HERMES_REF:-caafe5389ae585ef77387a962aee05b1bcf17029}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 PAIR_DIR="$REPO_ROOT/scripts/hermes-contract/ssh"
 WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/hermes-remote.XXXXXX")"
@@ -41,7 +43,14 @@ cp "$WORK/client/id_ed25519.pub" "$CTX/authorized_keys"
 cargo build --quiet -p dirigent-fake-llm --manifest-path "$REPO_ROOT/Cargo.toml"
 cp "$REPO_ROOT/target/debug/dirigent-fake-llm" "$CTX/dirigent-fake-llm"
 
-docker build --quiet --build-arg "HERMES_VERSION=$HERMES_VERSION" -t "$IMAGE" "$CTX" >/dev/null
+docker build --quiet --build-arg "HERMES_VERSION=$HERMES_VERSION" --build-arg "HERMES_REF=$HERMES_REF" -t "$IMAGE" "$CTX" >/dev/null
+# Fail early if the image carries another Hermes build than the pinned one (the Dockerfile checks too).
+IMAGE_VERSION_OUT="$(docker run --rm --entrypoint hermes "$IMAGE" --version)"
+echo "hermes (image): $IMAGE_VERSION_OUT"
+if [[ "$IMAGE_VERSION_OUT" != *"Hermes Agent v${HERMES_VERSION} "* || "$IMAGE_VERSION_OUT" != *"${HERMES_REF:0:8}"* ]]; then
+    echo "run-ssh.sh: image Hermes is not v${HERMES_VERSION} (commit ${HERMES_REF:0:8}); got: $IMAGE_VERSION_OUT" >&2
+    exit 1
+fi
 docker network create "$NET" >/dev/null
 docker run -d --name "$CONTAINER" --network "$NET" \
     -e DIRIGENT_CONTRACT_KEY="contract-dummy-key" "$IMAGE" >/dev/null

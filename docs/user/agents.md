@@ -107,7 +107,7 @@ volumes:
   engine-run:
 ```
 
-Then, in Settings, set the sandbox endpoint to `unix:///run/engine/podman.sock`, choose an image and switch the mode on (you can also choose per session). Press **Check** to verify the setup: Dirigent creates a container, writes a file through the workspace mount, reads it on the server side and removes it. If the check fails the engine is not seeing the same paths. Keep the sidecar's own socket private to the compose network.
+Then, in Settings, set the sandbox endpoint to `unix:///run/engine/podman.sock`, choose an image and switch the mode on (you can also choose per session). Press **Check** to verify the setup: Dirigent creates a container, writes a file through the workspace mount, reads it on the server side and removes it. If the check fails the engine is not seeing the same paths. Keep the sidecar's own socket private to the compose network. The image needs `sh`, `tr` and `grep` (every common base image has them): Dirigent uses them to end an agent inside the container.
 
 Containers are created per workspace with no extra capabilities, a read-only root file system, memory, CPU and process limits, and are removed after 30 idle minutes. Install folders and runtimes are mounted read-only.
 

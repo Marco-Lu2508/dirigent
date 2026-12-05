@@ -2,7 +2,7 @@
 
 Design: [P5-media.md](P5-media.md) (D1-D11, routes, types). Rules: [P2-git-tasks-1.md](P2-git-tasks-1.md) "Rules for every task"
 apply unchanged (tests never use the network, `[M]` mutation check, files under 300 lines, one write under 200 lines).
-Branch `feat/<ID>-<slug>`, commit `feat(media): <summary> (PF-M<n>)`. Model Haiku unless marked Sonnet.
+Branch `feat/<ID>-<slug>`, commit `feat(media): <summary> (PFM<n>)`. Model Haiku unless marked Sonnet.
 
 Task ids: PFM0 contract and ADR, PFM1 to PFM6 features.
 

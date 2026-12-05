@@ -1,11 +1,11 @@
 # P5 platform tasks, part 1: contracts, documents, skills, backup, updates
 
 Design: [P5-platform.md](P5-platform.md) (decisions D1-D14). Task files: this one (PFP0 to PFP4) and
-[tasks-2](P5-platform-tasks-2.md) (PFP5 to PFP8, task table, waves, file ownership).
+[tasks-2](P5-platform-tasks-2.md) (PFP5 to PFP9, task table, waves, file ownership).
 
 ## Rules for every task
 
-- Follow [../../AGENTS.md](../../AGENTS.md) and the builder brief. Branch `feat/PF-P<n>-<slug>`, Conventional Commit naming the
+- Follow [../../AGENTS.md](../../AGENTS.md) and the builder brief. Branch `feat/PFP<n>-<slug>`, Conventional Commit naming the
   task, for example `feat(docs): OOXML text reader (PFP1)`.
 - Shared crates (`dirigent-types`, `dirigent-protocol`) change only in PFP0.
 - Tests never use the network. Conversion tests use fixtures written by the test, never copied from a user's file.

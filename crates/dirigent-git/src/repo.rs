@@ -34,7 +34,7 @@ pub struct GitVersion {
 #[derive(Debug, Clone)]
 pub struct Repo {
     root: PathBuf,
-    runner: Arc<GitRunner>,
+    pub(crate) runner: Arc<GitRunner>,
 }
 
 /// Read-only call parameters from the runner's configuration.

@@ -1,7 +1,7 @@
 # P2 terminal tasks, part 2: manager, limits, server service, extract and security (TERM5-TERM8)
 
 Design: [P2-term.md](P2-term.md). Part 1 (TERM0-TERM4): [P2-term-tasks-1.md](P2-term-tasks-1.md). Part 3 (TERM9-TERM18, UI,
-layout, logs, benchmarks, wave table and file ownership): [P2-term-tasks-3.md](P2-term-tasks-3.md). Rules: [P2-git-tasks-1.md](P2-git-tasks-1.md)
+layout, logs, benchmarks, gates): [P2-term-tasks-3.md](P2-term-tasks-3.md). This part: TERM5-TERM8. Rules: [P2-git-tasks-1.md](P2-git-tasks-1.md)
 "Rules for every task" and the builder brief (`/opt/data/projects/BUILDER-BRIEF.md`). Branches and commit names as in part 1.
 
 Verified in the real code before writing (main a067fea):
@@ -104,3 +104,89 @@ Acceptance tests:
 7. `[M]` in `limits.rs` set `MAX_PER_SESSION = 9`: test 1 and test 6 fail. Restore.
 
 Done when: tests 1-7 pass; clippy and fmt for `dirigent-term`.
+
+## TERM7 Server terminal service, routes and stream (Sonnet; L; wave 3; needs TERM0, TERM5, TERM6)
+
+Reason for Sonnet: the WebSocket resume protocol and the ring-to-snapshot fallback are a concurrency and protocol core.
+
+Creates: `crates/dirigent-server/src/terminals/mod.rs` (state, `TerminalService` in `AppState`), `terminals/api.rs` (REST handlers
+for `TERM_LIST`, `TERM_CREATE`, `TERM_GET`, `TERM_CLOSE`, `TERM_INPUT`, `TERM_RESIZE`, `TERM_SNAPSHOT`), `terminals/ws.rs`
+(`TERM_STREAM`), `terminals/program.rs` (builds `program`/`args` for a host shell or a sandbox, see TERM8),
+`crates/dirigent-server/tests/terminal_api.rs`.
+Modifies: `crates/dirigent-server/src/app.rs` (merge the terminal router into the protected router, next to the `EVENTS` route at
+line 203), the server module declaration file (grep `mod scripts;` to find it), `crates/dirigent-server/src/lib.rs` or `main.rs`
+state construction (grep `ScriptRunner::new` for the place where services are built; add `TerminalService` beside it).
+
+Behaviour:
+- `TerminalService { manager: Arc<TerminalManager>, hub: Arc<EventHub> }` is built once. `TerminalEvent`s are forwarded to
+  `EventHub::publish_global` as `GlobalEvent::Terminal(..)`, so the browser sees `Created`, `StateChanged` and `Closed`. `Frame`
+  events are not published to the global hub (too large and per-terminal); they travel only on `TERM_STREAM`.
+- Handlers take the caller's `SessionId` from the request extension that `guard::require_session` sets (`guard.rs:68`).
+  `TERM_CREATE` with `project` looks up the project through the existing store and passes its root; without a project the root
+  is the session's root. `cwd` is relative and is resolved by `resolve_cwd` in `dirigent-term`.
+- Error mapping through the existing `HttpError` (used by `scripts/runner.rs`): `NotFound` 404, `Limit` 429 with the limit name,
+  `CwdOutsideRoot` and `CwdNotFound` 400, `NotRunning` 409, `Spawn` 500 with no program name in the body.
+- `TERM_INPUT`: body over 64 KiB returns 413 before the bytes reach the manager. `TERM_RESIZE` validates 1..=500.
+- `TERM_STREAM`: the upgrade goes through the guard (session cookie) and `guard::origin_matches_host` (`guard.rs:34`). The token
+  is never read from the query string. Query `since=<seq>`. If `since` is in the ring, the server sends the frames after it;
+  otherwise it sends `TermSnapshot` first. Client `TermAck { seq }` updates a per-connection cursor only. A `broadcast` lag
+  error sends a `TermSnapshot` and continues. The stream closes when the terminal is closed; it does not kill the terminal.
+- Shutdown: the server calls `TerminalManager::shutdown_all()` (defined in TERM8, SIGHUP then SIGKILL) before the existing
+  lifecycle stop. Until TERM8 lands, TERM7 wires a no-op stub with the same signature.
+
+Acceptance tests:
+
+1. Setup: test server with a session cookie (harness of the existing server tests: grep `tests/` for the helper that starts the app).
+   Action: `POST TERM_CREATE` with the CSRF header and `{session, sandbox:false, shell:"/bin/sh"}`. Expect: 200 and
+   `TerminalInfo` with `state:"running"`.
+2. Setup: as 1. Action: `GET TERM_LIST` without a cookie. Expect: 401 and a body that contains no terminal id.
+3. Setup: a terminal created by user A. Action: `GET TERM_GET` with user B's cookie. Expect: 404 (not 403, so the id is not revealed).
+4. Setup: as 1. Action: `POST TERM_INPUT` without the CSRF header. Expect: 403 (the status the guard returns; read `rejection_status`
+   in `guard.rs:102` before writing the assertion).
+5. Setup: a terminal with a 64 KiB input cap. Action: `POST TERM_INPUT` with 64 KiB + 1 bytes. Expect: 413 and the terminal
+   receives no bytes (checked with `snapshot`).
+6. Setup: a WebSocket to `TERM_STREAM` with `Origin: https://evil.example`. Expect: upgrade refused (403). With the right origin
+   and `since=0` after 300 frames: the first message is a `TermSnapshot`, not a frame.
+7. Setup: a terminal printing `a` then `b` with `since` equal to the last seq. Expect: exactly one `TermFrame` containing `b`.
+8. `[M]` in `ws.rs` remove the `since` branch (always send a snapshot): test 7 fails (no frame). Restore.
+
+Done when: tests 1-8 pass; clippy and fmt for `dirigent-server` (`-D warnings`); the server builds with `dirigent-term` in the
+dependency tree.
+
+## TERM8 Sandbox program, security suite and shutdown (Haiku; M; wave 4; needs TERM5, TERM6, TERM7)
+
+Creates: `crates/dirigent-term/tests/shutdown.rs`, `crates/dirigent-server/tests/security_terminal.rs`.
+Modifies: `crates/dirigent-server/src/terminals/program.rs` (stub from TERM7 completed), `crates/dirigent-term/src/manager.rs`
+(replaces the TERM7 stub of `shutdown_all` with the signal sequence of design section 6 rule 7).
+
+Behaviour:
+- D8 correction. The design said `SandboxManager::exec` gives the container name. It does not: `exec` returns agent streams and
+  marks the container busy (`sandbox/manager/exec.rs:72`). The container name comes from `SandboxManager::ensure(workspace,
+  install_roots) -> Result<String, SandboxError>` (`sandbox/manager.rs:89`). A sandboxed terminal calls `ensure`, then runs the
+  host PTY with `program = "docker"`, `args = ["exec", "-it", <name>, <shell>]`. The host environment is not passed in: the
+  child env is the scrubbed env of TERM2 with `HOME` set to the project root. The design file is corrected in TERM18 (docs).
+- `program.rs`: pure `pub fn host_shell(settings_shell: Option<&str>) -> (String, Vec<String>)` (default `/bin/sh`, no
+  arguments, interactive when a TTY is present), and `pub fn sandbox_shell(container: &str, shell: &str) -> (String, Vec<String>)`
+  returning the `docker exec -it` argv above. `shell` must match `^/[A-Za-z0-9._/-]{1,128}$`, otherwise `TermError::Spawn`.
+- `shutdown_all()`: for every live terminal, `signal_group(SIGHUP)`, wait up to 2 s, then `signal_group(SIGKILL)` for those still
+  running. Idempotent. Browser disconnect does nothing.
+- Security suite (`tests/security_terminal.rs`, server level): `..` in `cwd`, a symlink `root/link -> /tmp` used as `cwd`, a cwd
+  outside the project, a `TERM_CREATE` for a `project` the session does not own, and an env value `GITHUB_TOKEN` set in the
+  server process. Each returns the error of the design section 6; the env check runs `env` in the terminal and asserts the value
+  is absent from the output. Logs are captured with a `tracing` subscriber in the test: no line contains the input bytes, output
+  bytes or environment values (fixed marker strings are used as the test data).
+
+Acceptance tests:
+
+1. `host_shell(None)` returns `("/bin/sh", [])`; `host_shell(Some("/bin/bash"))` returns `("/bin/bash", [])`.
+2. `sandbox_shell("dirigent-ws-1", "/bin/sh")` returns `("docker", ["exec","-it","dirigent-ws-1","/bin/sh"])`; a shell of
+   `"/bin/sh; rm -rf /"` returns `TermError::Spawn`.
+3. `shutdown_all` with two `sleep 30` terminals: both are gone within 3 s; the second call returns without error.
+4. Security suite: `..` -> `CwdOutsideRoot`; symlink to `/tmp` -> `CwdOutsideRoot`; cwd outside project -> `CwdOutsideRoot`;
+   `project` of another session -> 404; `env` output does not contain the `GITHUB_TOKEN` value.
+5. Log capture: during create, input and close, the captured log text contains none of the three marker strings (input, output,
+   env value).
+6. Unauthenticated `TERM_STREAM` upgrade with no cookie: refused, no frame sent.
+7. `[M]` in `shutdown_all` send only SIGHUP (no SIGKILL): test 3 fails for a `trap '' HUP` child. Restore.
+
+Done when: tests 1-7 pass; clippy and fmt; the security suite runs in CI with `DIRIGENT_REQUIRE_PTY` set.

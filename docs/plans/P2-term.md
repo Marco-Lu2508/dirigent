@@ -2,7 +2,7 @@
 
 Scope: ENG-06 terminals, ENG-08 layout, PLAT-09 logs and diagnostics, plus the migration of ENG-01 script runs onto the
 terminal service. Task files: [P2-term-tasks-1.md](P2-term-tasks-1.md) (TERM0-TERM8, contracts, backend, server),
-[P2-term-tasks-2.md](P2-term-tasks-2.md) (TERM9-TERM18, UI, layout, logs, gates). Rules of the task format: see
+[P2-term-tasks-2.md](P2-term-tasks-2.md) (TERM5-TERM8, manager, limits, server, security), [P2-term-tasks-3.md](P2-term-tasks-3.md) (TERM9-TERM18, UI, layout, logs, gates). Rules of the task format: see
 [P2-git-tasks-1.md](P2-git-tasks-1.md) and [../../AGENTS.md](../../AGENTS.md).
 
 ## 1. Findings (from the real code, main at a067fea)

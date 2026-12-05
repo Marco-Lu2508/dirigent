@@ -1,7 +1,7 @@
 # P2 terminal tasks, part 1: contracts, PTY and emulator core, sessions, server (TERM0-TERM8)
 
 Design: [P2-term.md](P2-term.md) (decisions D1-D13, modules, routes, types, security, tests). Part 2: [P2-term-tasks-2.md](P2-term-tasks-2.md)
-(TERM9-TERM18). Rules and task format: [P2-git-tasks-1.md](P2-git-tasks-1.md) "Rules for every task" (same rules apply here).
+(TERM5-TERM8); part 3: [P2-term-tasks-3.md](P2-term-tasks-3.md) (TERM9-TERM18). Rules and task format: [P2-git-tasks-1.md](P2-git-tasks-1.md) "Rules for every task" (same rules apply here).
 Builder brief: `/opt/data/projects/BUILDER-BRIEF.md` (environment prefix, batch mode, scratch `/opt/data/cache/scratch/<task-id>/`,
 mutation runs, gates).
 

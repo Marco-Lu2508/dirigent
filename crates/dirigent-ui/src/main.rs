@@ -25,6 +25,7 @@ mod context;
 mod controls;
 mod diff;
 mod fork_banner;
+mod git;
 mod history;
 mod items;
 mod markdown;

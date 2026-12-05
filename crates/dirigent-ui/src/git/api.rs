@@ -1,0 +1,418 @@
+//! Typed wrappers of the git routes used by the Git panel. Each route has a pure `request_*` builder, which the tests
+//! check against golden JSON, and an async wrapper that sends the body with the CSRF header and applies the answer
+//! to `GitState`. Errors go to `ctx.error`. A 409 on a hunk request reloads the status once.
+//!
+//! Only some wrappers have a caller yet; the rest are used by the tab tasks (GIT26 to GIT30).
+
+#![allow(dead_code)] // Builders and wrappers for the tab tasks that follow; each is covered by a golden test.
+
+use dirigent_protocol::api::{
+    GitBranchCreateRequest, GitCheckoutRequest, GitCommitRequest, GitDiffFileRequest, GitDiscardRequest,
+    GitDiscardResponse, GitHunksRequest, GitInfoResponse, GitInitRequest, GitPathsRequest,
+    GitStashPushRequest, GitStatusRequest, GitStatusResponse, RepoRef,
+};
+use dirigent_protocol::routes;
+use dirigent_types::{DiffScope, FileDiff, RepoStatus};
+use leptos::prelude::*;
+use serde::Serialize;
+use serde_json::{Map, Value};
+
+use super::state::{Load, Selection};
+use crate::api::{CommandError, post};
+use crate::app::Ctx;
+
+/// Body of `git/status`.
+#[must_use]
+pub fn request_status(repo: RepoRef) -> GitStatusRequest {
+    GitStatusRequest { repo, all_untracked: false }
+}
+
+/// Body of `git/init`.
+#[must_use]
+pub fn request_init(repo: RepoRef, initial_branch: Option<String>) -> GitInitRequest {
+    GitInitRequest { repo, initial_branch }
+}
+
+/// Body of `git/info`: an empty JSON object.
+#[must_use]
+pub fn request_info() -> Value {
+    Value::Object(Map::new())
+}
+
+/// Body of `git/diff/file`.
+#[must_use]
+pub fn request_diff_file(repo: RepoRef, scope: DiffScope, path: String) -> GitDiffFileRequest {
+    GitDiffFileRequest { repo, scope, path, context: None, ignore_whitespace: None }
+}
+
+/// Body of `git/stage` and `git/unstage`.
+#[must_use]
+pub fn request_paths(repo: RepoRef, paths: Vec<String>) -> GitPathsRequest {
+    GitPathsRequest { repo, paths }
+}
+
+/// Body of `git/stage-hunks`, `git/unstage-hunks` and `git/discard-hunks`. `token` is the `FileDiff.token` the user saw.
+#[must_use]
+pub fn request_hunks(
+    repo: RepoRef,
+    scope: DiffScope,
+    path: String,
+    token: String,
+    hunks: Vec<u32>,
+    confirm: bool,
+) -> GitHunksRequest {
+    GitHunksRequest { repo, scope, path, token, hunks, confirm }
+}
+
+/// Body of `git/discard`.
+#[must_use]
+pub fn request_discard(
+    repo: RepoRef,
+    paths: Vec<String>,
+    include_untracked: bool,
+    confirm: bool,
+) -> GitDiscardRequest {
+    GitDiscardRequest { repo, paths, confirm, include_untracked }
+}
+
+/// Body of `git/commit`.
+#[must_use]
+pub fn request_commit(
+    repo: RepoRef,
+    message: String,
+    paths: Vec<String>,
+    amend: bool,
+    signoff: bool,
+) -> GitCommitRequest {
+    GitCommitRequest { repo, message, paths, amend, allow_empty: false, signoff }
+}
+
+/// Body of `git/branch/create`.
+#[must_use]
+pub fn request_branch_create(
+    repo: RepoRef,
+    name: String,
+    start: Option<String>,
+    checkout: bool,
+) -> GitBranchCreateRequest {
+    GitBranchCreateRequest { repo, name, start, checkout }
+}
+
+/// Body of `git/checkout`.
+#[must_use]
+pub fn request_checkout(repo: RepoRef, target: String, stash_first: bool) -> GitCheckoutRequest {
+    GitCheckoutRequest { repo, target, stash_first }
+}
+
+/// Body of `git/stash/push`.
+#[must_use]
+pub fn request_stash_push(
+    repo: RepoRef,
+    message: Option<String>,
+    include_untracked: bool,
+    keep_index: bool,
+) -> GitStashPushRequest {
+    GitStashPushRequest { repo, message, include_untracked, keep_index }
+}
+
+/// The CSRF token for a state-changing call.
+fn csrf(ctx: Ctx) -> String {
+    ctx.csrf.get_untracked()
+}
+
+/// Sends a command whose answer is a status, stores the status and clears the error banner. Errors go to the banner.
+async fn call_status<B>(ctx: Ctx, path: &'static str, body: &B) -> Result<RepoStatus, CommandError>
+where
+    B: Serialize + ?Sized,
+{
+    ctx.state.update(|s| s.git.begin());
+    let result = post::<B, GitStatusResponse>(path, Some(&csrf(ctx)), body).await;
+    ctx.state.update(|s| s.git.end());
+    match result {
+        Ok(response) => {
+            ctx.state.update(|s| s.git.set_status(response.status.clone()));
+            ctx.error.set(None);
+            Ok(response.status)
+        }
+        Err(err) => {
+            ctx.error.set(Some(err.message.clone()));
+            Err(err)
+        }
+    }
+}
+
+/// Reads `git/status` of `repo` and stores it.
+///
+/// # Errors
+///
+/// Returns the server's error; the banner shows it too.
+pub async fn status(ctx: Ctx, repo: RepoRef) -> Result<RepoStatus, CommandError> {
+    call_status(ctx, routes::GIT_STATUS, &request_status(repo)).await
+}
+
+/// Creates a repository in the folder of `repo`, then reads its status.
+///
+/// # Errors
+///
+/// Returns the server's error; the banner shows it too.
+pub async fn init(
+    ctx: Ctx,
+    repo: RepoRef,
+    initial_branch: Option<String>,
+) -> Result<RepoStatus, CommandError> {
+    call_status(ctx, routes::GIT_INIT, &request_init(repo, initial_branch)).await
+}
+
+/// Reads whether git is installed and its version.
+///
+/// # Errors
+///
+/// Returns the server's error; the banner shows it too.
+pub async fn info(ctx: Ctx) -> Result<GitInfoResponse, CommandError> {
+    let result = post::<Value, GitInfoResponse>(routes::GIT_INFO, Some(&csrf(ctx)), &request_info()).await;
+    if let Err(err) = &result {
+        ctx.error.set(Some(err.message.clone()));
+    }
+    result
+}
+
+/// Loads the diff of the selected file into `GitState.diff`. The state shows `Loading` while the request runs.
+pub async fn load_diff(ctx: Ctx, repo: RepoRef, selection: Selection) {
+    ctx.state.update(|s| s.git.diff = Load::Loading);
+    let body = request_diff_file(repo, selection.scope, selection.path);
+    let result = post::<GitDiffFileRequest, FileDiff>(routes::GIT_DIFF_FILE, Some(&csrf(ctx)), &body).await;
+    match result {
+        Ok(file) => ctx.state.update(|s| s.git.diff = Load::Ready(file)),
+        Err(err) => {
+            ctx.error.set(Some(err.message.clone()));
+            ctx.state.update(|s| s.git.diff = Load::Failed(err.message));
+        }
+    }
+}
+
+/// Stages whole files.
+///
+/// # Errors
+///
+/// Returns the server's error; the banner shows it too.
+pub async fn stage(ctx: Ctx, repo: RepoRef, paths: Vec<String>) -> Result<RepoStatus, CommandError> {
+    call_status(ctx, routes::GIT_STAGE, &request_paths(repo, paths)).await
+}
+
+/// Unstages whole files.
+///
+/// # Errors
+///
+/// Returns the server's error; the banner shows it too.
+pub async fn unstage(ctx: Ctx, repo: RepoRef, paths: Vec<String>) -> Result<RepoStatus, CommandError> {
+    call_status(ctx, routes::GIT_UNSTAGE, &request_paths(repo, paths)).await
+}
+
+/// Discards changes of whole files. The server answers `performed: false` with a preview until `confirm` is true.
+///
+/// # Errors
+///
+/// Returns the server's error; the banner shows it too.
+pub async fn discard(
+    ctx: Ctx,
+    repo: RepoRef,
+    paths: Vec<String>,
+    include_untracked: bool,
+    confirm: bool,
+) -> Result<GitDiscardResponse, CommandError> {
+    let body = request_discard(repo, paths, include_untracked, confirm);
+    let result =
+        post::<GitDiscardRequest, GitDiscardResponse>(routes::GIT_DISCARD, Some(&csrf(ctx)), &body).await;
+    match &result {
+        Ok(response) => {
+            if let Some(status) = &response.status {
+                ctx.state.update(|s| s.git.set_status(status.clone()));
+            }
+            ctx.error.set(None);
+        }
+        Err(err) => ctx.error.set(Some(err.message.clone())),
+    }
+    result
+}
+
+/// Reads the status and, when a file is selected, its diff again.
+///
+/// # Errors
+///
+/// Returns the status request's error.
+pub async fn refresh(ctx: Ctx) -> Result<RepoStatus, CommandError> {
+    let repo = ctx.state.with_untracked(|s| s.git.repo.clone());
+    let Some(repo) = repo else {
+        return Err(CommandError { status: 0, message: "No repository selected.".to_owned() });
+    };
+    let status = status(ctx, repo.clone()).await?;
+    let selection = ctx.state.with_untracked(|s| s.git.selection.clone());
+    if let Some(selection) = selection {
+        load_diff(ctx, repo, selection).await;
+    }
+    Ok(status)
+}
+
+/// Stages or unstages hunks of one file. A 409 means the diff moved on: the status is reloaded once.
+///
+/// # Errors
+///
+/// Returns the server's error; the banner shows it too.
+pub async fn hunks(
+    ctx: Ctx,
+    path: &'static str,
+    repo: RepoRef,
+    scope: DiffScope,
+    file: &FileDiff,
+    hunks: Vec<u32>,
+) -> Result<RepoStatus, CommandError> {
+    let body = request_hunks(repo, scope, file.path.clone(), file.token.clone(), hunks, false);
+    match call_status(ctx, path, &body).await {
+        Err(err) if err.status == 409 => {
+            let _ = refresh(ctx).await;
+            Err(err)
+        }
+        other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dirigent_protocol::api::RepoRef;
+    use dirigent_types::{DiffScope, ProjectId, SessionId};
+    use serde_json::json;
+
+    use super::*;
+
+    fn project() -> RepoRef {
+        RepoRef::Project { project_id: ProjectId::new("p1"), worktree: None }
+    }
+
+    fn session() -> RepoRef {
+        RepoRef::Session { session_id: SessionId::new("s1"), worktree: None }
+    }
+
+    fn body<T: serde::Serialize>(value: &T) -> serde_json::Value {
+        serde_json::to_value(value).unwrap_or(serde_json::Value::Null)
+    }
+
+    #[test]
+    fn status_project_golden() {
+        let expected = json!({"repo": {"type": "project", "project_id": "p1", "worktree": null}, "all_untracked": false});
+        assert_eq!(body(&request_status(project())), expected);
+    }
+
+    #[test]
+    fn status_session_golden() {
+        let expected = json!({"repo": {"type": "session", "session_id": "s1", "worktree": null}, "all_untracked": false});
+        assert_eq!(body(&request_status(session())), expected);
+    }
+
+    #[test]
+    fn init_golden() {
+        let expected = json!({"repo": {"type": "session", "session_id": "s1", "worktree": null}, "initial_branch": "main"});
+        assert_eq!(body(&request_init(session(), Some("main".to_owned()))), expected);
+    }
+
+    #[test]
+    fn info_golden_is_empty_object() {
+        assert_eq!(request_info(), json!({}));
+    }
+
+    #[test]
+    fn diff_file_golden() {
+        let scope = DiffScope::Commit { rev: "abc".to_owned() };
+        let expected = json!({
+            "repo": {"type": "project", "project_id": "p1", "worktree": null},
+            "scope": {"type": "commit", "rev": "abc"},
+            "path": "a.rs",
+            "context": null,
+            "ignore_whitespace": null
+        });
+        assert_eq!(body(&request_diff_file(project(), scope, "a.rs".to_owned())), expected);
+    }
+
+    #[test]
+    fn stage_paths_golden() {
+        let expected =
+            json!({"repo": {"type": "project", "project_id": "p1", "worktree": null}, "paths": ["a.rs"]});
+        assert_eq!(body(&request_paths(project(), vec!["a.rs".to_owned()])), expected);
+    }
+
+    #[test]
+    fn stage_hunks_golden() {
+        let expected = json!({
+            "repo": {"type": "project", "project_id": "p1", "worktree": null},
+            "scope": {"type": "work_tree"},
+            "path": "a.rs",
+            "token": "t1",
+            "hunks": [0, 2],
+            "confirm": false
+        });
+        let req = request_hunks(
+            project(),
+            DiffScope::WorkTree,
+            "a.rs".to_owned(),
+            "t1".to_owned(),
+            vec![0, 2],
+            false,
+        );
+        assert_eq!(body(&req), expected);
+    }
+
+    #[test]
+    fn discard_golden_with_confirm() {
+        let expected = json!({
+            "repo": {"type": "project", "project_id": "p1", "worktree": null},
+            "paths": ["a.rs"],
+            "confirm": true,
+            "include_untracked": false
+        });
+        assert_eq!(body(&request_discard(project(), vec!["a.rs".to_owned()], false, true)), expected);
+    }
+
+    #[test]
+    fn commit_golden() {
+        let expected = json!({
+            "repo": {"type": "session", "session_id": "s1", "worktree": null},
+            "message": "m",
+            "paths": [],
+            "amend": false,
+            "allow_empty": false,
+            "signoff": true
+        });
+        assert_eq!(body(&request_commit(session(), "m".to_owned(), Vec::new(), false, true)), expected);
+    }
+
+    #[test]
+    fn branch_create_golden() {
+        let expected = json!({
+            "repo": {"type": "project", "project_id": "p1", "worktree": null},
+            "name": "feat",
+            "start": null,
+            "checkout": true
+        });
+        assert_eq!(body(&request_branch_create(project(), "feat".to_owned(), None, true)), expected);
+    }
+
+    #[test]
+    fn checkout_golden() {
+        let expected = json!({
+            "repo": {"type": "project", "project_id": "p1", "worktree": null},
+            "target": "main",
+            "stash_first": false
+        });
+        assert_eq!(body(&request_checkout(project(), "main".to_owned(), false)), expected);
+    }
+
+    #[test]
+    fn stash_push_golden() {
+        let expected = json!({
+            "repo": {"type": "project", "project_id": "p1", "worktree": null},
+            "message": null,
+            "include_untracked": true,
+            "keep_index": false
+        });
+        assert_eq!(body(&request_stash_push(project(), None, true, false)), expected);
+    }
+}

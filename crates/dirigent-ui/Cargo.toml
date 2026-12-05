@@ -12,6 +12,7 @@ authors.workspace = true
 [dependencies]
 dirigent-types.workspace = true
 dirigent-protocol.workspace = true
+dirigent-diff.workspace = true
 leptos.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true

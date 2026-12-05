@@ -1564,6 +1564,7 @@ dependencies = [
 name = "dirigent-ui"
 version = "0.0.1"
 dependencies = [
+ "dirigent-diff",
  "dirigent-protocol",
  "dirigent-types",
  "gloo-net 0.8.0",

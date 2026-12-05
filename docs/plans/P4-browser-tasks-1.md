@@ -64,6 +64,11 @@ Acceptance tests:
 
 Done when: tests 1-8 pass; `just fmt-check`; clippy for `dirigent-types dirigent-protocol dirigent-browser` and the UI (wasm).
 
+Wiring: PB0 also adds the empty declarations and mounts that feature tasks fill in, so no later task edits a shared wiring file:
+`crates/dirigent-browser/src/lib.rs` (declares `cdp`, `launch`, `tabs`, `screencast`, `ssrf`, `downloads`, `annotate`, `share`, `control`, `testkit`),
+`crates/dirigent-server/src/routes/mod.rs` (mounts empty `browser`, `canvas`, `capabilities`, `mcp`, `skills` routers),
+`crates/dirigent-ui/src/lib.rs` (declares `browser`, `canvas`, `capabilities` modules). Feature tasks own only their own files.
+
 ## PB1 CDP client over WebSocket (Sonnet; L; wave 1; needs PB0)
 
 Creates: `crates/dirigent-browser/src/cdp/{mod,client,frames,session}.rs`, `crates/dirigent-browser/src/error.rs`, `crates/dirigent-browser/tests/cdp.rs`.

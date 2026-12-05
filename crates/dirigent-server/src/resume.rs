@@ -3,7 +3,7 @@
 //! (Prime). A re-attachable session is attached to its running agent session; any other one starts the driver with
 //! the stored agent session, or without one and with a notice.
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex as StdMutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -27,9 +27,6 @@ const START_LIMIT: Duration = Duration::from_secs(30);
 /// How often the stored state is polled while a driver starts.
 const POLL_STEP: Duration = Duration::from_millis(50);
 
-/// Per-session start gates: a held gate means a start is in progress for that session.
-static RESUME_GATES: OnceLock<StdMutex<HashMap<SessionId, Arc<Mutex<()>>>>> = OnceLock::new();
-
 /// Makes sure the session has a driver in this process, starting a stored session if it does not.
 ///
 /// A live session returns at once. Otherwise the stored session is started with its earlier agent session, or
@@ -47,15 +44,15 @@ pub async fn ensure_live(state: &AppState, id: &SessionId) -> Result<(), HttpErr
     if info.archived_at_ms.is_some() {
         return Err(HttpError::new(ErrorCode::Conflict, "Restore the session first."));
     }
-    if state.sessions.is_live(id) {
-        return Ok(());
-    }
-    let gate = resume_gate(id);
-    let _guard =
-        gate.try_lock().map_err(|_| HttpError::new(ErrorCode::Conflict, "The session is still starting."))?;
-    if state.sessions.is_live(id) {
-        return Ok(());
-    }
+    // The start slot is decided together with the live check, in one critical section. A starting session is
+    // already in the live map (and may already have its command channel) while its starter waits for `Idle`; a
+    // caller that took that entry as "running" would send its prompt into the start, the state would pass from
+    // `Idle` to `Running` before the starter polled it, and the starter would time out with a 502.
+    let _start = match claim_start(state, id) {
+        Claim::Starting => return Err(HttpError::new(ErrorCode::Conflict, "The session is still starting.")),
+        Claim::Live => return Ok(()),
+        Claim::Granted(guard) => guard,
+    };
     // An agent that keeps its sessions running (Prime) is attached to, not started again. Its session may be in a
     // turn, so this waits for the command channel rather than for `Idle`: a steer or cancel must reach that turn.
     let reattachable = crate::app::reattachable_agents(&state.sessions.drivers()).contains(&info.agent_id);
@@ -75,11 +72,43 @@ async fn stored_info(state: &AppState, id: &SessionId) -> Result<dirigent_types:
         .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "session not found"))
 }
 
-/// The start gate of a session, created on first use.
-fn resume_gate(id: &SessionId) -> Arc<Mutex<()>> {
-    let map = RESUME_GATES.get_or_init(|| StdMutex::new(HashMap::new()));
-    let mut map = map.lock().unwrap_or_else(PoisonError::into_inner);
-    Arc::clone(map.entry(id.clone()).or_default())
+/// What [`claim_start`] decided.
+enum Claim {
+    /// Another caller is starting this session right now.
+    Starting,
+    /// The session runs and no start is in progress.
+    Live,
+    /// No start is in progress and the session does not run: the caller starts it and holds the guard meanwhile.
+    Granted(StartGuard),
+}
+
+/// Marks a session as being started; dropping it frees the slot again.
+struct StartGuard(SessionId);
+
+impl Drop for StartGuard {
+    fn drop(&mut self) {
+        starting().remove(&self.0);
+    }
+}
+
+/// The sessions whose start is in progress.
+fn starting() -> std::sync::MutexGuard<'static, HashSet<SessionId>> {
+    static STARTING: OnceLock<StdMutex<HashSet<SessionId>>> = OnceLock::new();
+    STARTING.get_or_init(|| StdMutex::new(HashSet::new())).lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Looks at the start slot and the live map in one critical section (no await in between), so a session that is
+/// being started is never reported as live to another caller.
+fn claim_start(state: &AppState, id: &SessionId) -> Claim {
+    let mut set = starting();
+    if set.contains(id) {
+        return Claim::Starting;
+    }
+    if state.sessions.is_live(id) {
+        return Claim::Live;
+    }
+    set.insert(id.clone());
+    Claim::Granted(StartGuard(id.clone()))
 }
 
 /// Stored facts a resume needs, read in one blocking call.

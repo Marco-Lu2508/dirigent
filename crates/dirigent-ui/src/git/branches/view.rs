@@ -150,11 +150,8 @@ fn BranchLists(state: TabState) -> impl IntoView {
 fn section_view(state: TabState, section: Section, current: Option<&str>) -> impl IntoView {
     let local = section.title == "Local";
     let heading = section.title;
-    let rows = section
-        .branches
-        .into_iter()
-        .map(|branch| row_view(state, branch, local, current))
-        .collect_view();
+    let rows =
+        section.branches.into_iter().map(|branch| row_view(state, branch, local, current)).collect_view();
     view! {
         <h3>{heading}</h3>
         <ul class="git-list">{rows}</ul>

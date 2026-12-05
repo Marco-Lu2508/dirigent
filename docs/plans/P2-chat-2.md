@@ -91,8 +91,8 @@ cascade; the message still shows "session removed" from the event text, so no da
 - **Share read scope.** `SHARED_VIEW` renders exactly one session's transcript from the snapshot taken at share time.
   No route under `/share` accepts input, sets a cookie, or reaches the event stream or other sessions. Responses carry
   `Cache-Control: no-store`, the same strict CSP as the app, and `X-Robots-Tag: noindex`.
-- **Rate limit.** `SHARED_VIEW` is limited per client IP: 30 requests per minute, bucket uses the server's rate limiter (the existing
-  limiter module is not yet identified; CX3 names it before the route is written). A failed token lookup counts double.
+- **Rate limit.** `SHARED_VIEW` is limited per client IP: 30 requests per minute, bucket uses a new `ShareLimiter` modelled on
+  `PairLimiter` (`crates/dirigent-server/src/auth.rs:90`). A failed token lookup counts double.
 - **Revocation.** Revoke is immediate: the lookup filters `revoked_at_ms IS NULL AND expires_at_ms > now`.
 - **Snapshot content.** Shared HTML omits tool-call inputs and any path or env text from the store that is marked secret
   by the secrets layer. Redaction is a tested function (CX4), not a regex on output.

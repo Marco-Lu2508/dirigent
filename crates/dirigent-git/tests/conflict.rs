@@ -214,7 +214,7 @@ async fn test6_continue_after_resolving_matches_cli_twin() {
     let model = repo.conflict_model("f.txt").await.unwrap();
     repo.resolve("f.txt", f_text, &model.token).await.unwrap();
     repo.resolve_side("g.txt", ConflictSide::Delete).await.unwrap();
-    let done = repo.continue_op(OperationKind::Merge).await.unwrap();
+    let done = repo.continue_op(OperationKind::Merge, None).await.unwrap();
     assert!(done.completed);
     assert_eq!(tree_of(&fx, "HEAD"), tree_of(&twin, "HEAD"));
     assert_eq!(repo.operation_state().await.unwrap(), None);

@@ -103,3 +103,118 @@ Acceptance tests:
 8. `[M]` set `follow_links(true)`: test 3 fails. `[M]` drop the `.git/` skip: test 1 fails (`.git/config` appears).
 
 Done when: tests pass; gates for `dirigent-search` and `dirigent-files`; `cargo deny check licenses` (new pins only).
+
+## ED9 File read, large-file guard and atomic save (Sonnet; L; wave 3; needs: ED6, ED7)
+
+Creates: `crates/dirigent-files/src/{read,save,atomic}.rs`, `crates/dirigent-files/tests/{read,save}.rs`.
+Modifies: `crates/dirigent-files/src/lib.rs` (module lines), `crates/dirigent-files/Cargo.toml` (adds `sha2` pinned to the workspace version, `rand` not used: the temp name comes from the process id and a counter, see below).
+
+Behaviour:
+- `read_text(root, path) -> Result<OpenedText, FilesError>` where `OpenedText { text: String, version: FileVersion, line_ending: LineEnding, bom: bool }`.
+  Runs in `spawn_blocking` for files above 1 MiB (AGENTS.md; P2-editor-2 section 4). Files whose `FileKind` (ED7) is not `Text`/`Markdown` give
+  `FilesError::NotText`. Size above 10 MiB gives `FilesError::TooLarge { size }` (D9; the browser then offers the read-only chunked view, out of P2 scope for this task).
+- `FileVersion { size, modified_ms, sha256_hex }`: SHA-256 over the file bytes, computed in the same read (no second pass).
+- `read_range(root, path, offset, len) -> Result<Vec<u8>, FilesError>` for the preview and chunk paths, `len` capped at 1 MiB.
+- `save_text(root, path, text, expected: &FileVersion, line_ending) -> Result<FileVersion, FilesError>`:
+  1. `stat` current file; if `size`, `modified_ms` or the SHA-256 differ from `expected` it returns `FilesError::Conflict { current: FileVersion }`. A missing file with `expected.size == 0` and empty hash of `""` is a valid create.
+  2. Encode: convert `\n` to the chosen `line_ending`, prepend the BOM bytes if the original had one (the caller passes `bom` via `OpenedText`; the signature carries `bom: bool` too).
+  3. Write `path.tmp.<pid>.<counter>` in the same directory with `create_new(true)`, `write_all`, `sync_all`, copy permissions from the original (`set_permissions`), then `rename` over the target.
+  4. On any error after the temp file exists, remove the temp file and return the error; a failed rename deletes the temp file (P2-editor-2 section 4).
+- The temp file name is `.<name>.tmp.<pid>.<counter>` (hidden, so the index skips it; ED8 ignores hidden).
+- `FilesError::Conflict` carries the current version only, never the file contents.
+- No `tokio::fs` on the hot path; `std::fs` inside `spawn_blocking`.
+
+Acceptance tests:
+1. Round trip: write `"a\nb\n"` to a new file (`expected` = empty version with size 0 and the SHA-256 of `""`), then `read_text` gives `text == "a\nb\n"`, `line_ending Lf`, `bom false`, and the version equals the version returned by `save_text`.
+2. CRLF: `save_text` with `text "a\nb\n"` and `Crlf` writes `"a\r\nb\r\n"` on disk (byte check).
+3. BOM preserved: `read_text` of `"\u{feff}x"` gives `bom true`; `save_text` with `bom true` writes the three BOM bytes first.
+4. Conflict: the file is changed on disk after `read_text` (same size, different content): `save_text` returns `Conflict` and the file bytes are unchanged; no temp file remains in the directory (test lists the directory).
+5. Mode preserved: on Unix, a file with mode `0o640` keeps `0o640` after save (test checks `permissions().mode() & 0o777`).
+6. Rename failure: the target is a directory named like the file: `save_text` returns `Io` and no `.tmp.` file remains.
+7. Large file: a 10 MiB + 1 byte text file gives `TooLarge { size }` with the exact size; a 2 MiB text file reads in `spawn_blocking` (asserted by the test calling it inside a current-thread runtime with a timeout of 2 s; the test is not a timing benchmark).
+8. `[M]` remove the version comparison in `save_text`: test 4 fails (the write goes through). `[M]` write directly to the target (no temp + rename): test 4 with a forced write error leaves the target truncated; the test asserts the target bytes are unchanged, so it fails.
+
+Done when: tests pass; `just fmt-check`; clippy `-D warnings` for `dirigent-files`; gates for `dirigent-files`.
+
+## ED10 Markdown rendering with sanitising (Sonnet; M; wave 3; needs: ED6, ED7)
+
+Creates: `crates/dirigent-files/src/markdown.rs`, `crates/dirigent-files/tests/markdown.rs`, `crates/dirigent-files/tests/fixtures/markdown/*.md`.
+Modifies: `crates/dirigent-files/src/lib.rs`, `crates/dirigent-files/Cargo.toml` (adds `pulldown-cmark` as `pulldown-cmark.workspace = true`, `ammonia` (ED0 pin)).
+
+Behaviour:
+- `render_markdown(src: &str) -> String`: `pulldown_cmark::Parser::new_ext` with tables, strikethrough, task lists, footnotes; `Event::Html` and `Event::InlineHtml` are **dropped** (raw HTML disabled, P2-editor-2 security rule 1); `push_html` output then passes through `ammonia::Builder`.
+- `ammonia` policy: tags allowed are the default set minus `script`, `style`, `iframe`, `object`, `embed`, `form`, `input`; attributes allowed on `a`: `href`, `title`; on `img`: `src`, `alt`, `title`, `width`, `height`; `link_rel` `noopener noreferrer`.
+  URL schemes allowed: `http`, `https`, `mailto`, relative. `javascript:` and `data:` are removed. Images with `src` not relative or http(s) are removed (no remote fetching is performed by the browser: the UI sets `referrerpolicy="no-referrer"` in ED23).
+- No event attributes (`on*`) survive (ammonia default).
+- Output length limit: the input is truncated at 2 MiB before rendering with a trailing note paragraph `(preview truncated)`.
+
+Acceptance tests:
+1. `# Title` gives `<h1>Title</h1>` (exact output, trailing newline as pulldown-cmark emits).
+2. Raw script: input `<script>alert(1)</script>` gives output that contains no `<script` and no `</script` (the raw HTML event is dropped; the text between the tags is plain text in the Markdown paragraph and is escaped by pulldown-cmark, so `alert(1)` may appear as escaped text but never as a tag).
+3. Event handler: `<img src=x onerror=alert(1)>` (raw HTML) gives output with no `onerror`.
+4. Link: `[x](javascript:alert(1))` gives `<a>x</a>` (href removed) or `<a>` without `href`; assert no `javascript:` substring.
+5. Image: `![a](data:image/svg+xml;base64,PHN2Zz4=)` gives output with no `data:` substring.
+6. Table and task list render: `| a | b |` table gives `<table>`; `- [x] done` gives a checked `input type="checkbox"` (checkbox is allowed by the policy in `input` only when `type=checkbox`; test asserts a checkbox exists, confirming the policy keeps it; if the ammonia policy removes `input`, the test asserts `[x]` marker text instead and the commit body states which).
+7. Truncation: a 3 MiB input gives output with `(preview truncated)`.
+8. `[M]` allow `Event::Html` through (remove the drop): test 2 and test 3 fail. `[M]` allow `javascript:` URLs in ammonia: test 4 fails.
+
+Done when: tests pass; gates for `dirigent-files`; `cargo deny check licenses` (new pins).
+
+## ED11 Fuzzy scorer (own scorer per ED0 decision; Sonnet; M; wave 3; needs: ED0, ED8)
+
+Creates: `crates/dirigent-search/src/fuzzy.rs`, `crates/dirigent-search/tests/fuzzy.rs`, `crates/dirigent-search/tests/fixtures/fuzzy/paths.txt` (200 hand-written paths).
+Modifies: `crates/dirigent-search/src/lib.rs` (module line). If the ED0 scorer table chose an external crate, this task instead adds that crate
+as a pin (exact version) and wraps it; the behaviour and tests below stay the same. Name the choice in the commit body.
+
+Behaviour (own scorer, D7, about 200 lines):
+- `score(query: &str, path: &str, basename_offset: usize) -> Option<FileMatch-like (score: u32, ranges: Vec<(u32, u32)>)>`; `None` when `query` is not a case-insensitive subsequence of `path`.
+- Query is split on whitespace into tokens; each token must match as a subsequence in order; the total score is the sum of token scores.
+- Scoring per matched character: base 16; +8 when the character follows a separator (`/`, `\`, `_`, `-`, `.`, space) or is at index 0 or a camelCase boundary; +6 when it extends a consecutive run; a match inside the basename (index >= `basename_offset`) gets +12 per character; an exact basename equality +64; penalty `-1` per skipped character before the first match (capped at 20).
+- Ranges: contiguous matched character indices are merged into `(start, end)` char offsets (end exclusive).
+- Case-insensitive via `to_lowercase` per char; no Unicode normalisation.
+- Top-N selection in `rank(query, paths: &[(path, basename_offset)], limit) -> Vec<FileMatch>`: sort by score descending, then by path length ascending, then path lexicographically; `limit` capped at 100.
+- Empty query returns the first `limit` paths in index order with score 0 and no ranges.
+
+Acceptance tests:
+1. `score("lib", "src/lib.rs", 4)` is `Some`; ranges `[(4,7)]`. `score("lib", "src/cli.rs", 4)` is `None`.
+2. Basename beats directory: for query `main` over `src/main/a.rs` and `main.rs`, `rank` puts `main.rs` first (exact prefix basename bonus).
+3. Word boundary: `score("ff", "file_finder.rs", 0)` scores higher than `score("ff", "stuffed.rs", 0)`.
+4. Consecutive run: `score("abc", "abc_x", 0)` scores higher than `score("abc", "a_b_c", 0)`.
+5. Fixture ranking: for 20 queries in `tests/fixtures/fuzzy/paths.txt` expectations are written as literal top-3 lists (asserted exactly).
+6. Limit: `rank` with `limit 500` returns 100 results at most.
+7. Empty query gives the first `limit` paths in order with `score 0`.
+8. `[M]` drop the basename bonus: test 2 fails. `[M]` remove the sort tie-break on path length: test 5 fails on at least one query (the fixture has a tie designed in).
+
+Done when: tests pass; gates for `dirigent-search`.
+
+## ED12 Content search with budget, cancellation and batches (Sonnet; L; wave 4; needs: ED8, ED9, ED11)
+
+Creates: `crates/dirigent-search/src/{content,budget,cancel}.rs`, `crates/dirigent-search/tests/content.rs`, `crates/dirigent-search/tests/fixtures/content/*` (created by the test, not committed).
+Modifies: `crates/dirigent-search/src/lib.rs`, `crates/dirigent-search/Cargo.toml` (adds `regex` workspace key, pinned `=1.13.2` from ED0; `dirigent-files` for `read_range`/binary check).
+
+Behaviour:
+- `search_content(index: &IndexHandle, root: &WorkspaceRoot, query: &str, opts: &SearchOptions, cancel: &CancelToken, sink: &dyn Fn(SearchEvent)) -> ()`.
+  Iterates `index.iter_text()` (ED8) in index order. Per file: size cap `opts.max_file_bytes` (default 2 MiB; larger files skipped with no event),
+  NUL check in the first 8 KiB (binary skipped), read via ED9 `read_range`.
+- Matching: `regex::RegexBuilder` built once with `case_insensitive(!case_sensitive)`; literal queries are escaped via `regex::escape` when `opts.regex == false`;
+  `whole_word` wraps with `\b`. Compile error sends `SearchEvent::Failed { message }` (message is the regex error text, no path).
+- Batches of 100 `ContentMatch` (`path`, 1-based `line`, 1-based char `col`, `preview` the line trimmed to 200 chars, `ranges` char offsets inside the preview);
+  `Progress { scanned, total }` every 500 files; `Done { truncated, elapsed_ms }` at the end.
+- Budget: at `opts.max_results` matches the walk stops and `Done { truncated: true }` is sent.
+- `CancelToken` is an `Arc<AtomicBool>`; checked per file and per 1,000 lines. A cancelled search sends `Done { truncated: true }` and no further batches.
+- The search runs in `spawn_blocking`; the caller (ED16) forwards events to the WebSocket hub.
+- Regex size limit `RegexBuilder::size_limit(10 MiB)` and `dfa_size_limit` so a pathological pattern fails with `Failed`.
+
+Acceptance tests:
+1. Setup: 3 files, one with `foo` on lines 2 and 5, one binary (NUL), one 3 MiB file with `foo`. Literal `foo`: batches contain exactly 2 matches for the first file with `line 2` and `line 5`, none from the binary, none from the large file; `Done { truncated: false }`.
+2. Case: `FOO` with `case_sensitive false` matches the same lines; with `case_sensitive true` gives zero matches.
+3. Whole word: `foo` in `foobar foo` gives 1 match at `col 8`.
+4. Regex: `fo+` with `regex true` matches; the same string literal with `regex false` matches only the literal `fo+`.
+5. Invalid regex `(` with `regex true`: exactly one `Failed` event, `Done` absent.
+6. Budget: a file with 500 matches and `max_results 100`: exactly 100 matches total, `Done { truncated: true }`.
+7. Cancel: cancel after the first batch (sink cancels in its callback); no batch after the cancelling one and `Done { truncated: true }`.
+8. Performance smoke: 20,000 small files (200 bytes each, one match each in a scratch tree created by the test) produce a first batch within 3 s in a debug run (assert `< 3 s`; ED29 measures ED-B4 at 100,000 files).
+9. `[M]` drop the NUL check: test 1 fails (binary file yields matches). `[M]` skip the cancel check per file: test 7 fails.
+
+Done when: tests pass; gates for `dirigent-search`; `cargo deny check licenses`.
+

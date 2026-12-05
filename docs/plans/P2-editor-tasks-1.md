@@ -63,7 +63,7 @@ Acceptance tests:
 
 Done when: tests 1-7 pass; the commit body holds the spike verdict and the scorer table; ED2 and ED4 may start.
 
-## ED1 Rope buffer and line model (Haiku; M; wave 1; needs: ED0)
+## ED1 Rope buffer and line model (Haiku; M; wave 1; needs: ED0, ED2)
 
 Creates: `crates/dirigent-editor/src/{buffer,lines,error}.rs`, `crates/dirigent-editor/tests/buffer.rs`.
 Modifies: `crates/dirigent-editor/Cargo.toml` (deps `dirigent-types`, `ropey` (ED0 pin), `thiserror`), `crates/dirigent-editor/src/lib.rs` (module lines and crate docs).
@@ -75,7 +75,7 @@ Behaviour:
 - `to_text_body() -> String` (rope content) and `to_file_text() -> String` (BOM prepended when set).
 - `insert(at, text) -> Result<Changed, EditorError>` and `delete(range) -> Result<Changed, EditorError>`; `Changed { lines: Range<u32> }` lists changed line indices.
 - `revision: u64` increments on each successful mutation; a failed call changes nothing. `is_dirty()` compares with the revision at the last `mark_saved()`.
-- `snapshot(version: FileVersion) -> EditorSnapshot` (type from `dirigent-types`, ED2; until ED2 merges, ED1 uses a local struct behind `cfg(test)` is NOT allowed: ED1 waits for ED2, which is also wave 1, so ED1 imports the type once ED2 is merged).
+- `snapshot(version: FileVersion) -> EditorSnapshot`, type `EditorSnapshot` from `dirigent-types`. ED1 therefore needs ED2 merged (ED2 is wave 1 too: ED1 starts after ED2 merges, not in parallel; the wave table in tasks-5 orders them).
 - `EditorError::OutOfRange { pos: Position }`.
 
 Acceptance tests:

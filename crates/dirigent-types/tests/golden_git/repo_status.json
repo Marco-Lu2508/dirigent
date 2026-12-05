@@ -1,0 +1,25 @@
+{
+  "root": "/repo",
+  "head": {
+    "branch": "main",
+    "oid": "abc123",
+    "detached": false,
+    "unborn": false,
+    "upstream": null,
+    "ahead": null,
+    "behind": null
+  },
+  "entries": [
+    {
+      "path": "a.txt",
+      "orig_path": null,
+      "index": null,
+      "worktree": "modified",
+      "conflict": null,
+      "untracked": false
+    }
+  ],
+  "operation": null,
+  "truncated": false,
+  "revision": 3
+}

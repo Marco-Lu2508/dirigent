@@ -7,6 +7,10 @@ mod admin;
 mod catalog;
 mod conversation;
 mod error;
+mod git;
+mod git_merge;
+mod git_ops;
+mod git_stash;
 mod history;
 #[cfg(test)]
 mod tests;
@@ -15,6 +19,10 @@ pub use admin::*;
 pub use catalog::*;
 pub use conversation::*;
 pub use error::{ApiError, ErrorCode};
+pub use git::*;
+pub use git_merge::*;
+pub use git_ops::*;
+pub use git_stash::*;
 pub use history::*;
 
 use dirigent_types::{

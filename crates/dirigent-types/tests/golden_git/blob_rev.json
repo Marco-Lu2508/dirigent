@@ -1,0 +1,19 @@
+[
+  {
+    "type": "work_tree"
+  },
+  {
+    "type": "index"
+  },
+  {
+    "type": "head"
+  },
+  {
+    "type": "rev",
+    "rev": "v1.0"
+  },
+  {
+    "type": "stage",
+    "stage": 2
+  }
+]

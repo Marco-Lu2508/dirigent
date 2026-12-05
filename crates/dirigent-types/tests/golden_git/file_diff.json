@@ -1,0 +1,61 @@
+[
+  {
+    "path": "src/lib.rs",
+    "old_path": null,
+    "status": "modified",
+    "binary": false,
+    "submodule": false,
+    "old_mode": null,
+    "new_mode": null,
+    "similarity": null,
+    "additions": 1,
+    "deletions": 1,
+    "hunks": [
+      {
+        "id": 0,
+        "old_start": 1,
+        "old_lines": 2,
+        "new_start": 1,
+        "new_lines": 2,
+        "heading": "fn main",
+        "lines": [
+          {
+            "kind": "context",
+            "old_no": 1,
+            "new_no": 1,
+            "text": "fn main() {"
+          },
+          {
+            "kind": "removed",
+            "old_no": 2,
+            "new_no": null,
+            "text": "    old();"
+          },
+          {
+            "kind": "added",
+            "old_no": null,
+            "new_no": 2,
+            "text": "    new();"
+          }
+        ]
+      }
+    ],
+    "truncated": false,
+    "token": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "path": "src/new_name.rs",
+    "old_path": "src/old_name.rs",
+    "status": "renamed",
+    "binary": false,
+    "submodule": false,
+    "old_mode": null,
+    "new_mode": null,
+    "similarity": 92,
+    "additions": 0,
+    "deletions": 0,
+    "hunks": [],
+    "truncated": false,
+    "token": "3d1c3cb1a0e0d5f6b1b2c3d4e5f60718293a4b5c6d7e8f901122334455667788"
+  }
+]

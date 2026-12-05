@@ -9,11 +9,13 @@
 mod admin;
 mod catalog;
 mod conversation;
+mod git;
 mod history;
 
 pub use admin::*;
 pub use catalog::*;
 pub use conversation::*;
+pub use git::*;
 pub use history::*;
 
 /// `GET`: liveness probe, no authentication. Returns `ok`.
@@ -151,6 +153,48 @@ mod tests {
         ADMIN_MEMORY_SAVE,
         ADMIN_MEMORY_DELETE,
         ADMIN_MODELS,
+        GIT_STATUS,
+        GIT_INIT,
+        GIT_DIFF_FILES,
+        GIT_DIFF_FILE,
+        GIT_BLOB,
+        GIT_STAGE,
+        GIT_UNSTAGE,
+        GIT_STAGE_HUNKS,
+        GIT_UNSTAGE_HUNKS,
+        GIT_DISCARD,
+        GIT_DISCARD_HUNKS,
+        GIT_COMMIT,
+        GIT_COMMIT_MESSAGE,
+        GIT_COMMIT_MESSAGE_CANCEL,
+        GIT_LOG,
+        GIT_COMMIT_FILES,
+        GIT_RESET,
+        GIT_BRANCHES,
+        GIT_BRANCH_CREATE,
+        GIT_CHECKOUT,
+        GIT_BRANCH_DELETE,
+        GIT_STASH_LIST,
+        GIT_STASH_PUSH,
+        GIT_STASH_APPLY,
+        GIT_STASH_POP,
+        GIT_STASH_DROP,
+        GIT_STASH_CLEAR,
+        GIT_WORKTREES,
+        GIT_WORKTREE_ADD,
+        GIT_WORKTREE_OPEN,
+        GIT_WORKTREE_REMOVE,
+        GIT_MERGE,
+        GIT_REBASE,
+        GIT_ABORT,
+        GIT_CONTINUE,
+        GIT_CONFLICTS,
+        GIT_CONFLICT_MODEL,
+        GIT_CONFLICT_RESOLVE,
+        GIT_CONFLICT_SIDE,
+        GIT_INFO,
+        GIT_IGNORE_FILE,
+        GIT_TRUST,
     ];
 
     #[test]
@@ -160,7 +204,16 @@ mod tests {
             assert!(seen.insert(*route), "duplicate route {route}");
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
-        assert_eq!(ALL.len(), 95);
+        assert_eq!(ALL.len(), 137);
+    }
+
+    #[test]
+    fn git_routes_live_under_the_git_namespace() {
+        let git: Vec<&str> = ALL.iter().copied().filter(|r| r.contains("/git")).collect();
+        assert_eq!(git.len(), 42);
+        for route in git {
+            assert!(route.starts_with("/api/v1/git/"), "git route outside namespace: {route}");
+        }
     }
 
     #[test]

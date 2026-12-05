@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent_event::AgentEvent;
 use crate::catalog::CatalogEvent;
+use crate::git::GitEvent;
 use crate::ids::ProjectId;
 use crate::project::{ProjectInfo, ScriptRunEvent};
 use crate::settings::Settings;
@@ -34,4 +35,6 @@ pub enum GlobalEvent {
     Catalog(CatalogEvent),
     /// Something happened in an agent's long-lived service.
     Agent(AgentEvent),
+    /// A git repository changed; see [`GitEvent`].
+    Git(GitEvent),
 }

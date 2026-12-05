@@ -1,0 +1,24 @@
+[
+  {
+    "type": "auto"
+  },
+  {
+    "type": "ours"
+  },
+  {
+    "type": "theirs"
+  },
+  {
+    "type": "ours_then_theirs"
+  },
+  {
+    "type": "theirs_then_ours"
+  },
+  {
+    "type": "base"
+  },
+  {
+    "type": "custom",
+    "text": "merged\n"
+  }
+]

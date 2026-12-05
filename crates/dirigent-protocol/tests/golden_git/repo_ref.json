@@ -1,0 +1,12 @@
+[
+  {
+    "type": "project",
+    "project_id": "p1",
+    "worktree": null
+  },
+  {
+    "type": "session",
+    "session_id": "s1",
+    "worktree": "/wt"
+  }
+]

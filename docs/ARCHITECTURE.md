@@ -18,7 +18,7 @@ before the phase that depends on them starts.
    │                       └─ Pi / oh-my-pi (JSONL RPC)
    │                     └─ optional sandbox container per workspace (container endpoint, never the host socket)
    ├── history: per-agent parsers ──► unified transcripts ──► tantivy index
-   ├── git (gix, git CLI fallback), terminals (PTY + VT emulation), headless browser (CDP)
+   ├── git (git CLI), terminals (PTY + VT emulation), headless browser (CDP)
    ├── scheduler: automations, tasks, personal agent, Prime heartbeats
    └── store: SQLite (WAL) + files under DIRIGENT_HOME
 ```
@@ -35,7 +35,8 @@ A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny`
 | `dirigent-drivers` | `AgentDriver` trait and drivers: `acp`, `prime`, `hermes`, `pi`; catalog, install, preflight | acp, types, `pa-types` |
 | `dirigent-catalog` | Agent catalog: built-in specs, download cache and mirrors, archive unpacking, npm, uv and script installers, resolver, preflight, terminal sign-in runner, update checks; the `testkit` feature holds local fixtures | types, acp |
 | `dirigent-history` | Session-store parsers per agent, unified transcript model, tantivy index | types |
-| `dirigent-git` | Git operations on gix with git CLI fallback, diff and merge engine | types |
+| `dirigent-diff` | Pure text algorithms: text diff, unified-patch parser, hunk patch builder, word spans, row layout, three-way merge, merge composer; builds for wasm32 | types, similar |
+| `dirigent-git` | Git operations through the git CLI, change watcher, fixture repositories; diff and merge algorithms live in `dirigent-diff` | types, dirigent-diff |
 | `dirigent-term` | PTY management and VT emulation (alacritty_terminal), screen-diff streaming | types |
 | `dirigent-browser` | Headless Chromium over CDP, screencast, annotations | types |
 | `dirigent-sched` | Automations, tasks (kanban), personal agent timeline, heartbeats | drivers, store |

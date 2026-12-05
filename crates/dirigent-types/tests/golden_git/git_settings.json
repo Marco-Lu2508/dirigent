@@ -1,0 +1,11 @@
+{
+  "view": "split",
+  "context_lines": 3,
+  "word_diff": true,
+  "ignore_whitespace": false,
+  "run_hooks": true,
+  "trust_foreign_owner": false,
+  "author": null,
+  "commit_message_agent": null,
+  "commit_message_instructions": ""
+}

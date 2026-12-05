@@ -1,0 +1,35 @@
+[package]
+name = "dirigent-git"
+description = "Git operations for Dirigent through the git CLI, change watcher and fixture repositories."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-types.workspace = true
+dirigent-diff.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+thiserror.workspace = true
+notify.workspace = true
+notify-debouncer-full.workspace = true
+sha2.workspace = true
+base64.workspace = true
+tracing.workspace = true
+rustix.workspace = true
+tempfile = { workspace = true, optional = true }
+
+[features]
+default = []
+testkit = ["dep:tempfile"]
+
+[dev-dependencies]
+tempfile.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

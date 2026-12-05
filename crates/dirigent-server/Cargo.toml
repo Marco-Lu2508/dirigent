@@ -55,6 +55,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 dirigent-catalog = { workspace = true, features = ["testkit"] }
+dirigent-diff.workspace = true
 dirigent-fake-prime.workspace = true
 dirigent-git = { workspace = true, features = ["testkit"] }
 tokio = { workspace = true, features = ["test-util"] }

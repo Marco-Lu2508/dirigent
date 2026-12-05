@@ -9,9 +9,12 @@ use std::time::{Duration, Instant};
 use anyhow::Context;
 use clap::Parser;
 use dirigent_bench::cold_start::{self, ServerLaunch};
+use dirigent_bench::diff_render;
+use dirigent_bench::git_server;
 use dirigent_bench::history_search;
 use dirigent_bench::latency;
 use dirigent_bench::latency_driver::LatencyDriver;
+use dirigent_bench::merge_bench;
 use dirigent_bench::report::{self, Report};
 use dirigent_bench::stats;
 use dirigent_bench::transcript;
@@ -190,6 +193,18 @@ async fn run_all(args: &Args, plan: Plan) -> anyhow::Result<Report> {
         .await
         .context("history search task failed")??;
     metrics.extend(history);
+
+    // Git benchmarks (GIT33): the render pipeline and the merge run blocking, the server measurements are async.
+    let smoke = args.smoke;
+    let diff = tokio::task::spawn_blocking(move || diff_render::run(smoke))
+        .await
+        .context("diff render task failed")??;
+    metrics.extend(diff);
+    metrics.extend(git_server::run(smoke).await?);
+    let merge = tokio::task::spawn_blocking(move || merge_bench::run(smoke))
+        .await
+        .context("merge bench task failed")??;
+    metrics.extend(merge);
 
     Ok(Report { unix_time: 0, metrics })
 }

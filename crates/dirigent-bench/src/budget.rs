@@ -19,8 +19,8 @@ pub struct Budget {
     pub description: &'static str,
 }
 
-/// The P0 budgets and the history search budget. Megabytes are mebibytes (2^20 bytes).
-pub const BUDGETS: [Budget; 6] = [
+/// The P0 budgets, the history search budget and the git budgets (P2 GIT33). Megabytes are mebibytes (2^20 bytes).
+pub const BUDGETS: [Budget; 8] = [
     Budget {
         metric: "server_cold_start_ms_median",
         limit: 50.0,
@@ -50,6 +50,16 @@ pub const BUDGETS: [Budget; 6] = [
         metric: "history_search_p95_ms",
         limit: 50.0,
         description: "history full-text search at 100,000 sessions (p95 of 200 queries)",
+    },
+    Budget {
+        metric: "diff_render_10k_ms",
+        limit: 100.0,
+        description: "10,000-line diff render pipeline, median",
+    },
+    Budget {
+        metric: "diff_10k_server_ms",
+        limit: 150.0,
+        description: "server side of the same diff, median",
     },
 ];
 
@@ -182,6 +192,8 @@ mod tests {
             ("wasm_gzip_bytes", 2_000_000.0),
             ("transcript_load_ms", 299.0),
             ("history_search_p95_ms", 49.0),
+            ("diff_render_10k_ms", 99.9),
+            ("diff_10k_server_ms", 149.9),
         ]);
         assert!(check_budgets(&all_pass).iter().all(|r| r.pass));
 

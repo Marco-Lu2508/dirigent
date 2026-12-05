@@ -9,5 +9,5 @@ pub mod script;
 pub mod server;
 pub mod wire;
 
-pub use script::{Cursor, Reply, Script, ScriptError, ToolCall};
+pub use script::{Cursor, Reply, RequestView, Script, ScriptError, ToolCall, When};
 pub use server::{ServeError, router, serve, serve_on};

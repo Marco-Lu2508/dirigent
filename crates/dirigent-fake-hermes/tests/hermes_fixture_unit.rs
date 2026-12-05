@@ -46,6 +46,55 @@ fn sorts_keys_so_serialiser_order_does_not_matter() {
 }
 
 #[test]
+fn hermes_session_ids_become_placeholders_wherever_they_sit() {
+    let id = format!("local-{}", "ab12".repeat(16));
+    let n = normalise(&json!({ "acpSessionId": id, "text": format!("resumed {id}.") }));
+    assert_eq!(n["acpSessionId"], ID);
+    assert_eq!(n["text"], format!("resumed {ID}."));
+    let short = normalise(&json!({ "text": "local-abc is not a session id" }));
+    assert_eq!(short["text"], "local-abc is not a session id");
+}
+
+#[test]
+fn title_counters_cron_job_paths_and_heartbeat_ages_do_not_matter() {
+    let n = normalise(&json!({
+        "title": "Fake session title #12",
+        "path": "/api/cron/jobs/79367aff5ef4/pause",
+        "scheduler_heartbeat_age_s": 18.7,
+        "other": "Fake #12",
+    }));
+    assert_eq!(n["title"], "Fake session title");
+    assert_eq!(n["path"], format!("/api/cron/jobs/{ID}/pause"));
+    assert_eq!(n["scheduler_heartbeat_age_s"], TIMESTAMP);
+    assert_eq!(n["other"], "Fake #12", "only titles lose their counter");
+    assert_eq!(normalise(&json!({ "title": "A #b" }))["title"], "A #b");
+    let edit = normalise(&json!({ "title": "Approve edit: /mnt/x/hermes-contract.AbC/cwd/notes.txt" }));
+    assert_eq!(edit["title"], format!("Approve edit: {TEMP_PATH}"));
+}
+
+#[test]
+fn racing_meta_updates_are_put_in_a_fixed_order() {
+    let update = |direction: &str, kind: &str| {
+        json!({ "channel": "acp", "direction": direction,
+                "frame": { "params": { "update": { "sessionUpdate": kind } } } })
+    };
+    let a = [
+        update("incoming", "usage_update"),
+        update("incoming", "session_info_update"),
+        update("outgoing", "x"),
+    ];
+    let b = [
+        update("incoming", "session_info_update"),
+        update("incoming", "usage_update"),
+        update("outgoing", "x"),
+    ];
+    assert_eq!(record::canonical_order(&a), record::canonical_order(&b));
+    // Other frames keep their place: a turn's own updates are never reordered.
+    let c = [update("incoming", "agent_message_chunk"), update("incoming", "usage_update")];
+    assert_eq!(record::canonical_order(&c), c.to_vec());
+}
+
+#[test]
 fn plain_names_are_not_mistaken_for_ids() {
     let n = normalise(&json!({ "name": "contract-synthetic-job" }));
     assert_eq!(n["name"], "contract-synthetic-job");

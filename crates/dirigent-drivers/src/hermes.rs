@@ -79,7 +79,10 @@ impl HermesDriver {
     }
 
     async fn start(&self, params: StartSession) -> Result<SessionHandle, DriverError> {
-        if !tokio::fs::metadata(&params.cwd).await.is_ok_and(|meta| meta.is_dir()) {
+        // The working directory is only checked here when Hermes runs here: over SSH or Docker it exists on the
+        // remote side (or not), and Hermes reports it itself.
+        let local = self.instance.config().transport == Transport::Local;
+        if local && !tokio::fs::metadata(&params.cwd).await.is_ok_and(|meta| meta.is_dir()) {
             return Err(DriverError::Spawn(format!(
                 "working directory does not exist: {}",
                 params.cwd.display()
@@ -87,7 +90,7 @@ impl HermesDriver {
         }
         let profile = self.profile_of(params.profile.as_deref())?;
         let (command, key) = self.viewer(&profile, &params);
-        let config = AcpSessionConfig::new(command, params.cwd.clone());
+        let config = AcpSessionConfig::new(command, params.cwd.clone()).with_remote_cwd(!local);
         let program = self.instance.config().program.clone();
 
         let ((session, agent_events), start) = match &params.resume {

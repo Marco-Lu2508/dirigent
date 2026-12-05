@@ -40,7 +40,12 @@ fn normalise_at(value: &Value, key: Option<&str>) -> Value {
 
 /// Keys whose values are timestamps. Only these keys replace numbers; a plain number elsewhere is content.
 fn is_timestamp_key(key: &str) -> bool {
-    key == "timestamp" || key == "created" || key == "updated" || key.ends_with("_at") || key.ends_with("_ms")
+    key == "timestamp"
+        || key == "created"
+        || key == "updated"
+        || key.ends_with("_at")
+        || key.ends_with("_ms")
+        || key.ends_with("_age_s")
 }
 
 fn normalise_string(text: &str, key: Option<&str>) -> String {
@@ -53,6 +58,17 @@ fn normalise_string(text: &str, key: Option<&str>) -> String {
     if key.is_some_and(is_id_key) {
         return ID.to_owned();
     }
+    if key == Some("title") {
+        return strip_title_counter(&replace_session_ids(&replace_embedded_temp_paths(text)));
+    }
+    if let Some(rest) = text.strip_prefix("/api/cron/jobs/") {
+        let (_, tail) = rest.split_once('/').unwrap_or((rest, ""));
+        return if tail.is_empty() {
+            format!("/api/cron/jobs/{ID}")
+        } else {
+            format!("/api/cron/jobs/{ID}/{tail}")
+        };
+    }
     if looks_like_temp_path(text) {
         return TEMP_PATH.to_owned();
     }
@@ -62,7 +78,41 @@ fn normalise_string(text: &str, key: Option<&str>) -> String {
     if looks_like_uuid(text) {
         return ID.to_owned();
     }
-    text.to_owned()
+    replace_session_ids(text)
+}
+
+/// Hermes keeps session titles unique by appending ` #2`, ` #3`...; the number depends on how many sessions the
+/// home already holds, which is not part of the contract.
+fn strip_title_counter(title: &str) -> String {
+    match title.rsplit_once(" #") {
+        Some((head, digits)) if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => {
+            head.to_owned()
+        }
+        _ => title.to_owned(),
+    }
+}
+
+/// Hermes names its sessions `local-` plus 64 hex digits (`acpSessionId`, `currentHermesSessionId`, ...); the digits
+/// differ on every run. Every such id inside a text becomes the id placeholder.
+fn replace_session_ids(text: &str) -> String {
+    const PREFIX: &str = "local-";
+    const DIGITS: usize = 64;
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(PREFIX) {
+        let digits = &rest[at + PREFIX.len()..];
+        let hex = digits.bytes().take_while(u8::is_ascii_hexdigit).count();
+        out.push_str(&rest[..at]);
+        if hex == DIGITS {
+            out.push_str(ID);
+            rest = &digits[DIGITS..];
+        } else {
+            out.push_str(PREFIX);
+            rest = digits;
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Keys whose string values are opaque ids. Option ids and names are content and stay.

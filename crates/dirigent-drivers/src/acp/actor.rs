@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use dirigent_acp::{AcpError, AcpEvent, AcpSession};
 use dirigent_types::transcript::{NoticeLevel, TranscriptItem};
 use dirigent_types::{
-    AgentCapabilities, AttachmentKind, MessageId, PermissionRequestId, PromptInput, SessionEventKind,
-    SessionState, StopReason,
+    AgentCapabilities, AttachmentKind, ControlValue, MessageId, PermissionRequestId, PromptInput,
+    SessionEventKind, SessionState, StopReason,
 };
 use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
@@ -99,12 +99,7 @@ impl Actor {
                 false
             }
             SessionCommand::SetControl { control_id, value, reply } => {
-                // Switching during a turn is allowed; the snapshot (`ControlsChanged`) confirms it.
-                let session = self.session.clone();
-                tokio::spawn(async move {
-                    let result = session.set_control(&control_id, value).await.map_err(control_error);
-                    let _ = reply.send(result);
-                });
+                spawn_set_control(&self.session, control_id, value, reply);
                 true
             }
             // Steering, compaction and questions arrive with the P1 ACP tasks (CV-03,
@@ -204,6 +199,21 @@ impl Actor {
             AcpEvent::Update(kind) => self.forward_update(kind).await,
         }
     }
+}
+
+/// Changes a control in a task of its own, so turns and answers are served meanwhile. Switching during a turn is
+/// allowed; the snapshot (`ControlsChanged`) confirms it. Shared with the Hermes driver.
+pub(crate) fn spawn_set_control(
+    session: &AcpSession,
+    control_id: String,
+    value: ControlValue,
+    reply: crate::Reply<()>,
+) {
+    let session = session.clone();
+    tokio::spawn(async move {
+        let result = session.set_control(&control_id, value).await.map_err(control_error);
+        let _ = reply.send(result);
+    });
 }
 
 /// Maps a failed control change: a refusal stays a refusal, a gone agent is `Closed`.

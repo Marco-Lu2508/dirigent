@@ -176,16 +176,21 @@ async fn contract_3_edit_approval_shows_diff_and_deny_fails_card() {
         _ => false,
     });
     assert!(shows_diff, "the edit approval shows the diff of notes.txt");
-    let request_id = events
+    // Deny through the offered `deny` option (`reject_once`). Answering with no option is a cancelled dialog, which
+    // Hermes does not read as a denial: the owner keeps waiting for another viewer and the turn never ends.
+    let (request_id, option_id) = events
         .iter()
         .find_map(|e| match e {
-            SessionEventKind::ItemAdded(TranscriptItem::PermissionRequest(r)) => Some(r.id.clone()),
+            SessionEventKind::ItemAdded(TranscriptItem::PermissionRequest(r)) => {
+                let deny = r.options.iter().find(|o| o.kind == PermissionOptionKind::RejectOnce)?;
+                Some((r.id.clone(), deny.id.clone()))
+            }
             _ => None,
         })
-        .expect("a permission request for the edit");
+        .expect("a permission request for the edit offering reject_once");
     handle
         .commands
-        .send(SessionCommand::AnswerPermission { request_id, option_id: None })
+        .send(SessionCommand::AnswerPermission { request_id, option_id: Some(option_id) })
         .await
         .expect("deny permission");
     let after = until(&mut handle, is_turn_end).await;
@@ -199,36 +204,65 @@ async fn contract_3_edit_approval_shows_diff_and_deny_fails_card() {
     record::record_or_compare("contract_3_edit_approval", &capture.steps());
 }
 
-/// Test 4: a clarify question is answered through the question dialog.
+/// Test 4: a clarify question. The ACP client does not advertise `elicitation.form`, so Hermes 0.23.3 asks it as a
+/// permission request (one `allow_once` option per choice plus `skip`, `acp_adapter/elicitation.py`
+/// `build_clarify_permission`); the driver has no question dialog and refuses `AnswerQuestion` as `Unsupported`.
+/// The answer is the pick of a choice option, and the model receives it (its next scripted reply follows the answer).
 #[tokio::test]
 #[ignore = "needs the pinned Hermes and fake LLM from the hermes-contract CI job"]
-async fn contract_4_clarify_question_answered_through_dialog() {
+async fn contract_4_clarify_question_answered_through_permission_choices() {
     let contract = Contract::from_env();
     let capture = Capture::begin().await;
     let mut handle = contract.start().await;
     until(&mut handle, |e| matches!(e, SessionEventKind::StateChanged(SessionState::Idle))).await;
     prompt(&handle, "ask me which colour").await;
-    let events =
-        until(&mut handle, |e| matches!(e, SessionEventKind::ItemAdded(TranscriptItem::Question(_)))).await;
-    let question_id = events
+    let events = until(&mut handle, |e| {
+        matches!(e, SessionEventKind::ItemAdded(TranscriptItem::PermissionRequest(_)))
+    })
+    .await;
+    assert!(
+        !events.iter().any(|e| matches!(e, SessionEventKind::ItemAdded(TranscriptItem::Question(_)))),
+        "without elicitation Hermes sends no question item"
+    );
+    let (request_id, option_id) = events
         .iter()
         .find_map(|e| match e {
-            SessionEventKind::ItemAdded(TranscriptItem::Question(q)) => Some(q.id.clone()),
+            SessionEventKind::ItemAdded(TranscriptItem::PermissionRequest(r)) => {
+                let blue = r.options.iter().find(|o| o.name.starts_with("blue"))?;
+                assert!(
+                    r.options.iter().any(|o| o.kind == PermissionOptionKind::RejectOnce),
+                    "the question offers a skip option"
+                );
+                Some((r.id.clone(), blue.id.clone()))
+            }
             _ => None,
         })
-        .expect("a clarify question");
-    let (reply, answered) = tokio::sync::oneshot::channel();
+        .expect("a clarify request offering the choice `blue`");
+    // The question dialog is not offered: the driver says so instead of pretending.
+    let (reply, refused) = tokio::sync::oneshot::channel();
     handle
         .commands
         .send(SessionCommand::AnswerQuestion {
-            request_id: question_id,
+            request_id: dirigent_types::QuestionId::new("none"),
             answer: QuestionResolution::Answered { answers: vec!["blue".to_owned()] },
             reply,
         })
         .await
         .expect("answer question");
-    answered.await.expect("answer ack").expect("answer accepted");
-    until(&mut handle, is_turn_end).await;
+    assert!(matches!(refused.await.expect("answer ack"), Err(dirigent_drivers::DriverError::Unsupported(_))));
+    handle
+        .commands
+        .send(SessionCommand::AnswerPermission { request_id, option_id: Some(option_id) })
+        .await
+        .expect("answer the clarify choice");
+    let after = until(&mut handle, is_turn_end).await;
+    assert!(
+        after.iter().any(|e| matches!(
+            e,
+            SessionEventKind::AgentMessageChunk { text, .. } if text.contains("Blue it is.")
+        )),
+        "the model got the answer and replied"
+    );
     record::record_or_compare("contract_4_clarify_question", &capture.steps());
 }
 
@@ -239,14 +273,24 @@ async fn contract_5_switch_between_two_fake_models() {
     let contract = Contract::from_env();
     let capture = Capture::begin().await;
     let mut handle = contract.start().await;
-    until(&mut handle, |e| matches!(e, SessionEventKind::StateChanged(SessionState::Idle))).await;
+    let started =
+        until(&mut handle, |e| matches!(e, SessionEventKind::StateChanged(SessionState::Idle))).await;
+    // Hermes names the model choices `provider:model` (`custom:dirigent-fake:fake-b`); find them by label.
+    let choices = started
+        .iter()
+        .find_map(|e| match e {
+            SessionEventKind::ControlsChanged(controls) => controls.get("model").map(|o| o.choices.clone()),
+            _ => None,
+        })
+        .expect("Hermes reports a model control before Idle");
     for model in ["fake-b", "fake-a"] {
+        let wanted = choices.iter().find(|c| c.name == model).expect("a model choice").value.clone();
         let (reply, answered) = tokio::sync::oneshot::channel();
         handle
             .commands
             .send(SessionCommand::SetControl {
                 control_id: "model".to_owned(),
-                value: ControlValue::Select(model.to_owned()),
+                value: ControlValue::Select(wanted.clone()),
                 reply,
             })
             .await
@@ -258,16 +302,12 @@ async fn contract_5_switch_between_two_fake_models() {
             SessionEventKind::ControlsChanged(controls) => controls.get("model").map(|o| o.value.clone()),
             _ => None,
         });
-        assert_eq!(
-            reported,
-            Some(ControlValue::Select(model.to_owned())),
-            "the model control reports {model}"
-        );
+        assert_eq!(reported, Some(ControlValue::Select(wanted)), "the model control reports {model}");
     }
     record::record_or_compare("contract_5_switch_model", &capture.steps());
 }
 
-/// Test 7: admin round trips on the real gateway. Skill toggle, cron create and delete, memory save and delete on
+/// Test 7: admin round trips on the real gateway. Skill toggle, cron create and delete, memory edit and delete on
 /// synthetic entries, and the profile list, all through `agent_request` on the pinned Hermes.
 #[tokio::test]
 #[ignore = "needs the pinned Hermes and fake LLM from the hermes-contract CI job"]
@@ -321,21 +361,33 @@ async fn contract_7_admin_round_trips_on_real_gateway() {
         .await
         .expect("delete cron job");
 
-    // Memory save and delete on a synthetic entry.
+    // Memory edit and delete on the synthetic entry that `run.sh` seeds into the throwaway home. Hermes' learning API
+    // edits and deletes existing entries (`PUT`/`DELETE /api/learning/node`, ids `memory:<source>:<index>:<fingerprint>`
+    // that name the entry's text); no route creates one. The id changes with an edit, so it is listed again.
+    let contract = &contract;
+    let find_entry = |text: &'static str| async move {
+        match contract.driver().agent_request(None, AgentRequest::Memory).await.expect("list memory") {
+            AgentResponse::Memory(snapshot) => snapshot.entries.into_iter().find(|e| e.text.contains(text)),
+            other => panic!("memory answered with {other:?}"),
+        }
+    };
+    let seeded = find_entry("contract-synthetic-memory").await.expect("the seeded synthetic memory entry");
     driver
         .agent_request(
             None,
             AgentRequest::SaveMemory {
-                entry_id: "contract-synthetic-entry".to_owned(),
-                text: "synthetic".to_owned(),
+                entry_id: seeded.id,
+                text: "contract-synthetic-memory edited".to_owned(),
             },
         )
         .await
-        .expect("save memory entry");
+        .expect("edit the memory entry");
+    let edited = find_entry("contract-synthetic-memory edited").await.expect("the edit is listed");
     driver
-        .agent_request(None, AgentRequest::DeleteMemory { entry_id: "contract-synthetic-entry".to_owned() })
+        .agent_request(None, AgentRequest::DeleteMemory { entry_id: edited.id })
         .await
-        .expect("delete memory entry");
+        .expect("delete the memory entry");
+    assert!(find_entry("contract-synthetic-memory").await.is_none(), "the entry is gone");
     record::record_or_compare("contract_7_admin_round_trips", &capture.steps());
 }
 

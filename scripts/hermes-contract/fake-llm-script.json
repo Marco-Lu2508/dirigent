@@ -1,11 +1,14 @@
 {
   "models": ["fake-a", "fake-b"],
   "replies": [
-    { "content": "Hello from the fake model.", "chunks": ["Hello ", "from the fake model."] },
-    { "tool_calls": [ { "id": "call_terminal_1", "name": "terminal", "arguments": { "command": "echo hi" } } ] },
-    { "content": "Done." },
-    { "tool_calls": [ { "id": "call_write_1", "name": "write_file", "arguments": { "path": "notes.txt", "content": "hi" } } ] },
-    { "content": "Written." },
-    { "content": "Blue it is." }
+    { "when": { "system_contains": "You name chat sessions" }, "repeat": true, "content": "Fake session title" },
+    { "when": { "user_contains": "say hello" }, "content": "Hello from the fake model.", "chunks": ["Hello ", "from the fake model."] },
+    { "when": { "user_contains": "in the terminal" }, "tool_calls": [ { "id": "call_terminal_1", "name": "terminal", "arguments": { "command": "rm -rf contract-scratch-dir" } } ] },
+    { "when": { "tool_result_for": "call_terminal_1" }, "content": "Done." },
+    { "when": { "user_contains": "into notes.txt" }, "tool_calls": [ { "id": "call_write_1", "name": "write_file", "arguments": { "path": "notes.txt", "content": "hi" } } ] },
+    { "when": { "tool_result_for": "call_write_1" }, "content": "Written." },
+    { "when": { "user_contains": "which colour" }, "tool_calls": [ { "id": "call_clarify_1", "name": "clarify", "arguments": { "questions": [ { "question": "Which colour?", "choices": ["blue", "red"] } ] } } ] },
+    { "when": { "tool_result_for": "call_clarify_1" }, "content": "Blue it is." },
+    { "when": { "user_contains": "banana" }, "content": "Noted: banana." }
   ]
 }

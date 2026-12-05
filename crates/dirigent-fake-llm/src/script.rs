@@ -44,6 +44,47 @@ pub struct Reply {
     /// Tool calls the assistant makes in this turn.
     #[serde(default)]
     pub tool_calls: Vec<ToolCall>,
+    /// Which requests this reply answers; without it the reply answers the next request, in script order.
+    #[serde(default)]
+    pub when: Option<When>,
+    /// Keep the reply available after it was used (for requests that repeat, such as session titles).
+    #[serde(default)]
+    pub repeat: bool,
+}
+
+/// Conditions on a chat completion request; every field that is set must hold.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+pub struct When {
+    /// The text of the last `user` message contains this.
+    #[serde(default)]
+    pub user_contains: Option<String>,
+    /// The request ends with the result of the tool call with this id.
+    #[serde(default)]
+    pub tool_result_for: Option<String>,
+    /// The first (system) message contains this.
+    #[serde(default)]
+    pub system_contains: Option<String>,
+}
+
+/// What [`When`] looks at in one request.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RequestView {
+    /// Text of the last `user` message.
+    pub last_user: String,
+    /// Text of the first `system` message.
+    pub system: String,
+    /// Tool call id when the last message is a tool result.
+    pub tool_result_for: Option<String>,
+}
+
+impl When {
+    /// Whether `view` meets every condition.
+    #[must_use]
+    pub fn matches(&self, view: &RequestView) -> bool {
+        self.user_contains.as_ref().is_none_or(|t| view.last_user.contains(t.as_str()))
+            && self.system_contains.as_ref().is_none_or(|t| view.system.contains(t.as_str()))
+            && self.tool_result_for.as_ref().is_none_or(|id| view.tool_result_for.as_deref() == Some(id))
+    }
 }
 
 /// A scripted tool call.
@@ -105,13 +146,15 @@ impl Reply {
 pub struct Cursor {
     script: Script,
     next: usize,
+    used: Vec<bool>,
 }
 
 impl Cursor {
     /// Starts at the first reply.
     #[must_use]
     pub fn new(script: Script) -> Self {
-        Self { script, next: 0 }
+        let used = vec![false; script.replies.len()];
+        Self { script, next: 0, used }
     }
 
     /// The model ids the script serves.
@@ -120,10 +163,30 @@ impl Cursor {
         &self.script.models
     }
 
-    /// Returns the next reply, or `None` once every reply has been used.
+    /// Returns the next reply, or `None` once every reply has been used. Ignores conditions.
     pub fn take_next(&mut self) -> Option<Reply> {
         let reply = self.script.replies.get(self.next)?.clone();
         self.next += 1;
         Some(reply)
+    }
+
+    /// The reply for `view`: the first unused reply with a matching `when`, else the next unconditional reply in
+    /// script order (a reply with `repeat` stays available). `None` when nothing is left.
+    pub fn take_for(&mut self, view: &RequestView) -> Option<Reply> {
+        let conditional = self
+            .script
+            .replies
+            .iter()
+            .enumerate()
+            .find(|(i, r)| (r.repeat || !self.used[*i]) && r.when.as_ref().is_some_and(|w| w.matches(view)))
+            .map(|(i, _)| i);
+        let index = conditional.or_else(|| {
+            (self.next..self.script.replies.len()).find(|i| self.script.replies[*i].when.is_none())
+        })?;
+        self.used[index] = true;
+        if conditional.is_none() {
+            self.next = index + 1;
+        }
+        Some(self.script.replies[index].clone())
     }
 }

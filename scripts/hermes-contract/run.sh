@@ -95,7 +95,15 @@ providers:
     models:
       fake-a: {}
       fake-b: {}
+# Hermes' ACP toolset leaves clarify out; the contract test of the clarify question needs it.
+platform_toolsets:
+  acp: [hermes-acp, clarify]
 EOF
+
+# One synthetic memory entry in the throwaway home for the admin test: Hermes can edit and delete memory entries
+# through its API, but not create them.
+mkdir -p "$HERMES_HOME/memories"
+printf '%s\n' 'contract-synthetic-memory entry' > "$HERMES_HOME/memories/MEMORY.md"
 
 export DIRIGENT_HERMES_CONTRACT_BIN="$HERMES_BIN"
 export DIRIGENT_HERMES_CONTRACT_HOME="$HERMES_HOME"

@@ -2,25 +2,15 @@
 //! the fake LLM, which only the `hermes-contract` CI job's SSH pair provides (`scripts/hermes-contract/ssh/`). Locally
 //! these tests only have to compile. The pure helpers in `hermes_remote/helpers.rs` have unit tests that run anywhere.
 //!
-//! The job points the environment below at the pair. Identity and host key come from a throwaway `HOME` that the
-//! script creates (`~/.ssh/config` with the per-run key, `known_hosts` pinned by a first-connection check), so no
-//! key or host key of the runner is ever read or written.
+//! The job points the environment below at the pair. The per-run key sits in a private `ssh-agent` of the job script
+//! and the host key in a `known_hosts` file pinned by a first-connection check, so no key or host key of the runner is
+//! ever read or written.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 #[path = "hermes_remote/helpers.rs"]
 mod helpers;
 #[path = "hermes_remote/scenarios.rs"]
 mod scenarios;
-
-#[path = "hermes_fixture/capture.rs"]
-#[allow(dead_code)]
-mod capture;
-#[path = "hermes_fixture/normalise.rs"]
-#[allow(dead_code)]
-mod normalise;
-#[path = "hermes_fixture/record.rs"]
-#[allow(dead_code)]
-mod record;
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -87,7 +77,8 @@ impl Remote {
     }
 
     /// Counts the rows of `sessions` with this id in the container's `state.db`, read over SSH with the container's
-    /// `python3`. The id and the path travel as quoted arguments, never inside the script text.
+    /// `python3` (the Hermes interpreter, linked into the SSH PATH by the Dockerfile). The id and the path travel as quoted
+    /// arguments, never inside the script text.
     fn count_sessions_in_state_db(&self, agent_session_id: &str) -> i64 {
         const SCRIPT: &str = "import sqlite3,sys\n\
             c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True)\n\
@@ -109,7 +100,7 @@ fn quote(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
 
-/// Runs the H9 scenarios 1, 2, 6 and 7 over the SSH pair. Each keeps its own fixture name (see `scenarios.rs`).
+/// Runs the H9 scenarios 1, 2, 6 and 7 over the SSH pair (see `scenarios.rs`).
 #[tokio::test]
 #[ignore = "needs the SSH pair from the hermes-contract job"]
 async fn remote_contract_1_text_reply() {
@@ -134,12 +125,13 @@ async fn remote_contract_7_admin_round_trips() {
     scenarios::admin_round_trips(&Remote::from_env()).await;
 }
 
-/// The gateway port the tunnel forwards to on the container.
-fn gateway_port() -> u16 {
-    std::env::var("DIRIGENT_REMOTE_GATEWAY_PORT")
-        .expect("DIRIGENT_REMOTE_GATEWAY_PORT must be set by the SSH job")
-        .parse()
-        .expect("the gateway port is a number")
+/// The gateway port the tunnel forwards to on the container. Hermes picks it when it starts the gateway, so it is
+/// the one `hermes gateway attach --json --start` reports (`url`, `ws://127.0.0.1:<port>/api/ws`), never a constant.
+async fn gateway_port(remote: &Remote) -> u16 {
+    let verdict =
+        dirigent_hermes::attach(&remote.config(), "default", true).await.expect("attach the remote gateway");
+    helpers::port_of_gateway_url(verdict.url.as_deref().expect("the verdict names the gateway url"))
+        .expect("the gateway url carries a port")
 }
 
 /// Runs `hermes --version` over SSH exactly as the driver builds it, and returns the process output.
@@ -196,7 +188,9 @@ async fn remote_dropped_tunnel_reconnects() {
     let remote = Remote::from_env();
     // The first command opens the ControlMaster; the forward rides on it.
     assert!(run_hermes_over_ssh(&remote).status.success(), "first connection to the remote Hermes");
-    let first = Tunnel::open(&remote.target, gateway_port()).await.expect("first tunnel");
+    // Read once, up front: the attach call itself runs over SSH and would start a new master after the drop below.
+    let port = gateway_port(&remote).await;
+    let first = Tunnel::open(&remote.target, port).await.expect("first tunnel");
     assert!(first.local_addr().ip().is_loopback(), "the forward is on loopback");
 
     // Drop the connection: closing the master takes the forward with it.
@@ -210,12 +204,12 @@ async fn remote_dropped_tunnel_reconnects() {
     let exit = Command::new("ssh").args(&exit_args).output().expect("run ssh -O exit");
     assert!(exit.status.success(), "the master closes");
     assert!(
-        Tunnel::open(&remote.target, gateway_port()).await.is_err(),
+        Tunnel::open(&remote.target, port).await.is_err(),
         "without a master the forward cannot be opened"
     );
 
     // Reconnect: the next command starts a new master and the forward opens again.
     assert!(run_hermes_over_ssh(&remote).status.success(), "reconnect to the remote Hermes");
-    let again = Tunnel::open(&remote.target, gateway_port()).await.expect("tunnel after reconnect");
+    let again = Tunnel::open(&remote.target, port).await.expect("tunnel after reconnect");
     assert!(again.local_addr().ip().is_loopback());
 }

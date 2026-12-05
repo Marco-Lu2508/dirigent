@@ -52,7 +52,7 @@ async fn h5_8_resume_replays_history_before_idle() {
     fresh.commands.send(SessionCommand::Close).await.unwrap();
 }
 
-/// Controls this driver cannot set are `Unsupported`, never faked; plain prompts during a turn get `Busy`.
+/// A control the agent does not report is refused and questions are `Unsupported`, never faked; plain prompts during a turn get `Busy`.
 #[tokio::test]
 async fn h5_8_unsupported_controls_and_busy_prompts() {
     let fx = Fixture::new(&[], false);
@@ -70,6 +70,18 @@ async fn h5_8_unsupported_controls_and_busy_prompts() {
         reply,
     };
     handle.commands.send(command).await.unwrap();
+    // The agent of this scenario reports no controls: the driver refuses instead of pretending (the controls Hermes
+    // does report are covered in `hermes_controls.rs`).
+    assert!(matches!(answer.await.unwrap(), Err(DriverError::Rejected(_))));
+
+    // Questions need `elicitation/create`, which the client does not offer.
+    let (reply, answer) = oneshot::channel();
+    let question = SessionCommand::AnswerQuestion {
+        request_id: dirigent_types::QuestionId::new("q"),
+        answer: dirigent_types::QuestionResolution::Declined,
+        reply,
+    };
+    handle.commands.send(question).await.unwrap();
     assert!(matches!(answer.await.unwrap(), Err(DriverError::Unsupported(_))));
 
     // Steer without a turn: the server sends a prompt instead.

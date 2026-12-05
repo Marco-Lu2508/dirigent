@@ -4,7 +4,7 @@
 //! actor translates commands and [`dirigent_acp::AcpEvent`]s into the event contract documented in the crate root.
 //! A crash of one agent process ends only its own session.
 
-mod actor;
+pub(crate) mod actor;
 
 use std::io::ErrorKind;
 use std::path::Path;

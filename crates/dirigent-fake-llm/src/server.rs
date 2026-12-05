@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use thiserror::Error;
 use tokio::net::TcpListener;
 
-use crate::script::{Cursor, Script};
+use crate::script::{Cursor, RequestView, Script};
 use crate::wire;
 
 /// Errors from starting or running the server.
@@ -89,7 +89,7 @@ async fn chat_completions(State(state): State<AppState>, Json(request): Json<Val
         if !cursor.models().contains(&model) {
             return error(StatusCode::NOT_FOUND, "model_not_found", &model);
         }
-        cursor.take_next()
+        cursor.take_for(&view_of(&request))
     };
     let Some(reply) = reply else {
         return error(StatusCode::CONFLICT, "script_exhausted", "no scripted reply left");
@@ -112,4 +112,30 @@ fn error(status: StatusCode, code: &str, detail: &str) -> Response {
 /// still valid, so the fake keeps serving.
 fn lock(state: &AppState) -> std::sync::MutexGuard<'_, Cursor> {
     state.cursor.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The text of a message `content`: a string, or the `text` parts of a content array.
+fn text_of(content: &Value) -> String {
+    match content {
+        Value::String(text) => text.clone(),
+        Value::Array(parts) => {
+            parts.iter().filter_map(|p| p.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n")
+        }
+        _ => String::new(),
+    }
+}
+
+/// What the script conditions look at in a chat completion request.
+fn view_of(request: &Value) -> RequestView {
+    let messages = request.get("messages").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let role = |m: &Value| m.get("role").and_then(Value::as_str).unwrap_or_default().to_owned();
+    let content = |m: &Value| m.get("content").map_or_default(text_of);
+    RequestView {
+        last_user: messages.iter().rev().find(|m| role(m) == "user").map_or_default(content),
+        system: messages.iter().find(|m| role(m) == "system").map_or_default(content),
+        tool_result_for: messages
+            .last()
+            .filter(|m| role(m) == "tool")
+            .and_then(|m| m.get("tool_call_id").and_then(Value::as_str).map(str::to_owned)),
+    }
 }

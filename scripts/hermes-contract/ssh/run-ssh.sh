@@ -23,7 +23,9 @@ NET="dirigent-remote-net-$SUFFIX"
 CONTAINER="dirigent-remote-hermes-$SUFFIX"
 IMAGE="dirigent-remote-hermes:$SUFFIX"
 
+AGENT_PID=""
 cleanup() {
+    if [[ -n "$AGENT_PID" ]]; then kill "$AGENT_PID" 2>/dev/null || true; fi
     docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
     docker network rm "$NET" >/dev/null 2>&1 || true
     docker image rm -f "$IMAGE" >/dev/null 2>&1 || true
@@ -35,6 +37,13 @@ trap cleanup EXIT
 mkdir -p "$WORK/client" "$WORK/control" "$CTX"
 chmod 700 "$WORK/client" "$WORK/control"
 ssh-keygen -q -t ed25519 -N "" -C "dirigent-ci-$SUFFIX" -f "$WORK/client/id_ed25519"
+
+# The driver's ssh options name no identity file: keys come from the user's SSH agent (or default key files). The
+# per-run key goes into a private agent of this script, so no key of the runner is read and none is written. (OpenSSH
+# takes `~/.ssh` from the passwd entry, not from $HOME, so a throwaway HOME would not be seen.)
+eval "$(ssh-agent -s)" >/dev/null
+AGENT_PID="$SSH_AGENT_PID"
+ssh-add -q "$WORK/client/id_ed25519"
 
 # Build context: the committed pair files, the fake LLM binary, and the per-run public key.
 cp "$PAIR_DIR/Dockerfile" "$PAIR_DIR/sshd_config" "$PAIR_DIR/setup.sh" "$CTX/"
@@ -55,26 +64,33 @@ docker network create "$NET" >/dev/null
 docker run -d --name "$CONTAINER" --network "$NET" \
     -e DIRIGENT_CONTRACT_KEY="contract-dummy-key" "$IMAGE" >/dev/null
 
-# Wait until sshd accepts TCP on port 22 (the container's network name is the SSH destination).
+# Wait until sshd accepts TCP on port 22 (the SSH destination is the container's address, found below).
 for _ in $(seq 1 60); do
     if docker exec "$CONTAINER" sh -c 'bash -c "</dev/tcp/127.0.0.1/22"' 2>/dev/null; then break; fi
     sleep 1
 done
 
+# The runner is the Docker host, not a container on the pair's network, so the container name does not resolve here:
+# the SSH destination is the container's address on that network (reachable from a Linux host).
+CONTAINER_IP="$(docker inspect -f '{{(index .NetworkSettings.Networks "'"$NET"'").IPAddress}}' "$CONTAINER")"
+if [[ -z "$CONTAINER_IP" ]]; then
+    echo "run-ssh.sh: the Hermes container has no address on $NET" >&2
+    exit 1
+fi
+
 # First-connection flow: scan the host key once into a Dirigent-managed known_hosts. Every later connection checks it
 # with StrictHostKeyChecking=yes, so a changed host key is refused.
 KNOWN_HOSTS="$WORK/known_hosts"
-ssh-keyscan -t ed25519 -p 22 "$CONTAINER" >"$KNOWN_HOSTS" 2>/dev/null
+ssh-keyscan -t ed25519 -p 22 "$CONTAINER_IP" >"$KNOWN_HOSTS" 2>/dev/null
 if [[ ! -s "$KNOWN_HOSTS" ]]; then
     echo "run-ssh.sh: sshd in the container did not present a host key" >&2
     exit 1
 fi
 
 # sshd only accepts the dirigent user (AllowUsers in sshd_config).
-export DIRIGENT_REMOTE_DESTINATION="dirigent@$CONTAINER"
-# Port the Hermes gateway listens on inside the container. Not yet checked against the pinned Hermes; the first CI run
-# of the tunnel test is the check.
-export DIRIGENT_REMOTE_GATEWAY_PORT="${DIRIGENT_REMOTE_GATEWAY_PORT:-8642}"
+export DIRIGENT_REMOTE_DESTINATION="dirigent@$CONTAINER_IP"
+# The gateway port is not configured: Hermes picks it when it starts the gateway, and the tunnel test reads it from
+# `hermes gateway attach --json --start` (`url`).
 export DIRIGENT_REMOTE_HERMES="hermes"
 export DIRIGENT_REMOTE_HOME="/home/dirigent/hermes-home"
 export DIRIGENT_REMOTE_CWD="/home/dirigent/cwd"

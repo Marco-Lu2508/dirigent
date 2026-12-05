@@ -1,5 +1,6 @@
-//! The H9 contract scenarios 1, 2, 6 and 7, run against the remote Hermes over SSH. They use the same fixture names as
-//! the local suite, so a remote run is compared with the same committed recordings.
+//! The H9 contract scenarios 1, 2, 6 and 7, run against the remote Hermes over SSH. They assert behaviour only and
+//! record nothing: the wire recordings belong to the local suite (`hermes_contract.rs`), and a remote run differs from
+//! them in its paths and ids, so comparing the two would test the container layout, not the SSH transport.
 
 use std::time::Duration;
 
@@ -12,8 +13,7 @@ use dirigent_types::{
 };
 use tokio::time::timeout;
 
-use crate::capture::Capture;
-use crate::{Remote, record};
+use crate::Remote;
 
 /// Receives events until `done` accepts one, with a generous bound for a real agent over SSH.
 async fn until(
@@ -54,19 +54,16 @@ fn is_idle(event: &SessionEventKind) -> bool {
 
 /// Contract 1: a text reply streams, the turn ends, and the title updates.
 pub async fn text_reply(remote: &Remote) {
-    let capture = Capture::begin().await;
     let mut handle = remote.start().await;
     until(&mut handle, is_idle).await;
     prompt(&handle, "say hello").await;
     let events = until(&mut handle, is_turn_end).await;
     assert!(events.iter().any(|e| matches!(e, SessionEventKind::AgentMessageChunk { .. })));
     assert!(events.iter().any(|e| matches!(e, SessionEventKind::TitleChanged(_))), "the title updates");
-    record::record_or_compare("contract_1_text_reply", &capture.steps());
 }
 
 /// Contract 2: a terminal tool call asks for approval; allowing it once completes the card.
 pub async fn terminal_approval(remote: &Remote) {
-    let capture = Capture::begin().await;
     let mut handle = remote.start().await;
     until(&mut handle, is_idle).await;
     prompt(&handle, "run echo hi in the terminal").await;
@@ -90,13 +87,11 @@ pub async fn terminal_approval(remote: &Remote) {
         .await
         .expect("answer permission");
     until(&mut handle, is_turn_end).await;
-    record::record_or_compare("contract_2_terminal_approval", &capture.steps());
 }
 
 /// Contract 6: close then resume with full replay. The closed session is checked in the container's `state.db`
 /// through `python3` over SSH, because the database lives on the remote host.
 pub async fn close_then_resume(remote: &Remote) {
-    let capture = Capture::begin().await;
     let mut handle = remote.start().await;
     until(&mut handle, is_idle).await;
     prompt(&handle, "remember the word banana").await;
@@ -116,12 +111,10 @@ pub async fn close_then_resume(remote: &Remote) {
         replayed.iter().any(|e| matches!(e, SessionEventKind::ItemAdded(TranscriptItem::UserMessage { .. }))),
         "the resumed session replays the earlier user message"
     );
-    record::record_or_compare("contract_6_close_and_resume", &capture.steps());
 }
 
 /// Contract 7: admin round trips on the real gateway, over SSH. Synthetic skill, cron job and memory entry only.
 pub async fn admin_round_trips(remote: &Remote) {
-    let capture = Capture::begin().await;
     let driver = remote.driver();
 
     let profiles = match driver.agent_request(None, AgentRequest::Profiles).await.expect("profile list") {
@@ -167,19 +160,28 @@ pub async fn admin_round_trips(remote: &Remote) {
         .await
         .expect("delete cron job");
 
+    // Memory edit and delete on the entry `setup.sh` seeds into the container's MEMORY.md (see the local suite).
+    let find_entry = |text: &'static str| async move {
+        match remote.driver().agent_request(None, AgentRequest::Memory).await.expect("list memory") {
+            AgentResponse::Memory(snapshot) => snapshot.entries.into_iter().find(|e| e.text.contains(text)),
+            other => panic!("memory answered with {other:?}"),
+        }
+    };
+    let seeded = find_entry("contract-synthetic-memory").await.expect("the seeded synthetic memory entry");
     driver
         .agent_request(
             None,
             AgentRequest::SaveMemory {
-                entry_id: "contract-synthetic-entry".to_owned(),
-                text: "synthetic".to_owned(),
+                entry_id: seeded.id,
+                text: "contract-synthetic-memory edited".to_owned(),
             },
         )
         .await
-        .expect("save memory entry");
+        .expect("edit the memory entry");
+    let edited = find_entry("contract-synthetic-memory edited").await.expect("the edit is listed");
     driver
-        .agent_request(None, AgentRequest::DeleteMemory { entry_id: "contract-synthetic-entry".to_owned() })
+        .agent_request(None, AgentRequest::DeleteMemory { entry_id: edited.id })
         .await
-        .expect("delete memory entry");
-    record::record_or_compare("contract_7_admin_round_trips", &capture.steps());
+        .expect("delete the memory entry");
+    assert!(find_entry("contract-synthetic-memory").await.is_none(), "the entry is gone");
 }

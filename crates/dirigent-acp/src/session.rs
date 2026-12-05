@@ -63,8 +63,15 @@ impl AcpSession {
     /// [`AcpError::Initialize`] if the handshake fails; the error includes the process exit status and the last
     /// stderr lines. The process is killed in that case.
     pub async fn start(config: AcpSessionConfig) -> Result<(AcpSession, mpsc::Receiver<AcpEvent>), AcpError> {
-        let cwd = tokio::fs::canonicalize(&config.cwd).await.map_err(AcpError::Spawn)?;
-        let child = spawn_agent(&config.command, &cwd, false).await?;
+        // A remote working directory exists only over there (the agent checks it itself); the local command (`ssh`,
+        // `docker exec`) runs in this process's own directory.
+        let (cwd, spawn_dir) = if config.remote_cwd {
+            (config.cwd.clone(), std::env::current_dir().map_err(AcpError::Spawn)?)
+        } else {
+            let cwd = tokio::fs::canonicalize(&config.cwd).await.map_err(AcpError::Spawn)?;
+            (cwd.clone(), cwd)
+        };
+        let child = spawn_agent(&config.command, &spawn_dir, false).await?;
         Self::start_over(&config, cwd, AttachedStream::from_child(child)?).await
     }
 

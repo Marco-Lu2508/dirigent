@@ -62,6 +62,18 @@ on WASM) and tree-sitter moves to the server, which returns highlight spans for 
 the preview and for read-only viewing). Decision gate: ED0's result, recorded in the commit body of ED0, before ED2 starts.
 Open question Q1 in section 6 asks whether the fallback is acceptable.
 
+**D2 verdict (measured, December 2026): FAIL, syntect is the highlighter.** `tree-sitter` 0.27.2 with `tree-sitter-rust` 0.24.2 and
+`tree-sitter-typescript` 0.23.2 compile natively and `cargo build --target wasm32-unknown-unknown` of a library succeeds, but that
+build never links: the `cc` build scripts compile the C sources with the host `gcc`, so `parser.o`, `scanner.o` and `lib.o` are
+x86-64 ELF objects. Linking a binary for `wasm32-unknown-unknown` fails with `rust-lld: warning: ... archive member
+'e3b1d530bc9cf22b-parser.o' is neither Wasm object file nor LLVM bitcode` followed by `undefined symbol: tree_sitter_rust` and
+`ts_parser_parse_with_options`. No `clang` with a wasm32 target is installed here or in the CI image. The first spike report
+(ED0, commit `1b42409`) said PASS because it only checked that the library crate built; the reviewer re-ran it with a linked
+binary. `syntect` 5.3.0 (`default-features = false`, `regex-fancy`) links for the same target and produces a valid `.wasm`
+(magic `00 61 73 6d`, 28 MB unoptimised). Consequence per ED0 step 3: ED4 uses syntect, ED14 uses syntect for `FILES_HIGHLIGHT`,
+the tree-sitter pins are not in the workspace. Revisit when the CI image carries a wasm-capable C compiler (clang with the
+wasm32 target); the decision is then a new task, not an ED4 detail.
+
 D3. **Buffer: `ropey` rope, one owner per open document, edits via a command log.**
 The rope (crate `ropey`, not yet in the workspace; ED0 pins a version and records licence MIT) stores text as UTF-8 with
 line and char indexes. Edits go through one `apply(EditCommand)` function, so undo, redo and multi-cursor all replay

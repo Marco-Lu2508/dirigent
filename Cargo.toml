@@ -154,12 +154,6 @@ ignore = "=0.4.34"
 globset = "=0.4.21"
 # P2-ED0 (editor): HTML sanitiser for rendered Markdown previews (D6); MIT OR Apache-2.0.
 ammonia = "=4.2.6"
-# P2-ED0 (editor): incremental parser for syntax highlighting (D2 spike PASS, native and wasm32); MIT.
-tree-sitter = "=0.27.2"
-# P2-ED0 (editor): Rust grammar for tree-sitter; MIT.
-tree-sitter-rust = "=0.24.2"
-# P2-ED0 (editor): TypeScript grammar for tree-sitter; MIT.
-tree-sitter-typescript = "=0.23.2"
 
 # Browser side
 leptos = { version = "0.8.23", features = ["csr"] }

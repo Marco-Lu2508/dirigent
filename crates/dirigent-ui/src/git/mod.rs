@@ -30,6 +30,7 @@ use merge::MergeEditor;
 use operation::OperationBanner;
 use stash::StashTab;
 use state::GitTab;
+pub(crate) use worktrees::WorktreeSwitcher;
 use worktrees::WorktreesTab;
 
 use crate::app::Ctx;

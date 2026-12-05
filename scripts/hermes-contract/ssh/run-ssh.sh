@@ -47,8 +47,8 @@ docker build --quiet --build-arg "HERMES_VERSION=$HERMES_VERSION" --build-arg "H
 # Fail early if the image carries another Hermes build than the pinned one (the Dockerfile checks too).
 IMAGE_VERSION_OUT="$(docker run --rm --entrypoint hermes "$IMAGE" --version)"
 echo "hermes (image): $IMAGE_VERSION_OUT"
-if [[ "$IMAGE_VERSION_OUT" != *"Hermes Agent v${HERMES_VERSION} "* || "$IMAGE_VERSION_OUT" != *"${HERMES_REF:0:8}"* ]]; then
-    echo "run-ssh.sh: image Hermes is not v${HERMES_VERSION} (commit ${HERMES_REF:0:8}); got: $IMAGE_VERSION_OUT" >&2
+if [[ "$IMAGE_VERSION_OUT" != *"Hermes Agent v${HERMES_VERSION} "* || "$IMAGE_VERSION_OUT" != *"local ${HERMES_REF:0:12}"* ]]; then
+    echo "run-ssh.sh: image Hermes is not v${HERMES_VERSION} (commit ${HERMES_REF:0:12}); got: $IMAGE_VERSION_OUT" >&2
     exit 1
 fi
 docker network create "$NET" >/dev/null

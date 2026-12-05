@@ -118,6 +118,11 @@ impl Repo {
         &self.root
     }
 
+    /// The runner that every call of this repository goes through.
+    pub(crate) fn runner(&self) -> &Arc<GitRunner> {
+        &self.runner
+    }
+
     /// Runs `git <args>` with the repository as working directory. A non-zero exit becomes an error
     /// classified by [`GitError::from_stderr`].
     pub(crate) async fn out(&self, items: &[&str], spec: RunSpec) -> Result<RawOutput, GitError> {

@@ -202,6 +202,19 @@ impl SessionManager {
         self.persist_and_publish(id, kinds).await
     }
 
+    /// Resolves an agent to a driver for `cwd` without creating a session (the commit-message run starts its own).
+    ///
+    /// # Errors
+    /// The directory's error: unknown agent, or an agent that cannot run now.
+    pub(crate) async fn prepare_agent(
+        &self,
+        id: &AgentId,
+        cwd: &std::path::Path,
+        sandbox: Option<bool>,
+    ) -> Result<crate::catalog::PreparedAgent, crate::catalog::DirectoryError> {
+        self.directory.prepare(id, cwd, sandbox).await
+    }
+
     /// The configured agents, in no particular order.
     #[must_use]
     pub fn agents(&self) -> Vec<dirigent_types::AgentInfo> {

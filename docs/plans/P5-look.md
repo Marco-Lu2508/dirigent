@@ -65,7 +65,7 @@ Feature rows: docs/FEATURES.md lines 142-143. Related: [P5-platform.md](P5-platf
 
 | Crate | Size | Licence | In Cargo.toml? |
 |---|---|---|---|
-| toml (locale parsing) | not verified in cache | MIT/Apache-2.0 | verify in PFL1 whether it is already a workspace dependency; if not, pin the version used by the rest of the repo |
+| toml 1.2.3 (locale parsing) | workspace dependency, Cargo.toml line 125 | MIT/Apache-2.0 | yes; reuse, no new dependency |
 | image (re-encode) | not verified in cache | MIT/Apache-2.0 | verify in PFL8; prefer the crate `image-utils` already uses if any |
 
 No Fluent, no `leptos_i18n`, no JavaScript. Browser-side glue (if any) needs an ADR.

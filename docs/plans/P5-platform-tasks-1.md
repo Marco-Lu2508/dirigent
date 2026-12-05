@@ -17,7 +17,7 @@ Design: [P5-platform.md](P5-platform.md) (decisions D1-D14). Task files: this on
 Files modified: `crates/dirigent-types/src/settings.rs` (add `DocsSettings`, `BackupSettings`, `UpdateSettings` fields to
 `Settings`), `crates/dirigent-types/src/platform.rs` (new: `DocPreview`, `DocKind`, `BackupScope`, `BackupReport`,
 `RestorePlan`, `UpdateStatus`, `InstallType`, `ScaffoldTemplate`), `crates/dirigent-types/src/lib.rs` (one `mod` line),
-`crates/dirigent-protocol/src/routes.rs` (route constants for section 4 of the design), `docs/adr/0003-document-preview.md`.
+`crates/dirigent-protocol/src/routes.rs` (route constants for section 4 of the design), `docs/adr/0004-document-preview.md` (0003 is the media plan's browser-audio ADR).
 
 Behaviour: types only, with `serde` derives in the same style as `settings.rs`. Defaults: docs converter off, backup
 directory unset, update channel `stable`. `UpdateStatus` carries `current`, `latest`, `pinned: Option<String>`, `signed: bool`.

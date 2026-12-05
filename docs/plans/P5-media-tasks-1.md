@@ -10,7 +10,7 @@ Task ids: PF-M0 contract and ADR, PF-M1 to PF-M6 features.
 
 Creates: `crates/dirigent-types/src/media.rs`, `crates/dirigent-types/tests/pf_media.rs`,
 `crates/dirigent-types/tests/golden_media/*.json` (one per type in test 2), `crates/dirigent-protocol/src/api/media.rs`,
-`crates/dirigent-protocol/src/routes/media.rs`, `docs/adr/ADR-0009-browser-audio-glue.md`.
+`crates/dirigent-protocol/src/routes/media.rs`, `docs/adr/0003-browser-audio-glue.md`.
 Modifies: `crates/dirigent-types/src/{lib,global,settings}.rs`, `crates/dirigent-protocol/src/{api,routes}.rs`,
 `crates/dirigent-ui/src/state.rs` (arm `GlobalEvent::Desktop(_) | GlobalEvent::Voice(_) => {}` in `apply_global`),
 `docs/ARCHITECTURE.md` (crate rows for `dirigent-desktop` and `dirigent-voice`).
@@ -22,7 +22,7 @@ Behaviour: implement the types of [P5-media.md](P5-media.md) section 5 and the r
 `GlobalEvent::Desktop(DesktopEvent)` and `GlobalEvent::Voice(VoiceEvent)` appended last; `VoiceEvent` is a stub enum with
 `LocalModelProgress { percent: u8 }` only.
 
-ADR-0009 (text, written here, decided): the browser needs microphone capture for dictation. Decision: use `web-sys`
+ADR 0003 (text, written here, decided): the browser needs microphone capture for dictation. Decision: use `web-sys`
 `MediaRecorder` from Rust (no JavaScript authored). AudioWorklet (requires a JavaScript module) is rejected for now; the
 first real-time PCM path uses the server-side decode (see PF-M3). Reversal condition: if MediaRecorder WebM chunks cannot be
 decoded server-side with an MIT/Apache-2.0 decoder, this ADR is reopened and a JavaScript glue file is proposed as a separate ADR.

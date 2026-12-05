@@ -12,7 +12,7 @@ use futures::future::BoxFuture;
 
 use super::super::SandboxError;
 use super::super::config::{ContainerSpec, Endpoint};
-use super::{ContainerState, Engine, Listed};
+use super::{ContainerState, Engine, ExecSpec, ExecStream, Listed, bollard_exec};
 
 /// Seconds the client waits for the engine before it gives up.
 const ENGINE_TIMEOUT_SECS: u64 = 120;
@@ -52,7 +52,7 @@ impl BollardEngine {
     }
 }
 
-fn engine_err(e: &bollard::errors::Error) -> SandboxError {
+pub(super) fn engine_err(e: &bollard::errors::Error) -> SandboxError {
     SandboxError::Engine(e.to_string())
 }
 
@@ -140,5 +140,12 @@ impl Engine for BollardEngine {
             let opts = RemoveContainerOptionsBuilder::default().force(true).build();
             self.docker.remove_container(&name, Some(opts)).await.map_err(|e| engine_err(&e))
         })
+    }
+
+    /// `exec -i -w <cwd> -e NAME=value ... <container> <program> <args>`: one exec per session, no terminal.
+    /// Environment values are sent to the engine and never logged or put into errors.
+    fn exec(&self, name: &str, spec: ExecSpec) -> BoxFuture<'_, Result<ExecStream, SandboxError>> {
+        let name = name.to_owned();
+        Box::pin(async move { bollard_exec::start(&self.docker, &name, spec).await })
     }
 }

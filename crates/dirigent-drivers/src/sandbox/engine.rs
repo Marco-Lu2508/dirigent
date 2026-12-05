@@ -86,7 +86,7 @@ pub trait Engine: Send + Sync + 'static {
     /// Removes a stopped container.
     fn remove(&self, name: &str) -> BoxFuture<'_, Result<(), SandboxError>>;
     /// Runs a command in a running container and returns its raw streams. An engine that cannot (the default)
-    /// answers [`SandboxError::Unsupported`].
+    /// answers [`SandboxError::Unsupported`]. `BollardEngine` implements it through the Engine API.
     fn exec(&self, name: &str, spec: ExecSpec) -> BoxFuture<'_, Result<ExecStream, SandboxError>> {
         let _ = (name, spec);
         Box::pin(async { Err(SandboxError::Unsupported("running a command in a container".to_owned())) })
@@ -111,6 +111,10 @@ impl Clock for SystemClock {
 
 #[cfg(feature = "sandbox")]
 mod bollard_engine;
+#[cfg(feature = "sandbox")]
+mod bollard_exec;
+#[cfg(feature = "sandbox")]
+mod bollard_exec_lifecycle;
 
 #[cfg(feature = "sandbox")]
 pub use bollard_engine::BollardEngine;

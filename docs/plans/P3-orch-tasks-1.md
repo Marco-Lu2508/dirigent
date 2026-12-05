@@ -27,7 +27,7 @@ Phase 2 tasks cited: GIT4 (merge engine), GIT12 (worktrees), GIT18 (git service)
 ## CO0 Contract additions (Sonnet; L; wave 0; needs: none)
 
 Creates:
-- `crates/dirigent-sched/Cargo.toml` (new crate; deps `dirigent-types`, `dirigent-drivers`, `dirigent-store`, `dirigent-git`, `dirigent-diff` only, as in the layering rule of P3-orch section 3; `dirigent-git` and `dirigent-diff` exist only after phase 2, so CO0 adds them as path deps to the GIT crates and states this in the commit body)
+- `crates/dirigent-sched/Cargo.toml` (new crate; deps `dirigent-types`, `dirigent-drivers`, `dirigent-store` only. The git and diff crates are added by CO6 when `GitPort` lands, because `dirigent-git` and `dirigent-diff` do not exist on main yet)
 - `crates/dirigent-types/src/orch.rs`
 - `crates/dirigent-types/tests/p3_orch.rs`
 - `crates/dirigent-types/tests/golden_orch/*.json` (one file per type in test 2)
@@ -55,7 +55,7 @@ Behaviour: adds, and nothing else. Types: `DelegationId`, `TaskId`, `TaskRunId`,
 `DelegationProgress { status, turns, last_message_excerpt, updated_at }`, `TaskSummary`, `TaskDraft { project, title,
 prompt, base_branch, budget, ask, sandbox }`, `OrchEvent { DelegationProgress, TaskState, QuestionAsked, QuestionResolved,
 Halted }`. Protocol: request and response bodies for the routes of P3-orch section 6, route constants.
-`dirigent-sched/src/error.rs`: `OrchError { InvalidTransition { from: String, event: String }, Forbidden, NotAllowed, Halted,
+`dirigent-sched/src/error.rs`: `OrchError { InvalidTransition { from: String, event: String }, Forbidden, NotAllowed, NotFound, Halted,
 SandboxUnavailable, Delegation(DelegationError), Store(String), Git(String), Spawn(String) }` and
 `DelegationError { Cycle, TooDeep { max: u32 }, Halted, Forbidden }`, both `thiserror`, both complete in CO0 so that no later task edits this file.
 
@@ -168,7 +168,7 @@ Creates:
 - `crates/dirigent-sched/src/delegation/service.rs` (`DelegationService`, `start`, `stop`, `progress`) and the trait `HaltCheck { fn is_engaged(&self) -> bool; }` (CO8 implements it; CO3 tests use a fake)
 - `crates/dirigent-sched/src/delegation/forward.rs` (child event subscription, `DelegationProgress` publication)
 - `crates/dirigent-sched/src/delegation/guard.rs` (ancestor and depth checks)
-- `crates/dirigent-sched/src/spawn.rs` (the `SessionSpawner` trait and `SessionSpec`, `StopReason`, `SpawnError`)
+- `crates/dirigent-sched/src/spawn.rs` (the `SessionSpawner` trait with `spawn`, `stop`, `subscribe` and `answer(&self, id: SessionId, request: QuestionId, resolution: QuestionResolution) -> Result<(), SpawnError>` (answer is used by CO9); types `SessionSpec`, `StopReason::{User, Budget, Halt}`, `SpawnError`)
 - `crates/dirigent-sched/tests/delegation.rs`
 - `crates/dirigent-sched/tests/support/fake_spawner.rs`
 

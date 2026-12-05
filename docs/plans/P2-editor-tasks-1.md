@@ -127,3 +127,79 @@ Acceptance tests:
 8. `[M]` change the `FileKind::Binary` serde name to `"bin"`: test 2 fails. `[M]` remove the NUL check from `WorkspacePath::new`: test 3 fails.
 
 Done when: tests 1-8 pass; gates for `dirigent-types dirigent-protocol dirigent-ui`, clippy with `-D warnings`, wasm clippy for the UI.
+
+## ED3 Edit commands, undo and redo (Haiku; M; wave 2; needs: ED1)
+
+Creates: `crates/dirigent-editor/src/{edit,history}.rs`, `crates/dirigent-editor/tests/edit.rs`.
+Modifies: `crates/dirigent-editor/src/{buffer,lib}.rs` (`Buffer::apply` and the module lines).
+
+Behaviour:
+- `EditCommand` enum: `Insert { at: Position, text: String }`, `Delete { range: Range<Position> }`, `Replace { range, text }`.
+  Single entry point `Buffer::apply(&mut self, cmd: EditCommand) -> Result<Changed, EditorError>`. `insert` and `delete` of ED1 call it.
+- `History` stores inverse commands: applying `Insert` records `Delete` of the inserted range; applying `Delete` records `Insert` of the removed text.
+  Consecutive `Insert` commands on the same line within 500 ms (caller passes `now_ms`) merge into one undo step (typing a word is one step).
+- `undo() -> Result<Option<Changed>, EditorError>` and `redo()` replay inverses; redo stack clears on any new command.
+- `history_depth` limit 10,000 steps; oldest are dropped.
+- Saving does not clear history; `mark_saved` only moves the dirty marker (ED1).
+
+Acceptance tests:
+1. Insert `"ab"` at `(0,0)` then `undo()` gives the original text; `redo()` restores `"ab"`; `revision` increases by 1 per apply, undo and redo.
+2. Five insertions of single characters within 500 ms on one line undo in one step.
+3. Two insertions 600 ms apart undo in two steps.
+4. `Replace` over a multi-line range then `undo()` gives the exact original (CRLF buffer included).
+5. Any new command after `undo()` clears redo: `redo()` returns `Ok(None)`.
+6. 10,001 commands leave 10,000 history steps; the first undo restores state after command 2, not 1.
+7. `[M]` make `redo` not clear on new commands: test 5 fails. `[M]` drop the merge window check: test 2 fails.
+
+Done when: tests pass; `cargo check -p dirigent-editor --target wasm32-unknown-unknown`; gates for `dirigent-editor`.
+
+## ED4 Syntax highlight spans (Sonnet; L; wave 2; needs: ED0, ED1; spike result from ED0 decides the backend)
+
+Creates: `crates/dirigent-editor/src/highlight/{mod,tree_sitter,syntect,classes}.rs`, `crates/dirigent-editor/tests/highlight.rs`,
+`crates/dirigent-editor/tests/fixtures/highlight/*.{rs,ts,md}`.
+Modifies: `crates/dirigent-editor/Cargo.toml` (tree-sitter path only if ED0 PASS, else syntect only), `crates/dirigent-editor/src/lib.rs`.
+
+Behaviour:
+- `highlight_lines(buf: &Buffer, lang: Language, lines: Range<u32>) -> Vec<HighlightSpan>` (type from `dirigent-types`, ED2).
+  `Language` enum: `Rust`, `TypeScript`, `Markdown`, `Plain` plus detection `Language::from_path(&WorkspacePath)` by extension.
+- Backend chosen by the ED0 verdict: PASS uses `tree-sitter` with the Rust and TypeScript grammars and a `highlights.scm` query mapping captures to `HighlightClass`;
+  FAIL uses `syntect` (`default-features = false`, `regex-fancy`, already a workspace key) with the bundled syntax set. Both produce `HighlightSpan`s with the same class vocabulary.
+- Incremental: the backend re-parses from the first changed line reported by `Changed` (tree-sitter `edit` API when PASS; syntect state restart at the nearest cached checkpoint every 200 lines when FAIL).
+- Lines outside `lines` are not returned. Spans never cross a line (split at line ends; `end_col` exclusive, char columns).
+- Work is chunked: `highlight_lines` never processes more than 200 lines per call; callers loop (D1, rendering contract in P2-editor-2.md section 5).
+- `Plain` and unknown extensions return an empty vector.
+
+Acceptance tests:
+1. Rust fixture: `fn main() {}` on line 0 gives a `Keyword` span over `fn` (`start_col 0, end_col 2`) and a `Function` or `Plain` span over `main`; `"hi"` gives a `String` span.
+2. TypeScript fixture: `const x: number = 1;` gives `Keyword` on `const`, `Type` on `number`, `Number` on `1`.
+3. Markdown and Plain: `Plain` returns no spans; Markdown headings give at least one span on a `#` line.
+4. Edit then highlight: insert `"\"x"` at line 3 of a 10-line Rust fixture, re-highlight lines 0..10; the spans of lines 0-2 are unchanged and line 3 reports a `String` span.
+5. Chunking: `highlight_lines(buf, 0..5000)` of a 5000-line buffer returns spans for all lines and each call processes at most 200 lines (assert via an internal counter exposed under `cfg(test)`).
+6. Performance smoke: 50,000-line Rust buffer, `highlight_lines` of the first 200 lines after one edit at line 25,000 in under 100 ms in a debug run (assert `< 500 ms`; ED29 measures real numbers).
+7. Backend record: the commit body names the backend (`tree-sitter` or `syntect`) and the ED0 verdict it follows.
+8. `[M]` make the backend re-parse ignore the changed line range (always re-parse from line 0): test 4 still passes but test 6 fails (assert the re-parse start is at most `changed.lines.start`). `[M]` change `Language::from_path` to match `.RS` case-sensitively: fixture test for `.RS` fails.
+
+Done when: tests pass; wasm32 check of `dirigent-editor`; gates for `dirigent-editor`.
+
+## ED5 Multi-cursor selections and keymap actions (Haiku; M; wave 2; needs: ED1, ED3)
+
+Creates: `crates/dirigent-editor/src/{cursor,actions}.rs`, `crates/dirigent-editor/tests/cursor.rs`.
+Modifies: `crates/dirigent-editor/src/lib.rs`.
+
+Behaviour:
+- `Selection { anchor: Position, head: Position }` (`anchor == head` is a caret). `CursorSet` is a sorted `Vec<Selection>` with no overlaps; `normalise()` merges overlapping or touching selections after every command (D4).
+- `CursorSet::add_above` and `add_below` add a caret on the adjacent line at the same column (clamped to the line length), skipping lines that would duplicate a caret.
+- `select_next_occurrence(buf, needle)` adds a selection on the next match after the last selection, wrapping once.
+- Edits from `Buffer::apply` fan out: for a multi-cursor insert, each command applies in descending offset order and the set is updated by the shift each edit caused.
+- `EditorAction` enum (D12): `Find`, `Replace`, `AddCursorAbove`, `AddCursorBelow`, `SelectNextOccurrence`, `Undo`, `Redo`, `OpenFileFinder`, `SearchContent`. Each variant has a stable string `id()` (`"editor.find"`, ...) that ENG-08 lists. `EditorAction::all() -> &'static [EditorAction]`.
+
+Acceptance tests:
+1. Caret at `(1,3)` in a 3-line buffer; `add_below` gives two carets at `(1,3)` and `(2,3)`; `add_below` on the last line adds nothing.
+2. Clamp: `add_below` from `(0,9)` onto a 2-char line gives column 2.
+3. Overlapping selections `(0,0)-(0,4)` and `(0,3)-(0,6)` merge into one `(0,0)-(0,6)` after `normalise()`.
+4. Typing `"x"` with carets at `(0,0)` and `(1,0)` on `"a\nb"` gives `"xa\nxb"`, both carets advanced by 1.
+5. `select_next_occurrence("foo")` on `"foo bar foo"` with the caret at `(0,0)` adds the second `foo`; a second call wraps to the first and reports that it wrapped.
+6. `EditorAction::all()` has 9 entries, all `id()` values unique and starting with `editor.`.
+7. `[M]` change the descending-order fan-out to ascending: test 4 fails (the second insert shifts the first caret). `[M]` drop the `normalise` call after `add_below`: test 3 fails when selections are added via that path.
+
+Done when: tests pass; wasm32 check of `dirigent-editor`; gates for `dirigent-editor`.

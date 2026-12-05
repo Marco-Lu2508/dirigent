@@ -1503,6 +1503,7 @@ dependencies = [
  "clap",
  "dirigent-acp",
  "dirigent-catalog",
+ "dirigent-diff",
  "dirigent-drivers",
  "dirigent-fake-prime",
  "dirigent-git",

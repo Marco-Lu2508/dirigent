@@ -7,7 +7,8 @@
 #![allow(dead_code)] // Builders and wrappers for the tab tasks that follow; each is covered by a golden test.
 
 use dirigent_protocol::api::{
-    GitBranchCreateRequest, GitCheckoutRequest, GitCommitRequest, GitDiffFileRequest, GitDiscardRequest,
+    GitBranchCreateRequest, GitCheckoutRequest, GitCommitMessageCancel, GitCommitMessageRequest,
+    GitCommitMessageResponse, GitCommitRequest, GitCommitResponse, GitDiffFileRequest, GitDiscardRequest,
     GitDiscardResponse, GitHunksRequest, GitInfoResponse, GitInitRequest, GitPathsRequest,
     GitStashPushRequest, GitStatusRequest, GitStatusResponse, RepoRef,
 };
@@ -274,6 +275,55 @@ pub async fn hunks(
         }
         other => other,
     }
+}
+
+/// Commits the index (or the amended last commit) with `body`. Stores the returned status.
+///
+/// # Errors
+///
+/// Returns the server's error; a 400 carries the hook output in its message.
+pub async fn commit(ctx: Ctx, body: GitCommitRequest) -> Result<GitCommitResponse, CommandError> {
+    ctx.state.update(|s| s.git.begin());
+    let result =
+        post::<GitCommitRequest, GitCommitResponse>(routes::GIT_COMMIT, Some(&csrf(ctx)), &body).await;
+    ctx.state.update(|s| s.git.end());
+    match result {
+        Ok(response) => {
+            ctx.state.update(|s| s.git.set_status(response.status.clone()));
+            ctx.error.set(None);
+            Ok(response)
+        }
+        Err(err) => Err(err),
+    }
+}
+
+/// Asks the agent for a commit message of the staged diff. `request_id` lets `commit_message_cancel` stop it.
+///
+/// # Errors
+///
+/// Returns the server's error.
+pub async fn commit_message(
+    ctx: Ctx,
+    repo: RepoRef,
+    request_id: String,
+) -> Result<GitCommitMessageResponse, CommandError> {
+    let body = GitCommitMessageRequest { repo, paths: Vec::new(), agent_id: None, request_id };
+    post::<GitCommitMessageRequest, GitCommitMessageResponse>(
+        routes::GIT_COMMIT_MESSAGE,
+        Some(&csrf(ctx)),
+        &body,
+    )
+    .await
+}
+
+/// Cancels the commit-message generation with `request_id`.
+///
+/// # Errors
+///
+/// Returns the server's error.
+pub async fn commit_message_cancel(ctx: Ctx, request_id: String) -> Result<Value, CommandError> {
+    let body = GitCommitMessageCancel { request_id };
+    post::<GitCommitMessageCancel, Value>(routes::GIT_COMMIT_MESSAGE_CANCEL, Some(&csrf(ctx)), &body).await
 }
 
 #[cfg(test)]

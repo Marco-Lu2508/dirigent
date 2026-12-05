@@ -1,1 +1,151 @@
-/* Stub: styles of the git_changes screen arrive with their owning task. */
+/* Changes tab: file list on the left, diff on the right, commit box below the list. */
+
+.changes-tab {
+  display: grid;
+  grid-template-columns: minmax(220px, 340px) 1fr;
+  grid-template-rows: 1fr auto;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+}
+
+.changes-list {
+  grid-column: 1;
+  grid-row: 1;
+  overflow: auto;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.changes-list:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.changes-spacer {
+  width: 100%;
+}
+
+.changes-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.changes-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+}
+
+.changes-row.selected {
+  background: var(--border);
+}
+
+.changes-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  background: none;
+  border: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+
+.changes-open .path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+
+.changes-row .status {
+  font-family: var(--mono);
+  width: 1.2em;
+  text-align: center;
+  color: var(--accent);
+}
+
+.changes-row .row-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.changes-detail {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.commit-box {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.commit-box textarea {
+  width: 100%;
+  resize: vertical;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px;
+  font-family: var(--font);
+}
+
+.commit-box .warn {
+  color: var(--danger);
+}
+
+.commit-options,
+.commit-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.commit-error {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--danger);
+  font-family: var(--mono);
+}
+
+.agent-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.agent-notice p {
+  margin: 0;
+}
+
+.spinner {
+  color: var(--muted);
+}

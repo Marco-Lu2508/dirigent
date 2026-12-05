@@ -105,7 +105,7 @@ Acceptance tests:
 
 Done when: tests 1-7 pass; clippy and fmt for `dirigent-term`.
 
-## TERM7 Server terminal service, routes and stream (Sonnet; L; wave 3; needs TERM0, TERM5, TERM6)
+## TERM7 Server terminal service, routes and stream (Sonnet; L; wave 4; needs TERM0, TERM5, TERM6)
 
 Reason for Sonnet: the WebSocket resume protocol and the ring-to-snapshot fallback are a concurrency and protocol core.
 
@@ -153,7 +153,7 @@ Acceptance tests:
 Done when: tests 1-8 pass; clippy and fmt for `dirigent-server` (`-D warnings`); the server builds with `dirigent-term` in the
 dependency tree.
 
-## TERM8 Sandbox program, security suite and shutdown (Haiku; M; wave 4; needs TERM5, TERM6, TERM7)
+## TERM8 Sandbox program, security suite and shutdown (Haiku; M; wave 5; needs TERM5, TERM6, TERM7)
 
 Creates: `crates/dirigent-term/tests/shutdown.rs`, `crates/dirigent-server/tests/security_terminal.rs`.
 Modifies: `crates/dirigent-server/src/terminals/program.rs` (stub from TERM7 completed), `crates/dirigent-term/src/manager.rs`

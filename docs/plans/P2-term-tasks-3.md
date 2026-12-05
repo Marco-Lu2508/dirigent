@@ -1,7 +1,7 @@
-# P2 terminal tasks, part 3: logs, terminal UI, scripts, layout, commands, gates (TERM9-TERM18)
+# P2 terminal tasks, part 3: log ring, log routes, terminal UI core (TERM9-TERM11)
 
 Design: [P2-term.md](P2-term.md). Part 1 (TERM0-TERM4): [P2-term-tasks-1.md](P2-term-tasks-1.md). Part 2 (TERM5-TERM8):
-[P2-term-tasks-2.md](P2-term-tasks-2.md). This part ends with the wave table and file ownership. Rules: [P2-git-tasks-1.md](P2-git-tasks-1.md)
+[P2-term-tasks-2.md](P2-term-tasks-2.md). The wave table and file ownership are in [tasks-5](P2-term-tasks-5.md). Rules: [P2-git-tasks-1.md](P2-git-tasks-1.md)
 "Rules for every task" and the builder brief (`/opt/data/projects/BUILDER-BRIEF.md`).
 
 Verified in the real UI code (main a067fea) before writing:
@@ -57,7 +57,7 @@ Acceptance tests:
 
 Done when: tests 1-7 pass; clippy and fmt for `dirigent-server` (`-D warnings`).
 
-## TERM10 Log query, clear and download routes, file sink (Haiku; M; wave 3; needs TERM9)
+## TERM10 Log query, clear and download routes, file sink (Haiku; M; wave 5; needs TERM9)
 
 Creates: `crates/dirigent-server/src/logs/routes.rs` (handlers for `LOG_QUERY`, `LOG_CLEAR`, `LOG_DOWNLOAD`),
 `logs/file.rs` (optional JSON-lines file sink with rotation), `crates/dirigent-server/tests/logs_api.rs`.
@@ -90,7 +90,7 @@ Acceptance tests:
 
 Done when: tests 1-7 pass; clippy and fmt; `dirigent-protocol` route tests (TERM0 added the constants) still pass.
 
-## TERM11 Terminal UI core: mirror, grid and panel (Sonnet; L; wave 5; needs TERM7, TERM8)
+## TERM11 Terminal UI core: mirror, grid and panel (Sonnet; L; wave 6; needs TERM7, TERM8)
 
 Reason for Sonnet: the client mirror must apply frames in `seq` order and resync on gap; that is a protocol core.
 

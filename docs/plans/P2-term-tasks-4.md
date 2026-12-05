@@ -12,7 +12,7 @@ Verified before writing:
 - The design file says the layout host lives in `windowing.rs`. It does not: `windowing.rs` only holds the virtual-list helpers.
   TERM15 puts the layout host in `layout/mod.rs` and leaves `windowing.rs` untouched; TERM18 corrects the design.
 
-## TERM12 Terminal input, selection, copy, paste and attach to next prompt (Haiku; M; wave 6; needs TERM7, TERM11)
+## TERM12 Terminal input, selection, copy, paste and attach to next prompt (Haiku; M; wave 7; needs TERM7, TERM11)
 
 Creates: `crates/dirigent-ui/src/terminal/input.rs` (key to escape sequence, IME composition, paste, copy),
 `terminal/extract.rs` (selection to `TermExtract`, "Attach to next prompt"), `crates/dirigent-server/tests/terminal_extract.rs`.
@@ -51,7 +51,7 @@ Acceptance tests:
 
 Done when: tests 1-7 pass; clippy `-D warnings` for `dirigent-server` and wasm clippy for `dirigent-ui`; fmt.
 
-## TERM13 Script runs on the terminal service and run view migration (Sonnet; L; wave 6; needs TERM7, TERM11)
+## TERM13 Script runs on the terminal service and run view migration (Sonnet; L; wave 7; needs TERM7, TERM11)
 
 Reason for Sonnet: moves a running process path from pipes to PTY, and a stop/cleanup ordering change in the runner.
 
@@ -93,13 +93,13 @@ Acceptance tests:
 
 Done when: tests 1-7 pass on Linux; clippy `-D warnings` for `dirigent-server`; `just ui-build`; wasm clippy.
 
-## TERM14 Logs viewer UI (Haiku; M; wave 6; needs TERM10, TERM0)
+## TERM14 Logs viewer UI (Haiku; M; wave 7; needs TERM10, TERM0)
 
 Creates: `crates/dirigent-ui/src/logs/mod.rs` (panel), `logs/filter.rs` (level, text, time range; builds the query string for
 `LOG_QUERY`; the time range is converted to a `since` sequence number by the server response), `logs/list.rs` (virtual list, 10,000
 entries windowed with `windowing::compute`), `logs/download.rs` (calls `LOG_DOWNLOAD`), `logs/tests.rs` (unit tests, `#[cfg(test)]`).
 Modifies: `crates/dirigent-ui/src/state.rs` (replace `GlobalEvent::Logs(_) => {}` of TERM0 with `self.logs.apply_event(event)`;
-field `logs: LogsState`; this is the second and last change to `state.rs` in P2-term, TERM11 was wave 5).
+field `logs: LogsState`; this is the second and last change to `state.rs` in P2-term, TERM11 is wave 6).
 
 Behaviour:
 - Filter: level select (error, warn, info, debug, trace), text box (sent as `q`, debounced 250 ms), and a clear button with a confirmation
@@ -125,7 +125,7 @@ Acceptance tests:
 
 Done when: tests 1-7 pass; `just ui-build`; wasm clippy `-D warnings`; fmt.
 
-## TERM15 Layout dock tree core (Sonnet; L; wave 7; needs TERM11, TERM0)
+## TERM15 Layout dock tree core (Sonnet; L; wave 8; needs TERM11, TERM0)
 
 Reason for Sonnet: the tree operations (split, close, move tab, ratio clamp, persistence) are the core of the layout contract.
 

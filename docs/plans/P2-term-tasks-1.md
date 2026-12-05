@@ -9,7 +9,7 @@ Branch per task `feat/ENG-06-<slug>` (ENG-06 terminals, ENG-08 layout, PLAT-09 l
 example `feat(term): redaction scanner (TERM1)`. Tests never use the network, the user's shell rc files or the host
 environment: children run with `env -i` and `ENV=` unset.
 
-Shared-file ownership (also in the wave table of tasks-2): `Cargo.toml`, `docs/ARCHITECTURE.md` section 1-2 rows and
+Shared-file ownership (also in the wave table of tasks-5): `Cargo.toml`, `docs/ARCHITECTURE.md` section 1-2 rows and
 `crates/dirigent-types/src/{lib,settings,terminal,logs,layout}.rs` and `crates/dirigent-protocol/src/routes.rs` are changed
 only by TERM0 and TERM0b. `crates/dirigent-ui/src/state.rs` is changed by TERM11 and TERM14, never in the same wave.
 

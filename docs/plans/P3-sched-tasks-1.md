@@ -1,7 +1,7 @@
 # P3 scheduling tasks, part 1: contract, scheduler core, Automations (CS0-CS6)
 
 Design: [P3-sched.md](P3-sched.md) (decisions D1-D10, layout section 3, types section 4, routes section 5).
-Part 2: [P3-sched-tasks-2.md](P3-sched-tasks-2.md) (CS7-CS14).
+Parts 2-5: [P3-sched-tasks-2.md](P3-sched-tasks-2.md) (CS7-CS9), [-3](P3-sched-tasks-3.md) (CS10-CS12), [-4](P3-sched-tasks-4.md) (CS13-CS14), [-5](P3-sched-tasks-5.md) (CS15-CS16).
 
 ## Rules for every task
 

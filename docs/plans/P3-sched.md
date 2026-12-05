@@ -2,7 +2,7 @@
 
 Status: plan, 2026-12-05, against `main` at `a067fea`. Branch `design/P3-sched`. Task ids use the prefix `CS`.
 Task files: [P3-sched-tasks-1.md](P3-sched-tasks-1.md) (CS0-CS6, dirigent-sched core and server routes),
-[P3-sched-tasks-2.md](P3-sched-tasks-2.md) (CS7-CS14, personal agent, heartbeats UI, Web Push).
+[P3-sched-tasks-2.md](P3-sched-tasks-2.md) (CS7-CS9), [P3-sched-tasks-3.md](P3-sched-tasks-3.md) (CS10-CS12), [P3-sched-tasks-4.md](P3-sched-tasks-4.md) (CS13-CS14), [P3-sched-tasks-5.md](P3-sched-tasks-5.md) (CS15-CS16, wave and ownership tables).
 Features: [FEATURES.md](../FEATURES.md) rows MA-05, MA-06, MA-07, PLAT-03. Crate layering: [ARCHITECTURE.md](../ARCHITECTURE.md) section 2.
 
 ## 1. Findings (with paths)
@@ -137,7 +137,7 @@ the other write routes use.
 - Idle RSS below 60 MB: the scheduler wakes at the next `next_run_utc` (a single `tokio::time::sleep_until`), not on a poll
   loop. Measured by `dirigent-bench` idle RSS case.
 - Cold start below 50 ms: the scheduler starts lazily after the listener is bound.
-- New bench cases in CS13: `sched_tick_1000_automations` (p95 under 5 ms) and `cron_next_after` (10,000 expressions).
+- New bench cases in CS14: `sched_tick_1000_automations` (p95 under 5 ms) and `cron_next_after` (10,000 expressions).
   Regression gate is 10 % per ARCHITECTURE.md section 7.
 - WebAssembly payload (under 2 MB compressed): the UI adds only the schedule list, personal screen and toggle; no new
   large crate in `dirigent-ui`.
@@ -146,7 +146,7 @@ the other write routes use.
 
 - `schedules/mod.rs`: the merged list (source badge, next run in zone, pause/resume, run now).
 - `schedules/automation_form.rs`: name, composer prompt, agent, cwd, zone picker, cron field with a live next-five preview
-  (computed server side through `GET /api/v1/automations/preview?expr=&zone=`; CS3 adds this route).
+  (computed server side through `GET /api/v1/automations/preview?expr=&zone=`; CS15 adds this route).
 - `schedules/runs.rs`: run history with state chip.
 - `personal/mod.rs`, `personal/timeline.rs`: persona, rules, brain selector, timeline, compact button, hand-off dialog.
 - `push/mod.rs`: enable toggle, permission prompt, subscription registration.

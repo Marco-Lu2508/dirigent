@@ -15,6 +15,9 @@
 //! answers `NoActiveTurn`; with `steer` capability off it answers `Unsupported`.
 //! A start with `resume` emits a notice: `Info` if the builder set `restores(true)`, otherwise `Warning`.
 //!
+//! `hold_idle(gate)` keeps a started session in `Starting` (its command channel is already installed) until the test
+//! notifies the gate.
+//!
 //! Only one turn runs at a time; another prompt meanwhile is refused with `Busy`.
 
 use std::sync::{Arc, Mutex, PoisonError};
@@ -25,7 +28,7 @@ use dirigent_types::{
     SessionState, SteerMode, TranscriptItem,
 };
 use futures::future::BoxFuture;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 use super::mock_turn::{self, TurnCommand};
 
@@ -62,6 +65,7 @@ pub struct MockDriver {
     capabilities: AgentCapabilities,
     restores: bool,
     agent_session_ids: bool,
+    idle_gate: Option<Arc<Notify>>,
     starts: Recorder<StartSession>,
     prompts: Recorder<PromptInput>,
 }
@@ -74,6 +78,7 @@ pub struct MockBuilder {
     capabilities: AgentCapabilities,
     restores: bool,
     agent_session_ids: bool,
+    idle_gate: Option<Arc<Notify>>,
 }
 
 impl MockBuilder {
@@ -105,6 +110,13 @@ impl MockBuilder {
         self
     }
 
+    /// Keeps every started session in `Starting` until the test calls `notify_one` on `gate`.
+    #[must_use]
+    pub fn hold_idle(mut self, gate: Arc<Notify>) -> Self {
+        self.idle_gate = Some(gate);
+        self
+    }
+
     /// Finishes the driver.
     #[must_use]
     pub fn build(self) -> MockDriver {
@@ -121,6 +133,7 @@ impl MockBuilder {
             capabilities: self.capabilities,
             restores: self.restores,
             agent_session_ids: self.agent_session_ids,
+            idle_gate: self.idle_gate,
             starts: Recorder::new(),
             prompts: Recorder::new(),
         }
@@ -143,6 +156,7 @@ impl MockDriver {
             capabilities: default_capabilities(),
             restores: false,
             agent_session_ids: false,
+            idle_gate: None,
         }
     }
 
@@ -177,7 +191,12 @@ impl AgentDriver for MockDriver {
             .as_ref()
             .map(|_| if self.restores { NoticeLevel::Info } else { NoticeLevel::Warning });
         let agent_session_id = self.agent_session_ids.then(|| format!("mock-{}", self.id));
-        let setup = Setup { capabilities: self.capabilities, prompts: self.prompts.clone(), notice };
+        let setup = Setup {
+            capabilities: self.capabilities,
+            prompts: self.prompts.clone(),
+            notice,
+            idle_gate: self.idle_gate.clone(),
+        };
         let capabilities = self.capabilities;
         Box::pin(async move {
             let (cmd_tx, cmd_rx) = mpsc::channel(32);
@@ -194,6 +213,8 @@ struct Setup {
     prompts: Recorder<PromptInput>,
     /// Level of the resume notice, if this session was started with `resume`.
     notice: Option<NoticeLevel>,
+    /// When set, the actor stays in `Starting` until this is notified.
+    idle_gate: Option<Arc<Notify>>,
 }
 
 /// The session actor: one per session. It starts in `Starting`, moves to `Idle`, and runs at most one turn.
@@ -206,6 +227,9 @@ async fn run_actor(
     if let Some(level) = setup.notice {
         let text = format!("mock resumed with {level:?}");
         let _ = events.send(SessionEventKind::ItemAdded(TranscriptItem::Notice { level, text })).await;
+    }
+    if let Some(gate) = &setup.idle_gate {
+        gate.notified().await;
     }
     let _ = events.send(SessionEventKind::StateChanged(SessionState::Idle)).await;
     let (done_tx, mut done_rx) = mpsc::channel::<bool>(1);

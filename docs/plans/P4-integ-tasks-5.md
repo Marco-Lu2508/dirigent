@@ -161,8 +161,7 @@ wave never own the same file. Each task's header carries the same wave number.
 | 6 | PI8, PI9, PI13, PI14 | shared suite (all four adapters); write actions (adapter `mod.rs` files from PI4-PI7); forge UI; MA-04 bridge |
 | 7 | PI25 | usage UI (PI24, PI13; `ui/state.rs` and `ui/lib.rs` after PI13) |
 
-Wave count: 26 tasks (PI0-PI25), 8 waves (0-7). Critical path: PI0, PI1, PI2, PI3, PI4, PI7, PI8, PI25 ... the longest
-chain is PI0 - PI1 - PI2 - PI3 - PI4 (or PI5/PI6) - PI7 - PI8 (wave 6), and PI25 (wave 7) after PI24 (wave 5) and PI13 (wave 6).
+Wave count: 26 tasks (PI0-PI25), 8 waves (0-7). Critical path: PI0 (W0) - PI1 (W1) - PI2 (W2) - PI3 (W3) - PI4 (W4) - PI7 (W5) - PI8 (W6). The longest usage chain is PI21 (W2) - PI23 (W4) - PI24 (W5) - PI25 (W7), with PI25 also waiting on PI13 (W6).
 
 ## File ownership
 

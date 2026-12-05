@@ -1,19 +1,16 @@
 # P3 orchestration tasks, part 2: state machine, task runner, server, halt, source seam, UI, bench
 
-Design: [P3-orch.md](P3-orch.md). Part 1: [P3-orch-tasks-1.md](P3-orch-tasks-1.md) (CO0-CO4). This file: CO5-CO12, the task
-table, waves, file ownership and the open product questions. Rules for every task are in part 1 and apply here.
+Design: [P3-orch.md](P3-orch.md). Part 1: [P3-orch-tasks-1.md](P3-orch-tasks-1.md) (CO0-CO4). This file: CO5-CO7. Next: [tasks-3](P3-orch-tasks-3.md) (CO8-CO9), [tasks-4](P3-orch-tasks-4.md) (CO10-CO12), [tasks-5](P3-orch-tasks-5.md) (CO13, table, waves, ownership, questions). Rules for every task are in part 1 and apply here.
 Phase 2 tasks cited: GIT4 (merge engine), GIT12 (worktrees), GIT18 (git service), GIT22 (worktree routes).
 
-## CO5 Task state machine (Haiku; M; wave 2; needs CO0)
+## CO5 Task state machine (Haiku; M; wave 1; needs CO0)
 
 Creates:
 - `crates/dirigent-sched/src/tasks/mod.rs` (declares `state`; later tasks add their modules here)
 - `crates/dirigent-sched/src/tasks/state.rs` (`TaskState`, `TaskEvent`, `fn transition`)
 - `crates/dirigent-sched/tests/task_state.rs`
 
-Modifies:
-- `crates/dirigent-sched/src/lib.rs` (`pub mod tasks;`)
-- `crates/dirigent-sched/Cargo.toml` (none; `dirigent-types` already a dependency)
+Modifies: none (CO0 already declares `pub mod tasks;`).
 
 Behaviour: `transition(from: TaskState, event: TaskEvent) -> Result<TaskState, OrchError>` is the only place where
 task states change. Table (design section 5): `draft` + `Submit` -> `queued`; `queued` + `Start` -> `running`;
@@ -27,21 +24,20 @@ Every other pair is `OrchError::InvalidTransition { from, event }`. `approved`, 
 `tasks.state` column (CO1).
 
 Acceptance tests:
-1. Setup: none. Action: iterate all `TaskState` x `TaskEvent` pairs (5 states x 11 events = a full matrix generated in the
-   test). Expectation: the result equals the table above cell by cell; every other cell is `InvalidTransition`.
+1. Setup: none. Action: iterate all `TaskState` x `TaskEvent` pairs (11 states x 13 events = 143 cells, generated in the test). Expectation: the result equals the table above cell by cell; every other cell is `InvalidTransition`.
 2. Setup: `halted`. Action: `Start`. Expectation: `InvalidTransition`. Action: `Release` then `Start`. Expectation: `queued`
    then `running`.
 3. Setup: `running`. Action: `AskDialog` then `Answered`. Expectation: `needs_input`, then `running`.
 4. Setup: `approved`. Action: any event. Expectation: `InvalidTransition` for all 11 events.
 5. Setup: `failed`. Action: `Submit`. Expectation: `queued`.
-6. Setup: `TaskState::from_str` on each `as_str` output. Expectation: round-trip for all 9 states; `from_str("RUNNING")`
+6. Setup: `TaskState::from_str` on each `as_str` output. Expectation: round-trip for all 11 states; `from_str("RUNNING")`
    is an error.
 7. [M] Break: map `review` + `Reject` to `rejected` only when `Approve` is absent (swap the two arms). Expectation: test 1
    fails.
 
 Model: Haiku (pure table, no concurrency).
 
-## CO6 Task runner in an isolated worktree (Sonnet; L; wave 3; needs CO4, CO5, GIT12)
+## CO6 Task runner in an isolated worktree (Sonnet; L; wave 4; needs CO4, CO5, CO8, GIT12)
 
 Creates:
 - `crates/dirigent-sched/src/tasks/runner.rs` (`TaskService::run`, worktree creation, session start, completion, crash
@@ -51,10 +47,12 @@ Creates:
   CO9)
 - `crates/dirigent-sched/tests/task_runner.rs`
 - `crates/dirigent-sched/tests/task_paths.rs`
+- `crates/dirigent-sched/src/tasks/git_port.rs` (`GitPort` trait; the impl wraps the GIT12 functions `worktrees`, `worktree_add`,
+  `worktree_dirty_files`, `worktree_remove` and the `dirigent-diff` call; verify every signature in CO6 against the GIT12 code,
+  which is not on main yet)
 
 Modifies:
-- `crates/dirigent-sched/src/tasks/mod.rs` (declare `runner`, `paths`, `service`)
-- `crates/dirigent-sched/src/lib.rs` only if CO5 did not add it (it did; no change)
+- `crates/dirigent-sched/src/tasks/mod.rs` (declare `runner`, `paths`, `service`, `git_port`)
 
 Behaviour:
 - `run(id, by)`: requires `Actor::User` or the task's own queued state; transitions `queued -> running` through CO5. Order
@@ -97,7 +95,7 @@ Acceptance tests (fake agent is `dirigent-fake-agent` scripted to write one file
 
 Model: Sonnet (concurrency of the run sequence and security-critical deletion paths).
 
-## CO7 Routes, SessionSpawner implementation, delegation API (Sonnet; L; wave 4; needs CO3, CO6, CO8)
+## CO7 Routes, SessionSpawner implementation, delegation API (Sonnet; L; wave 6; needs CO3, CO6, CO8, CO9)
 
 Creates:
 - `crates/dirigent-server/src/orch_spawner.rs` (impl of `SessionSpawner` over `queue.rs`, `sessions.rs`, `hub.rs`; sets
@@ -107,28 +105,29 @@ Creates:
 - `crates/dirigent-protocol/src/routes/orch.rs` is created by CO0; this task only consumes it
 
 Modifies:
-- `crates/dirigent-server/src/lib.rs` or `main.rs` router construction (one `.merge(orch_routes::router())` line)
+- `crates/dirigent-server/src/app.rs` (one `.merge(crate::orch_routes::router())` line in the router block at `app.rs:204`)
+- `crates/dirigent-server/src/lib.rs` (`mod orch_spawner; mod orch_routes;`)
 - `crates/dirigent-server/src/passthrough.rs` only if the `AnswerQuestion` route needs the task-scoped answer path
   (`POST /api/v1/tasks/{id}/answer` calls `TaskService::answer`, which calls the existing dispatch; no other change)
 
-Behaviour: every mutating route takes an idempotency key header (`Idempotency-Key`); a replay with the same key returns
+Behaviour: implements the `answer` method that CO9 adds to `SessionSpawner` (forwards to `dispatch`); every mutating route takes an idempotency key header (`Idempotency-Key`); a replay with the same key returns
 the stored response; a replay with a different body is `409`. `approve`, `reject`, `orch/halt` and sandbox `off` check
 `Actor::User` from the existing session auth and the CSRF token (`dirigent-server/src/auth.rs`); requests from session
 tokens get `403`. Event publication: `OrchEvent::{DelegationProgress, TaskState, QuestionAsked, QuestionResolved, Halted}`
 goes to the WebSocket hub; `DelegationProgress` is produced from the child's event subscription (design D2).
 Depth limit: `DelegationService::start` refuses a target that is an ancestor of the parent and depth above 3
-(`OrchError::DepthExceeded`); this is enforced in CO3 and tested here through the route.
+(`DelegationError::Cycle` and `DelegationError::TooDeep`, CO3, mapped to `400`); this is enforced in CO3 and tested here through the route.
 
 Acceptance tests:
 1. Setup: authenticated user, fake Hermes parent session. Action: `POST /api/v1/delegations` with a valid body. Expectation:
    `200` with a `DelegationId`; the child session exists with `parent_session_id` equal to the parent and
-   `origin = Delegation`.
+   `origin = Agent{..}`.
 2. Setup: same key, same body, twice. Expectation: one child session; the second response byte-equal to the first.
 3. Setup: same key, different body. Expectation: `409`.
 4. Setup: session-token request to `POST /api/v1/tasks/{id}/approve`. Expectation: `403`, no merge.
 5. Setup: halt engaged. Action: `POST /api/v1/delegations`. Expectation: `423` with `halted` error code; no session row.
 6. Setup: a chain parent -> child -> grandchild -> great-grandchild -> fourth. Action: start the fourth. Expectation:
-   `DepthExceeded`, `400`.
+   `DelegationError::TooDeep`, `400`.
 7. Setup: delegate to an ancestor. Expectation: `400`, error `delegation_cycle`.
 8. Setup: an unauthenticated request to any `/api/v1/orch/*` route. Expectation: `401`; rate-limit middleware applied
    (the existing test helper asserts the layer is present for the route group).

@@ -1,7 +1,7 @@
 # P3 orchestration tasks, part 1: rules, contract, store, ask-user, delegation, budgets
 
 Design: [P3-orch.md](P3-orch.md) (decisions D1-D12, layout, API, routes, security, budgets). Task files: this one
-(CO0-CO4), [tasks-2](P3-orch-tasks-2.md) (CO5-CO12, task table, waves, file ownership, open questions).
+(CO0-CO4), [tasks-2](P3-orch-tasks-2.md) (CO5-CO7), [tasks-3](P3-orch-tasks-3.md) (CO8-CO9), [tasks-4](P3-orch-tasks-4.md) (CO10-CO12), [tasks-5](P3-orch-tasks-5.md) (CO13 end-to-end proof and user docs, task table, waves, file ownership, open questions).
 Phase 2 tasks cited: GIT4 (merge engine), GIT12 (worktrees), GIT18 (git service), GIT22 (worktree routes).
 
 ## Rules for every task
@@ -27,6 +27,7 @@ Phase 2 tasks cited: GIT4 (merge engine), GIT12 (worktrees), GIT18 (git service)
 ## CO0 Contract additions (Sonnet; L; wave 0; needs: none)
 
 Creates:
+- `crates/dirigent-sched/Cargo.toml` (new crate; deps `dirigent-types`, `dirigent-drivers`, `dirigent-store`, `dirigent-git`, `dirigent-diff` only, as in the layering rule of P3-orch section 3; `dirigent-git` and `dirigent-diff` exist only after phase 2, so CO0 adds them as path deps to the GIT crates and states this in the commit body)
 - `crates/dirigent-types/src/orch.rs`
 - `crates/dirigent-types/tests/p3_orch.rs`
 - `crates/dirigent-types/tests/golden_orch/*.json` (one file per type in test 2)
@@ -34,12 +35,14 @@ Creates:
 - `crates/dirigent-protocol/src/routes/orch.rs`
 - `crates/dirigent-sched/src/delegation/mod.rs`, `crates/dirigent-sched/src/tasks/mod.rs`,
   `crates/dirigent-sched/src/budget.rs`, `crates/dirigent-sched/src/halt.rs`, `crates/dirigent-sched/src/source.rs`
-  (skeletons: module doc comment, no items; each later task fills only its own file)
+  (skeletons: module doc comment, no items; each later task fills only its own file). `crates/dirigent-sched/src/error.rs` is the one exception: it holds the complete `OrchError` and `DelegationError` enums (see Behaviour).
+- `crates/dirigent-sched/src/error.rs`
 
 Modifies:
+- `Cargo.toml` (workspace root: add `crates/dirigent-sched` to `members`)
 - `crates/dirigent-types/src/lib.rs` (`pub mod orch;`)
 - `crates/dirigent-protocol/src/api.rs` (`pub mod orch;`), `crates/dirigent-protocol/src/routes.rs` (`pub mod orch;`)
-- `crates/dirigent-sched/src/lib.rs` (`pub mod delegation; pub mod tasks; pub mod budget; pub mod halt; pub mod source;`)
+- `crates/dirigent-sched/src/lib.rs` (`pub mod delegation; pub mod tasks; pub mod budget; pub mod halt; pub mod source; pub mod error;`)
 - `crates/dirigent-types/src/global.rs` (one event arm `OrchEvent`), `crates/dirigent-protocol/src/routes.rs` tests only if needed
 - `crates/dirigent-ui/src/state.rs` (one arm `GlobalEvent::Orch(_) => {}` so the UI still compiles; CO11 replaces it)
 - `docs/ARCHITECTURE.md` (crate row for `dirigent-sched` already exists; add the `delegation`, `tasks`, `halt` module list)
@@ -48,10 +51,13 @@ Behaviour: adds, and nothing else. Types: `DelegationId`, `TaskId`, `TaskRunId`,
 `running`, `needs_input`, `review`, `approved`, `rejected`, `failed`, `budget_exceeded`, `halted`, `cancelled`),
 `TaskBudget { max_runtime_secs: u64, max_turns: u32, max_cost_micro: Option<u64> }` with defaults 1800, 40, None,
 `AskPolicy { AskUser, FailClosed, AutoDefault }`, `SandboxPolicy { Required, Off }` (default `Required`),
-`Origin { User, Agent { session: SessionId, delegation: Option<DelegationId> } }`, `Actor { User(UserId), Session(SessionId) }`,
+`Origin { User, Agent { session: SessionId, delegation: Option<DelegationId> }, Task { task_id: TaskId, run_id: TaskRunId } }`, `Actor { User(UserId), Session(SessionId) }`,
 `DelegationProgress { status, turns, last_message_excerpt, updated_at }`, `TaskSummary`, `TaskDraft { project, title,
 prompt, base_branch, budget, ask, sandbox }`, `OrchEvent { DelegationProgress, TaskState, QuestionAsked, QuestionResolved,
 Halted }`. Protocol: request and response bodies for the routes of P3-orch section 6, route constants.
+`dirigent-sched/src/error.rs`: `OrchError { InvalidTransition { from: String, event: String }, Forbidden, NotAllowed, Halted,
+SandboxUnavailable, Delegation(DelegationError), Store(String), Git(String), Spawn(String) }` and
+`DelegationError { Cycle, TooDeep { max: u32 }, Halted, Forbidden }`, both `thiserror`, both complete in CO0 so that no later task edits this file.
 
 Acceptance tests:
 1. Setup: none. Action: `cargo test -p dirigent-types --test p3_orch`. Expectation: passes.
@@ -83,6 +89,8 @@ Creates:
 Modifies:
 - `crates/dirigent-store/src/lib.rs` (`pub mod orch;`)
 - `crates/dirigent-store/src/sessions.rs` (read and write the two new columns; no other change)
+
+Store API used by CO8 and CO9: `OrchStore::set_task_state(id, state)`, `set_delegation_state(id, state)`, `list_active_runs() -> Vec<ActiveRun { session, task: Option<TaskId> }>`, `load_halt()`, `save_halt(engaged, by)`. `AuditAction` enum: `Created, Delegated, Asked, Answered, Dismissed, Defaulted, BudgetExceeded, Halted, Released, Approved, Rejected, SandboxDisabled, Failed, Interrupted` (D11 list plus `Released`, `Failed`, `Interrupted`).
 
 Schema: `delegations(id PK, parent_session_id, child_session_id NULL, target_agent, prompt_hash, state, budget_json,
 ask, sandbox, created_at, ended_at NULL)`; `tasks(id PK, project, title, prompt_hash, base_branch, state, budget_json,
@@ -157,7 +165,7 @@ Model: Sonnet (protocol and concurrency: the driver waits on a reply channel).
 ## CO3 Delegation service and progress forwarding (Sonnet; L; wave 2; needs CO1, CO2)
 
 Creates:
-- `crates/dirigent-sched/src/delegation/service.rs` (`DelegationService`, `start`, `stop`, `progress`)
+- `crates/dirigent-sched/src/delegation/service.rs` (`DelegationService`, `start`, `stop`, `progress`) and the trait `HaltCheck { fn is_engaged(&self) -> bool; }` (CO8 implements it; CO3 tests use a fake)
 - `crates/dirigent-sched/src/delegation/forward.rs` (child event subscription, `DelegationProgress` publication)
 - `crates/dirigent-sched/src/delegation/guard.rs` (ancestor and depth checks)
 - `crates/dirigent-sched/src/spawn.rs` (the `SessionSpawner` trait and `SessionSpec`, `StopReason`, `SpawnError`)
@@ -175,8 +183,7 @@ calls `SessionSpawner::spawn(SessionSpec { origin: Agent{..}, parent, budget, as
 The child's events are subscribed through `SessionSpawner::subscribe`. Each child status change (turn finished, message,
 state change) produces one `OrchEvent::DelegationProgress` with a bounded excerpt (max 240 characters, passed through
 the existing redaction). The parent receives exactly one summary item per delegation, written when the delegation ends
-(`done`, `failed`, `stopped`, `budget_exceeded`). `stop` calls `SessionSpawner::stop` with `StopReason::User` or
-`StopReason::Budget`. Dispatch, not progress, is the latency target: spawn is requested without awaiting the child's
+(`done`, `failed`, `stopped`, `budget_exceeded`). `stop` calls `SessionSpawner::stop` with `StopReason::User`, `StopReason::Budget` or `StopReason::Halt` (the enum is declared here with all three variants). Dispatch, not progress, is the latency target: spawn is requested without awaiting the child's
 first turn.
 
 Acceptance tests:

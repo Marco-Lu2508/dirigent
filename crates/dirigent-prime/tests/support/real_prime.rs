@@ -24,7 +24,9 @@ const HELLO_BUDGET: Duration = Duration::from_secs(10);
 /// Variables forwarded from the test process into the daemon's scrubbed environment. The kernel venv is created
 /// by the nightly bootstrap step outside the harness root, so the daemon cannot find it under its throwaway HOME.
 /// Nothing else is forwarded: the daemon starts from `env_clear()` so no host setting leaks into it.
-const KERNEL_ENV_FORWARD: [&str; 2] = ["PRIME_AGENT_KERNEL_VENV", "PRIME_AGENT_KERNEL_PYTHON"];
+const KERNEL_VENV_FORWARD: &str = "PRIME_AGENT_KERNEL_VENV";
+/// Kernel interpreter the daemon's worker runs `python_repl` with: `<venv>/bin/python`, derived from the venv.
+const KERNEL_PYTHON: &str = "PRIME_AGENT_KERNEL_PYTHON";
 
 /// A running real Prime supervisor in throwaway directories.
 pub struct RealPrime {
@@ -121,10 +123,10 @@ impl RealPrime {
             .stdin(Stdio::null())
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(err));
-        for key in KERNEL_ENV_FORWARD {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
+        if let Some(venv) = std::env::var_os(KERNEL_VENV_FORWARD) {
+            command.env(KERNEL_VENV_FORWARD, &venv);
+            let python = PathBuf::from(&venv).join("bin").join("python");
+            command.env(KERNEL_PYTHON, python);
         }
         command.spawn().expect("spawn prime-agent daemon")
     }

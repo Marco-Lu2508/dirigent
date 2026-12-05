@@ -319,6 +319,7 @@ impl AppState {
             GlobalEvent::Catalog(catalog) => self.catalog.apply_catalog(catalog),
             GlobalEvent::Agent(agent) => self.catalog.apply_agent(agent),
             GlobalEvent::Git(event) => return self.git.apply_event(event),
+            GlobalEvent::Terminal(_) | GlobalEvent::Logs(_) => {}
         }
         Action::None
     }

@@ -24,6 +24,8 @@ pub mod git;
 pub mod global;
 pub mod history;
 pub mod ids;
+pub mod layout;
+pub mod logs;
 pub mod merge;
 pub mod project;
 pub mod queue;
@@ -34,6 +36,7 @@ pub mod settings_agents;
 mod settings_patch;
 pub mod shortcuts;
 pub mod subagent;
+pub mod terminal;
 pub mod transcript;
 
 pub use admin::{
@@ -73,6 +76,8 @@ pub use ids::{
     AgentId, AttachmentId, CompactionId, MessageId, PermissionRequestId, ProjectId, QuestionId, QueueItemId,
     ScriptId, ScriptRunId, SessionId, ToolCallId,
 };
+pub use layout::{Axis, LayoutNode, LayoutState, PanelId};
+pub use logs::{LogEntry, LogEvent, LogLevel};
 pub use merge::{
     ChunkChoice, ChunkKind, Composed, ConflictFile, ConflictKind, ConflictList, ConflictModel, ConflictSide,
     MergeChunk, MergeModel, ResultSpan, WholeFileReason,
@@ -96,6 +101,10 @@ pub use settings_agents::{
 };
 pub use shortcuts::{Chord, ShortcutError, ShortcutSettings};
 pub use subagent::{SUBAGENT_LIMIT, SubagentAction, SubagentInfo, SubagentStatus};
+pub use terminal::{
+    AttachExcerpt, CellRun, Color, CursorState, RowDamage, TermFrame, TermSize, TermSnapshot, TerminalEvent,
+    TerminalId, TerminalInfo, TerminalSettings, TerminalState,
+};
 pub use transcript::{
     Compaction, CompactionReason, CompactionStatus, NoticeLevel, PermissionOption, PermissionOptionKind,
     PermissionRequest, PermissionResolution, PlanEntry, PlanEntryPriority, PlanEntryStatus, QuestionKind,

@@ -1,0 +1,38 @@
+{
+  "type": "frame",
+  "data": [
+    "t1",
+    {
+      "seq": 4,
+      "rows": [
+        {
+          "row": 0,
+          "runs": [
+            {
+              "col": 0,
+              "text": "red",
+              "fg": {
+                "indexed": 196
+              },
+              "bg": "default",
+              "flags": 0
+            },
+            {
+              "col": 3,
+              "text": "漢",
+              "fg": "default",
+              "bg": "default",
+              "flags": 0
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "row": 0,
+        "col": 4,
+        "visible": true
+      },
+      "alt_screen": false
+    }
+  ]
+}

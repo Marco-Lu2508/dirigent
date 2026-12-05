@@ -12,6 +12,8 @@ mod git_merge;
 mod git_ops;
 mod git_stash;
 mod history;
+mod logs;
+mod term;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +26,8 @@ pub use git_merge::*;
 pub use git_ops::*;
 pub use git_stash::*;
 pub use history::*;
+pub use logs::*;
+pub use term::*;
 
 use dirigent_types::{
     AgentBinding, AgentId, AgentInfo, AttachmentId, PermissionRequestId, ProjectId, ProjectInfo, ScriptRun,

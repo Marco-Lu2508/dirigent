@@ -1,0 +1,11 @@
+{
+  "seq": 7,
+  "time_ms": 1700000000123,
+  "level": "warn",
+  "target": "dirigent_server::term",
+  "message": "terminal closed",
+  "fields": {
+    "id": "t1",
+    "reason": "idle"
+  }
+}

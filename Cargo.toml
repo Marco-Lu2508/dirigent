@@ -19,6 +19,8 @@ members = [
     "crates/dirigent-fake-llm",
     "crates/dirigent-diff",
     "crates/dirigent-git",
+    "crates/dirigent-redact",
+    "crates/dirigent-term",
 ]
 
 [workspace.package]
@@ -49,6 +51,13 @@ dirigent-hermes = { path = "crates/dirigent-hermes", version = "0.0.1" }
 dirigent-diff = { path = "crates/dirigent-diff", version = "0.0.1" }
 # P2-GIT0b (git): git CLI runner, repository operations and change watcher.
 dirigent-git = { path = "crates/dirigent-git", version = "0.0.1" }
+# P2-TERM0b (term): secret-shaped text and field redaction, no dependencies.
+dirigent-redact = { path = "crates/dirigent-redact", version = "0.0.1" }
+# P2-TERM0b (term): server-side PTY sessions, VT emulation, frames, env scrubbing and cwd guard.
+dirigent-term = { path = "crates/dirigent-term", version = "0.0.1" }
+# P2-TERM0b (term): VT emulator (grid, scrollback, colours, alternate screen). Pinned exactly: emulator.rs is the only user.
+# Apache-2.0, latest stable on crates.io checked 2026-12-06 (released 2026-04-06), rust-version 1.85.
+alacritty_terminal = "=0.26.0"
 
 # Shared
 serde = { version = "1.0.229", features = ["derive"] }
@@ -103,7 +112,7 @@ zstd = "0.14.5"
 # P1-CAT9 (catalog): PTY for terminal sign-ins (login CLIs refuse to run without a TTY). Async on tokio's reactor, the child
 # becomes a session leader (own process group), and its only dependency is rustix. Chosen over portable-pty (blocking reads
 # need a thread, `kill` signals one pid, nix 0.28 and serial2 in the tree).
-pty-process = { version = "0.5.4", features = ["async"] }
+pty-process = { version = "=0.5.4", features = ["async"] }
 # P1-CAT9 (catalog): kills a sign-in's whole process group and switches terminal echo off, both without unsafe code. Already
 # in Cargo.lock through tempfile; `process` is the feature other P1 tasks add as well.
 rustix = { version = "1.1.6", features = ["process", "termios"] }

@@ -151,18 +151,26 @@ fn poll(response: &serde_json::Value) -> serde_json::Value {
 }
 
 #[test]
-fn the_number_of_identical_polls_does_not_matter() {
+fn the_number_of_idle_polls_does_not_matter_not_even_zero_against_one() {
     let other = json!({ "channel": "rpc", "method": "session.list", "request": {}, "response": { "n": 1 } });
     let empty = || poll(&json!({ "delegations": [], "subagents": [] }));
+    let none = [other.clone()];
     let one = [other.clone(), empty()];
     let three = [other.clone(), empty(), empty(), empty()];
     let dir = tempfile::tempdir().unwrap();
     record::record_in(dir.path(), "polls", &one);
+    record::compare_in(dir.path(), "polls", &none);
     record::compare_in(dir.path(), "polls", &three);
-    assert_eq!(record::collapse_polls(&three).len(), 2);
+    assert_eq!(record::collapse_polls(&three).len(), 1, "idle polls are dropped");
     let apart = [empty(), other.clone(), empty()];
-    assert_eq!(record::collapse_polls(&apart).len(), 2, "polls collapse even when other steps sit between");
+    assert_eq!(record::collapse_polls(&apart).len(), 1, "idle polls drop even when other steps sit between");
     assert_eq!(record::collapse_polls(&[other.clone(), other.clone()]).len(), 2, "only polls collapse");
+}
+
+#[test]
+fn identical_polls_that_report_something_collapse_to_one() {
+    let busy = || poll(&json!({ "delegations": [], "subagents": [{ "subagent_id": "a" }] }));
+    assert_eq!(record::collapse_polls(&[busy(), busy(), busy()]).len(), 1);
 }
 
 #[test]
@@ -174,5 +182,9 @@ fn a_poll_with_another_response_is_still_a_difference() {
     let outcome =
         std::panic::catch_unwind(|| record::compare_in(dir.path(), "polls2", &[empty.clone(), busy.clone()]));
     assert!(outcome.is_err(), "a poll that answers differently is a new step");
-    assert_eq!(record::collapse_polls(&[empty.clone(), busy.clone(), empty]).len(), 2);
+    assert_eq!(
+        record::collapse_polls(&[empty.clone(), busy.clone(), empty]).len(),
+        1,
+        "the idle polls go, the busy one stays"
+    );
 }

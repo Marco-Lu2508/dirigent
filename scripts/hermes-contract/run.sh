@@ -25,12 +25,39 @@ export XDG_DATA_HOME="$WORK/xdg-data"
 export XDG_CACHE_HOME="$WORK/xdg-cache"
 mkdir -p "$HOME" "$HERMES_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
 
+# Hermes starts its own gateway for a session and detaches it (`gateway run --idle-exit`), so it outlives the test
+# binary and keeps writing into the throwaway home while `rm -rf` runs ("Directory not empty" fails the job). Stop every
+# process whose executable or working directory is inside $WORK, politely first, and wait until they are gone.
+stop_work_processes() {
+    local pid target round signal proc found
+    for round in 1 2 3; do
+        found=0
+        signal=TERM
+        [[ $round -ge 2 ]] && signal=KILL
+        for proc in /proc/[0-9]*; do
+            pid="${proc#/proc/}"
+            [[ "$pid" == "$$" ]] && continue
+            target="$(readlink "$proc/exe" 2>/dev/null || true)"
+            if [[ "$target" != "$WORK"/* ]]; then
+                target="$(readlink "$proc/cwd" 2>/dev/null || true)"
+            fi
+            if [[ "$target" == "$WORK"/* ]]; then
+                found=1
+                kill -s "$signal" "$pid" 2>/dev/null || true
+            fi
+        done
+        [[ $found -eq 0 ]] && return 0
+        sleep 1
+    done
+}
+
 FAKE_LLM_PID=""
 cleanup() {
     if [[ -n "$FAKE_LLM_PID" ]]; then
         kill "$FAKE_LLM_PID" 2>/dev/null || true
         wait "$FAKE_LLM_PID" 2>/dev/null || true
     fi
+    stop_work_processes
     rm -rf "$WORK"
 }
 trap cleanup EXIT

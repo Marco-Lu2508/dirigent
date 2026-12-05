@@ -93,11 +93,39 @@ fn unordered_kind(step: &Value) -> Option<&str> {
     (step["direction"] == "incoming" && UNORDERED_UPDATES.contains(&kind)).then_some(kind)
 }
 
-/// The steps with every run of consecutive racing meta updates sorted by kind (stable, so equal kinds keep their
-/// order). A configOptions update carries the same options whenever it is sent, so the sort loses nothing.
+/// Gateway methods the driver calls on a timer while a turn runs (`subagents.rs` polls `subagent.list` every second):
+/// how many polls fit into a run depends on timing, so the count is not part of the contract.
+const POLLING_METHODS: [&str; 1] = ["subagent.list"];
+
+fn polling_exchange(step: &Value) -> bool {
+    step["channel"] == "rpc" && step["method"].as_str().is_some_and(|m| POLLING_METHODS.contains(&m))
+}
+
+/// The steps without repeated polls: of several identical polling exchanges (same channel, method, request and
+/// response, adjacent or not) only the first stays. A poll with another response is a different step and stays.
+#[must_use]
+pub fn collapse_polls(steps: &[Value]) -> Vec<Value> {
+    let mut seen: Vec<Value> = Vec::new();
+    let mut out = Vec::with_capacity(steps.len());
+    for step in steps {
+        if polling_exchange(step) {
+            let key = normalise(step);
+            if seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+        }
+        out.push(step.clone());
+    }
+    out
+}
+
+/// The steps with repeated polls collapsed and every run of consecutive racing meta updates sorted by kind (stable,
+/// so equal kinds keep their order). A configOptions update carries the same options whenever it is sent, so the
+/// sort loses nothing.
 #[must_use]
 pub fn canonical_order(steps: &[Value]) -> Vec<Value> {
-    let mut out = steps.to_vec();
+    let mut out = collapse_polls(steps);
     let mut start = 0;
     while start < out.len() {
         if unordered_kind(&out[start]).is_none() {

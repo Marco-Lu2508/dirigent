@@ -94,3 +94,17 @@ fn a_hermes_entry_becomes_one_driver_available_when_its_program_exists() {
         "a remote Hermes cannot be checked locally and is listed as available"
     );
 }
+
+#[test]
+fn a_control_dir_too_long_for_a_unix_socket_is_refused_at_configuration_time() {
+    let text = |dir: &str| {
+        format!(
+            "[[agent]]\nid = \"r\"\nprotocol = \"hermes\"\n[agent.remote]\nssh = \"h\"\nknown_hosts = \"k\"\ncontrol_dir = \"{dir}\"\n"
+        )
+    };
+    let long = "/home/runner/work/_temp/hermes-remote.iZoTQk/control";
+    let error =
+        parse_hermes_agents(&text(long)).expect_err("a path of this length cannot hold a socket").to_string();
+    assert!(error.contains("agent `r`") && error.contains(long) && error.contains("too long"), "{error}");
+    assert!(parse_hermes_agents(&text("/var/lib/dirigent/ssh")).is_ok());
+}

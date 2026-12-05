@@ -18,6 +18,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 PAIR_DIR="$REPO_ROOT/scripts/hermes-contract/ssh"
 WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/hermes-remote.XXXXXX")"
 CTX="$WORK/context"
+# The ControlMaster socket path (control dir + `/` + 40-char %C + `.` + 16 chars) must stay below the 108 bytes of a
+# Unix socket address. RUNNER_TEMP paths on GitHub runners are too long for that, so the control dir is short.
+CONTROL_DIR="$(mktemp -d /tmp/hr-ctl.XXXXXX)"
 SUFFIX="$$"
 NET="dirigent-remote-net-$SUFFIX"
 CONTAINER="dirigent-remote-hermes-$SUFFIX"
@@ -29,13 +32,13 @@ cleanup() {
     docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
     docker network rm "$NET" >/dev/null 2>&1 || true
     docker image rm -f "$IMAGE" >/dev/null 2>&1 || true
-    rm -rf "$WORK"
+    rm -rf "$WORK" "$CONTROL_DIR"
 }
 trap cleanup EXIT
 
 # Per-run client key pair, kept only in the throwaway directory.
-mkdir -p "$WORK/client" "$WORK/control" "$CTX"
-chmod 700 "$WORK/client" "$WORK/control"
+mkdir -p "$WORK/client" "$CTX"
+chmod 700 "$WORK/client" "$CONTROL_DIR"
 ssh-keygen -q -t ed25519 -N "" -C "dirigent-ci-$SUFFIX" -f "$WORK/client/id_ed25519"
 
 # The driver's ssh options name no identity file: keys come from the user's SSH agent (or default key files). The
@@ -95,7 +98,7 @@ export DIRIGENT_REMOTE_HERMES="hermes"
 export DIRIGENT_REMOTE_HOME="/home/dirigent/hermes-home"
 export DIRIGENT_REMOTE_CWD="/home/dirigent/cwd"
 export DIRIGENT_REMOTE_KNOWN_HOSTS="$KNOWN_HOSTS"
-export DIRIGENT_REMOTE_CONTROL_DIR="$WORK/control"
+export DIRIGENT_REMOTE_CONTROL_DIR="$CONTROL_DIR"
 export DIRIGENT_REMOTE_KEY="$WORK/client/id_ed25519"
 export DIRIGENT_HERMES_CONTRACT_BIN="hermes"
 

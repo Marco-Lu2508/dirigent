@@ -145,3 +145,34 @@ fn record_then_compare_round_trips_and_a_difference_is_reported() {
         std::panic::catch_unwind(|| record::compare_in(dir.path(), "x", &[json!({ "a": "t", "b": 2 })]));
     assert!(outcome.is_err(), "a changed number fails");
 }
+
+fn poll(response: &serde_json::Value) -> serde_json::Value {
+    json!({ "channel": "rpc", "method": "subagent.list", "request": { "session_id": "s1" }, "response": response })
+}
+
+#[test]
+fn the_number_of_identical_polls_does_not_matter() {
+    let other = json!({ "channel": "rpc", "method": "session.list", "request": {}, "response": { "n": 1 } });
+    let empty = || poll(&json!({ "delegations": [], "subagents": [] }));
+    let one = [other.clone(), empty()];
+    let three = [other.clone(), empty(), empty(), empty()];
+    let dir = tempfile::tempdir().unwrap();
+    record::record_in(dir.path(), "polls", &one);
+    record::compare_in(dir.path(), "polls", &three);
+    assert_eq!(record::collapse_polls(&three).len(), 2);
+    let apart = [empty(), other.clone(), empty()];
+    assert_eq!(record::collapse_polls(&apart).len(), 2, "polls collapse even when other steps sit between");
+    assert_eq!(record::collapse_polls(&[other.clone(), other.clone()]).len(), 2, "only polls collapse");
+}
+
+#[test]
+fn a_poll_with_another_response_is_still_a_difference() {
+    let empty = poll(&json!({ "delegations": [], "subagents": [] }));
+    let busy = poll(&json!({ "delegations": [], "subagents": [{ "subagent_id": "a" }] }));
+    let dir = tempfile::tempdir().unwrap();
+    record::record_in(dir.path(), "polls2", std::slice::from_ref(&empty));
+    let outcome =
+        std::panic::catch_unwind(|| record::compare_in(dir.path(), "polls2", &[empty.clone(), busy.clone()]));
+    assert!(outcome.is_err(), "a poll that answers differently is a new step");
+    assert_eq!(record::collapse_polls(&[empty.clone(), busy.clone(), empty]).len(), 2);
+}

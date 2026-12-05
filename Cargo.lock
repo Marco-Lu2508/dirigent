@@ -1415,6 +1415,7 @@ version = "0.0.1"
 dependencies = [
  "base64 0.23.1",
  "dirigent-diff",
+ "dirigent-git",
  "dirigent-types",
  "notify",
  "notify-debouncer-full",

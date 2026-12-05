@@ -28,6 +28,7 @@ default = []
 testkit = ["dep:tempfile"]
 
 [dev-dependencies]
+dirigent-git = { path = ".", features = ["testkit"] }
 tempfile.workspace = true
 serde_json.workspace = true
 

@@ -84,9 +84,12 @@ Behaviour:
 - Reaping in `manager.rs`: `reap(now)` closes terminals with state `Exited` and no attached client for `IDLE_GRACE`; closes
   live terminals with no client after `MAX_LIVE_NO_CLIENT` and publishes `Closed` with reason `"no client for 24 h"` (the reason is
   a fixed string, no output bytes). A `reap` call is made by a 60-second interval task started by the server (TERM7).
-- `setrlimit`: the pre-exec hook is not verified in `pty-process` 0.5.4 (design open question 3). TERM6 checks the crate source
-  under `/opt/data/.cargo/registry/src/*/pty-process-0.5.4/`. If a pre-exec hook exists, apply the limits in the child with
-  `rustix::process::setrlimit`. If not, skip the limits and log one `warn` line with the terminal id (no secrets). Record the
+- `setrlimit`: checked in `/opt/data/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/pty-process-0.5.4/src/command.rs:214`.
+  `pty-process` 0.5.4 has `Command::pre_exec`, but it is declared `pub unsafe fn pre_exec<F>(self, f: F)`. Calling it needs an
+  `unsafe` block in `dirigent-term`, and D6 rule 4 requires the limits route to be unsafe-free. Therefore P2 does not use
+  `pre_exec`: the limits are not applied in the child; TERM6 logs one `warn` line per spawn with the terminal id and
+  `reason="rlimit not applied: unsafe pre_exec"` (no secrets), and the sandboxed terminals rely on the container limits (D8).
+  Open question 3 in the design is answered by this check: an unsafe pre-exec needs an ADR and is not done in P2. Record the
   decision in the commit body.
 
 Acceptance tests:

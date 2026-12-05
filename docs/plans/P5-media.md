@@ -95,7 +95,7 @@ Base64 in JSON is accepted because it keeps one transport; the 5 fps budget make
 ## 5. Types (dirigent-types, PF-M0)
 
 ```rust
-pub enum DesktopEvent { Frame { seq: u64, width: u32, height: u32, jpeg: Vec<u8> }, Stopped { reason: String } }
+pub enum DesktopEvent { Frame { seq: u64, width: u32, height: u32, jpeg_b64: String }, Stopped { reason: String } }
 pub struct DesktopSettings { pub enabled: bool, pub fps: u8 /* 1..=15, default 5 */, pub quality: u8 /* 30..=90, default 60 */ }
 pub enum VoiceProvider { Local, OpenAi, Groq, Deepgram }
 pub struct VoiceSettings { pub provider: VoiceProvider, pub local_model: String, pub language: Option<String> }

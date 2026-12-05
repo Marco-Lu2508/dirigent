@@ -1,1 +1,97 @@
-/* Stub: styles of the merge screen arrive with their owning task. */
+/* The merge editor: three read-only columns, the gutter and the result. Columns scroll in sync; rows are fixed at
+   20 px. Colour is never the only marker: each row carries its kind label as text. */
+
+.merge-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.merge-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.merge-panes {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    gap: 4px;
+}
+
+.merge-column,
+.merge-result {
+    height: 600px;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    border: 1px solid var(--border, #888);
+}
+
+.merge-row {
+    display: flex;
+    height: 20px;
+    line-height: 20px;
+    white-space: pre;
+}
+
+.merge-row[aria-current="true"] {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+
+.merge-ln {
+    width: 4em;
+    text-align: right;
+    padding-right: 0.5em;
+    opacity: 0.6;
+}
+
+.merge-kind {
+    width: 7em;
+    font-size: 11px;
+    text-transform: uppercase;
+}
+
+.merge-text {
+    flex: 1;
+}
+
+.kind-conflict .merge-kind {
+    font-weight: 600;
+}
+
+.kind-ours-only,
+.kind-theirs-only,
+.kind-both {
+    font-style: italic;
+}
+
+.merge-gutter {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.merge-gutter-chunk {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+}
+
+.merge-gutter-btn[aria-pressed="true"] {
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.merge-result {
+    width: 100%;
+    box-sizing: border-box;
+    resize: none;
+    white-space: pre;
+}
+
+.merge-result-col h3 {
+    margin: 0 0 4px;
+}

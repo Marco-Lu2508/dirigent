@@ -41,6 +41,7 @@ jobs:
       - name: Build release binaries
         run: >
           cargo build --release --locked --target ${{ matrix.target }}
+          --features dirigent-server/sandbox
           -p dirigent-server --bin dirigent
           -p dirigent-fake-agent --bin dirigent-fake-agent
       - name: Package

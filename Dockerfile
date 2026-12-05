@@ -37,7 +37,9 @@ RUN rustup toolchain install && rustup show active-toolchain
 # The UI build writes crates/dirigent-ui/dist, which rust-embed embeds into the server binary.
 RUN cd crates/dirigent-ui && trunk build --release
 
-RUN cargo build --release --locked -p dirigent-server -p dirigent-fake-agent \
+# `sandbox` compiles the Docker Engine client (bollard) that runs agents in a container (ADR 0002); without it the
+# server answers "no sandbox support" to every sandbox call.
+RUN cargo build --release --locked -p dirigent-server --features dirigent-server/sandbox -p dirigent-fake-agent \
  && install -m 0755 target/release/dirigent /out-dirigent \
  && install -m 0755 target/release/dirigent-fake-agent /out-dirigent-fake-agent
 

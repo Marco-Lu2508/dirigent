@@ -17,11 +17,14 @@ pub mod catalog;
 pub mod context;
 pub mod controls;
 pub mod detail;
+pub mod diff;
 pub mod event;
 pub mod extras;
+pub mod git;
 pub mod global;
 pub mod history;
 pub mod ids;
+pub mod merge;
 pub mod project;
 pub mod queue;
 pub mod schedule;
@@ -53,16 +56,26 @@ pub use context::{
 };
 pub use controls::{ControlChoice, ControlKind, ControlOption, ControlSource, ControlValue, SessionControls};
 pub use detail::SessionDetail;
+pub use diff::{DiffFileEntry, DiffFiles, DiffLine, FileDiff, FileStatus, Hunk, LineKind, Span};
 pub use event::{SessionEvent, SessionEventKind, ToolCallUpdate};
 pub use extras::{
     AutonomyCommand, AutonomyInfo, AutonomyLimits, ExportFormat, ExtensionCommand, ExtensionResult,
     GoalCommand, GoalInfo, GoalStatus, HeartbeatCommand, RefinementInfo, RefinementStatus,
+};
+pub use git::{
+    BlobContent, BlobRev, BranchInfo, BranchList, CommitInfo, DiffScope, DiffViewMode, GitAuthor, GitEvent,
+    GitSettings, HeadInfo, LogPage, OperationKind, RepoStatus, StashEntry, StashList, StatusEntry,
+    WorktreeInfo, WorktreeList,
 };
 pub use global::GlobalEvent;
 pub use history::{HistoryFilter, HistoryHit, HistorySession, HistorySnippet, HistorySourceStatus};
 pub use ids::{
     AgentId, AttachmentId, CompactionId, MessageId, PermissionRequestId, ProjectId, QuestionId, QueueItemId,
     ScriptId, ScriptRunId, SessionId, ToolCallId,
+};
+pub use merge::{
+    ChunkChoice, ChunkKind, Composed, ConflictFile, ConflictKind, ConflictList, ConflictModel, ConflictSide,
+    MergeChunk, MergeModel, ResultSpan, WholeFileReason,
 };
 pub use project::{ProjectInfo, ProjectScript, ScriptKind, ScriptRun, ScriptRunEvent, ScriptRunStatus};
 pub use queue::{QueueState, QueuedMessage, SteerMode};

@@ -314,6 +314,7 @@ impl AppState {
             GlobalEvent::HistoryChanged { revision } => self.history.apply_revision(*revision),
             GlobalEvent::Catalog(catalog) => self.catalog.apply_catalog(catalog),
             GlobalEvent::Agent(agent) => self.catalog.apply_agent(agent),
+            GlobalEvent::Git(_) => {}
         }
         Action::None
     }

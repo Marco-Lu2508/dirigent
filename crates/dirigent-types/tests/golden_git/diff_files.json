@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "path": "src/lib.rs",
+      "old_path": null,
+      "status": "modified",
+      "binary": false,
+      "additions": 1,
+      "deletions": 1
+    }
+  ],
+  "truncated": false,
+  "total_additions": 1,
+  "total_deletions": 1
+}

@@ -68,6 +68,30 @@ impl Settings {
                 )));
             }
         }
+        let git = &self.git;
+        in_range("git.context_lines", &git.context_lines, &0, &20)?;
+        let instructions = &git.commit_message_instructions;
+        if instructions.chars().count() > 2_000 || instructions.chars().any(|c| c.is_control() && c != '\n') {
+            return Err(SettingsError(
+                "git.commit_message_instructions: at most 2000 characters, no control characters except newline"
+                    .to_owned(),
+            ));
+        }
+        if let Some(author) = &git.author {
+            let name_len = author.name.chars().count();
+            if !(1..=100).contains(&name_len) || author.name.chars().any(char::is_control) {
+                return Err(SettingsError(
+                    "git.author.name: 1 to 100 characters, no control characters".to_owned(),
+                ));
+            }
+            let email_len = author.email.chars().count();
+            let bad_email = author.email.chars().any(|c| c.is_control() || c == '<' || c == '>');
+            if !(3..=200).contains(&email_len) || bad_email {
+                return Err(SettingsError(
+                    "git.author.email: 3 to 200 characters, no control characters, '<' or '>'".to_owned(),
+                ));
+            }
+        }
         let shortcuts = [
             ("send", &self.shortcuts.send),
             ("newline", &self.shortcuts.newline),

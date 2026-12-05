@@ -1,0 +1,58 @@
+{
+  "chunks": [
+    {
+      "kind": "stable",
+      "base": [
+        "keep\n"
+      ],
+      "ours": [],
+      "theirs": []
+    },
+    {
+      "kind": "ours_only",
+      "base": [
+        "old\n"
+      ],
+      "ours": [
+        "mine\n"
+      ],
+      "theirs": [
+        "old\n"
+      ]
+    },
+    {
+      "kind": "theirs_only",
+      "base": [
+        "old\n"
+      ],
+      "ours": [
+        "old\n"
+      ],
+      "theirs": [
+        "theirs\n"
+      ]
+    },
+    {
+      "kind": "both",
+      "base": [
+        "old\n"
+      ],
+      "ours": [
+        "same\n"
+      ],
+      "theirs": []
+    },
+    {
+      "kind": "conflict",
+      "base": [
+        "b\n"
+      ],
+      "ours": [
+        "o\n"
+      ],
+      "theirs": [
+        "t\n"
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::git::GitSettings;
 use crate::ids::{AgentId, ProjectId};
 use crate::settings_agents::{CatalogSettings, SandboxSettings};
 use crate::shortcuts::ShortcutSettings;
@@ -29,6 +30,9 @@ pub struct Settings {
     pub catalog: CatalogSettings,
     /// Sandbox containers.
     pub sandbox: SandboxSettings,
+    /// Git: diff view, commits, author identity and commit-message agent.
+    #[serde(default)]
+    pub git: GitSettings,
 }
 
 /// Defaults for new sessions and allowed project roots.

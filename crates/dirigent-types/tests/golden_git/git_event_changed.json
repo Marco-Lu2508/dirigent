@@ -1,0 +1,11 @@
+{
+  "type": "changed",
+  "data": {
+    "root": "/repo",
+    "head": true,
+    "index": false,
+    "refs": true,
+    "operation": false,
+    "revision": 4
+  }
+}

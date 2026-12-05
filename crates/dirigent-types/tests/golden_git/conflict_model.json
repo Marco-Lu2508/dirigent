@@ -1,0 +1,41 @@
+[
+  {
+    "path": "src/a.rs",
+    "kind": "both_modified",
+    "token": "tok1",
+    "ours_label": "HEAD",
+    "theirs_label": "feature",
+    "base_label": "base",
+    "crlf": false,
+    "final_newline": true,
+    "whole_file_only": null,
+    "model": {
+      "chunks": [
+        {
+          "kind": "conflict",
+          "base": [
+            "b\n"
+          ],
+          "ours": [
+            "o\n"
+          ],
+          "theirs": [
+            "t\n"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "path": "img.png",
+    "kind": "both_modified",
+    "token": "tok2",
+    "ours_label": "HEAD",
+    "theirs_label": "feature",
+    "base_label": "1a2b3c",
+    "crlf": false,
+    "final_newline": false,
+    "whole_file_only": "binary",
+    "model": null
+  }
+]

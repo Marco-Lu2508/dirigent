@@ -1,0 +1,24 @@
+[
+  {
+    "type": "work_tree"
+  },
+  {
+    "type": "staged"
+  },
+  {
+    "type": "head"
+  },
+  {
+    "type": "commit",
+    "rev": "HEAD~1"
+  },
+  {
+    "type": "range",
+    "from": "main",
+    "to": "feature"
+  },
+  {
+    "type": "stash",
+    "index": 0
+  }
+]

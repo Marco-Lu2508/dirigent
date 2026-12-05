@@ -48,7 +48,7 @@ FROM debian:trixie-slim AS runtime
 # Minimal runtime: CA certificates for HTTPS calls made by agent processes, nothing else. The UI and the database
 # are embedded or in /data.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates \
+ && apt-get install -y --no-install-recommends ca-certificates git \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 10001 dirigent \
  && useradd --system --uid 10001 --gid dirigent --home-dir /data --shell /usr/sbin/nologin dirigent \

@@ -5,10 +5,13 @@
 
 pub mod budget;
 pub mod cold_start;
+pub mod diff_render;
+pub mod git_server;
 pub mod harness;
 pub mod history_search;
 pub mod latency;
 pub mod latency_driver;
+pub mod merge_bench;
 pub mod report;
 pub mod stats;
 pub mod transcript;

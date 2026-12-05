@@ -18,7 +18,9 @@ path = "src/main.rs"
 anyhow.workspace = true
 axum.workspace = true
 clap.workspace = true
+dirigent-diff.workspace = true
 dirigent-drivers.workspace = true
+dirigent-git = { workspace = true, features = ["testkit"] }
 dirigent-history.workspace = true
 dirigent-protocol.workspace = true
 dirigent-server.workspace = true

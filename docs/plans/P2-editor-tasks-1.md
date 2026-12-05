@@ -63,7 +63,7 @@ Acceptance tests:
 
 Done when: tests 1-7 pass; the commit body holds the spike verdict and the scorer table; ED2 and ED4 may start.
 
-## ED1 Rope buffer and line model (Haiku; M; wave 1; needs: ED0, ED2)
+## ED1 Rope buffer and line model (Haiku; M; wave 2; needs: ED0, ED2)
 
 Creates: `crates/dirigent-editor/src/{buffer,lines,error}.rs`, `crates/dirigent-editor/tests/buffer.rs`.
 Modifies: `crates/dirigent-editor/Cargo.toml` (deps `dirigent-types`, `ropey` (ED0 pin), `thiserror`), `crates/dirigent-editor/src/lib.rs` (module lines and crate docs).
@@ -128,7 +128,7 @@ Acceptance tests:
 
 Done when: tests 1-8 pass; gates for `dirigent-types dirigent-protocol dirigent-ui`, clippy with `-D warnings`, wasm clippy for the UI.
 
-## ED3 Edit commands, undo and redo (Haiku; M; wave 2; needs: ED1)
+## ED3 Edit commands, undo and redo (Haiku; M; wave 3; needs: ED1)
 
 Creates: `crates/dirigent-editor/src/{edit,history}.rs`, `crates/dirigent-editor/tests/edit.rs`.
 Modifies: `crates/dirigent-editor/src/{buffer,lib}.rs` (`Buffer::apply` and the module lines).
@@ -153,7 +153,7 @@ Acceptance tests:
 
 Done when: tests pass; `cargo check -p dirigent-editor --target wasm32-unknown-unknown`; gates for `dirigent-editor`.
 
-## ED4 Syntax highlight spans (Sonnet; L; wave 2; needs: ED0, ED1; spike result from ED0 decides the backend)
+## ED4 Syntax highlight spans (Sonnet; L; wave 5; needs: ED0, ED1; spike result from ED0 decides the backend)
 
 Creates: `crates/dirigent-editor/src/highlight/{mod,tree_sitter,syntect,classes}.rs`, `crates/dirigent-editor/tests/highlight.rs`,
 `crates/dirigent-editor/tests/fixtures/highlight/*.{rs,ts,md}`.
@@ -181,7 +181,7 @@ Acceptance tests:
 
 Done when: tests pass; wasm32 check of `dirigent-editor`; gates for `dirigent-editor`.
 
-## ED5 Multi-cursor selections and keymap actions (Haiku; M; wave 2; needs: ED1, ED3)
+## ED5 Multi-cursor selections and keymap actions (Haiku; M; wave 4; needs: ED1, ED3)
 
 Creates: `crates/dirigent-editor/src/{cursor,actions}.rs`, `crates/dirigent-editor/tests/cursor.rs`.
 Modifies: `crates/dirigent-editor/src/lib.rs`.

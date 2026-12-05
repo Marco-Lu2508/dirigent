@@ -67,7 +67,7 @@ Acceptance tests:
 
 Done when: tests pass; gates for `dirigent-files`.
 
-## ED8 Path index with notify invalidation (Sonnet; L; wave 3; needs: ED6, ED7)
+## ED8 Path index with notify invalidation (Sonnet; L; wave 4; needs: ED6, ED7)
 
 Creates: `crates/dirigent-search/Cargo.toml`, `crates/dirigent-search/src/{lib,index,walk,watch,error}.rs`, `crates/dirigent-search/tests/index.rs`.
 Modifies: `Cargo.toml` (`members` gets `crates/dirigent-search`; `[workspace.dependencies]` gets `dirigent-search` path `0.0.1`),
@@ -104,7 +104,7 @@ Acceptance tests:
 
 Done when: tests pass; gates for `dirigent-search` and `dirigent-files`; `cargo deny check licenses` (new pins only).
 
-## ED9 File read, large-file guard and atomic save (Sonnet; L; wave 3; needs: ED6, ED7)
+## ED9 File read, large-file guard and atomic save (Sonnet; L; wave 4; needs: ED6, ED7)
 
 Creates: `crates/dirigent-files/src/{read,save,atomic}.rs`, `crates/dirigent-files/tests/{read,save}.rs`.
 Modifies: `crates/dirigent-files/src/lib.rs` (module lines), `crates/dirigent-files/Cargo.toml` (adds `sha2` pinned to the workspace version, `rand` not used: the temp name comes from the process id and a counter, see below).
@@ -136,7 +136,7 @@ Acceptance tests:
 
 Done when: tests pass; `just fmt-check`; clippy `-D warnings` for `dirigent-files`; gates for `dirigent-files`.
 
-## ED10 Markdown rendering with sanitising (Sonnet; M; wave 3; needs: ED6, ED7)
+## ED10 Markdown rendering with sanitising (Sonnet; M; wave 5; needs: ED6, ED7)
 
 Creates: `crates/dirigent-files/src/markdown.rs`, `crates/dirigent-files/tests/markdown.rs`, `crates/dirigent-files/tests/fixtures/markdown/*.md`.
 Modifies: `crates/dirigent-files/src/lib.rs`, `crates/dirigent-files/Cargo.toml` (adds `pulldown-cmark` as `pulldown-cmark.workspace = true`, `ammonia` (ED0 pin)).
@@ -160,7 +160,7 @@ Acceptance tests:
 
 Done when: tests pass; gates for `dirigent-files`; `cargo deny check licenses` (new pins).
 
-## ED11 Fuzzy scorer (own scorer per ED0 decision; Sonnet; M; wave 3; needs: ED0, ED8)
+## ED11 Fuzzy scorer (own scorer per ED0 decision; Sonnet; M; wave 5; needs: ED0, ED8)
 
 Creates: `crates/dirigent-search/src/fuzzy.rs`, `crates/dirigent-search/tests/fuzzy.rs`, `crates/dirigent-search/tests/fixtures/fuzzy/paths.txt` (200 hand-written paths).
 Modifies: `crates/dirigent-search/src/lib.rs` (module line). If the ED0 scorer table chose an external crate, this task instead adds that crate
@@ -187,7 +187,7 @@ Acceptance tests:
 
 Done when: tests pass; gates for `dirigent-search`.
 
-## ED12 Content search with budget, cancellation and batches (Sonnet; L; wave 4; needs: ED8, ED9, ED11)
+## ED12 Content search with budget, cancellation and batches (Sonnet; L; wave 6; needs: ED8, ED9, ED11)
 
 Creates: `crates/dirigent-search/src/{content,budget,cancel}.rs`, `crates/dirigent-search/tests/content.rs`, `crates/dirigent-search/tests/fixtures/content/*` (created by the test, not committed).
 Modifies: `crates/dirigent-search/src/lib.rs`, `crates/dirigent-search/Cargo.toml` (adds `regex` workspace key, pinned `=1.13.2` from ED0; `dirigent-files` for `read_range`/binary check).

@@ -9,7 +9,7 @@ Server tasks live in `crates/dirigent-server/src/files/` and `crates/dirigent-se
 existing router file `crates/dirigent-server/src/router.rs` (route registration only). The auth guard and CSRF check of the existing server
 are reused unchanged; no new unauthenticated route is added (P2-editor-2 section 6 rule 10).
 
-## ED13 Project root registry and request guard (Sonnet; M; wave 4; needs: ED2, ED6)
+## ED13 Project root registry and request guard (Sonnet; M; wave 3; needs: ED2, ED6)
 
 Creates: `crates/dirigent-server/src/files/{mod,roots}.rs`, `crates/dirigent-server/tests/files_roots.rs`.
 Modifies: `crates/dirigent-server/src/lib.rs` (module line), `crates/dirigent-server/src/state.rs` (field `files: FilesState` holding the registry and the index map).
@@ -58,7 +58,7 @@ Acceptance tests:
 
 Done when: tests pass; `cargo clippy -p dirigent-server -- -D warnings`; gates for `dirigent-server`.
 
-## ED15 Preview and download GET handlers (Sonnet; M; wave 5; needs: ED6, ED7, ED9, ED13)
+## ED15 Preview and download GET handlers (Sonnet; M; wave 6; needs: ED6, ED7, ED9, ED13)
 
 Creates: `crates/dirigent-server/src/files/{preview,download,headers}.rs`, `crates/dirigent-server/tests/files_preview.rs`.
 Modifies: `crates/dirigent-server/src/files/mod.rs`, `crates/dirigent-server/src/router.rs` (registers `FILES_PREVIEW` and `FILES_DOWNLOAD`, GET, session cookie only).
@@ -83,7 +83,7 @@ Acceptance tests:
 
 Done when: tests pass; `cargo clippy -p dirigent-server -- -D warnings`; gates for `dirigent-server`.
 
-## ED16 Search endpoints and WebSocket stream (Sonnet; L; wave 5; needs: ED11, ED12, ED8, ED13, ED2)
+## ED16 Search endpoints and WebSocket stream (Sonnet; L; wave 7; needs: ED11, ED12, ED8, ED13, ED2)
 
 Creates: `crates/dirigent-server/src/search/{mod,files,content,stream,cancel}.rs`, `crates/dirigent-server/tests/search_api.rs`.
 Modifies: `crates/dirigent-server/src/router.rs` (registers `SEARCH_FILES`, `SEARCH_CONTENT_START`, `SEARCH_CONTENT_CANCEL`, `SEARCH_INDEX_STATUS`, `SEARCH_INDEX_REBUILD`), `crates/dirigent-server/src/state.rs` (search-stream table).
@@ -109,7 +109,7 @@ Acceptance tests:
 
 Done when: tests pass; `cargo clippy -p dirigent-server -- -D warnings`; gates for `dirigent-server`.
 
-## ED17 Office converter runner (D11, Sonnet; M; wave 5; needs: ED13, ED7, ED2)
+## ED17 Office converter runner (D11, Sonnet; M; wave 4; needs: ED13, ED7, ED2)
 
 Creates: `crates/dirigent-server/src/files/{office,converter}.rs`, `crates/dirigent-server/tests/files_office.rs`, `crates/dirigent-server/tests/fixtures/converter/fake_converter.sh` (test fixture, shell script used only by the test).
 Modifies: `crates/dirigent-server/src/files/mod.rs`, `crates/dirigent-server/src/router.rs` (registers `FILES_OFFICE`, POST with CSRF), `crates/dirigent-server/src/settings.rs` (reads `Settings.files.office_converter`).
@@ -154,7 +154,7 @@ Acceptance tests:
 
 Done when: tests pass; `cargo clippy -p dirigent-server -- -D warnings`; gates for `dirigent-server`.
 
-## ED19 Search and files integration: index wiring and rebuild on project change (Sonnet; M; wave 6; needs: ED13, ED8, ED16)
+## ED19 Search and files integration: index wiring and rebuild on project change (Sonnet; M; wave 8; needs: ED13, ED8, ED16)
 
 Creates: `crates/dirigent-server/src/search/index_map.rs`, `crates/dirigent-server/tests/search_index_wiring.rs`.
 Modifies: `crates/dirigent-server/src/search/mod.rs`, `crates/dirigent-server/src/files/roots.rs` (ED13 file; this task adds the index creation on project registration, nothing else).

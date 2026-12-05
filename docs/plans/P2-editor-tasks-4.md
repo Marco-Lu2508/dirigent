@@ -10,7 +10,7 @@ No JavaScript and no npm (ARCHITECTURE section 5). The only browser-side code is
 come from the WASM editor (ED4) or from the server (ED14 `FILES_HIGHLIGHT` route when the fallback is in use, ED0 verdict).
 Each component file stays under 300 lines.
 
-## ED20 Editor view skeleton with hidden input and keyed rows (Sonnet; L; wave 7; needs: ED1, ED3, ED5, ED2)
+## ED20 Editor view skeleton with hidden input and keyed rows (Sonnet; L; wave 5; needs: ED1, ED3, ED5, ED2)
 
 Creates: `crates/dirigent-ui/src/editor/{mod,viewport}.rs`, `crates/dirigent-ui/tests/editor_view.rs` (wasm-bindgen-test, run in the browser harness of ED29; compiles in CI).
 Modifies: `crates/dirigent-ui/src/lib.rs` (`mod editor;`), `crates/dirigent-ui/Cargo.toml` (adds `dirigent-editor` path dependency, `wasm-bindgen-test` dev-dependency pinned).
@@ -33,7 +33,7 @@ Acceptance tests:
 
 Done when: `cargo check -p dirigent-ui` and `cargo check -p dirigent-ui --target wasm32-unknown-unknown` succeed; `wasm-bindgen-test` run in the browser harness passes; wasm clippy for the UI.
 
-## ED21 Caret, selection and gutter overlays (Haiku; M; wave 7; needs: ED20, ED5)
+## ED21 Caret, selection and gutter overlays (Haiku; M; wave 6; needs: ED20, ED5)
 
 Creates: `crates/dirigent-ui/src/editor/{gutter,cursors,selection}.rs`, `crates/dirigent-ui/tests/editor_overlays.rs`.
 Modifies: `crates/dirigent-ui/src/editor/mod.rs` (mounts the three overlays; ED20 owns the file, this task adds the mount lines only).
@@ -73,7 +73,7 @@ Acceptance tests:
 
 Done when: tests pass (test 1 records the p95 in the commit body); wasm32 check; wasm clippy.
 
-## ED23 Keymap, find bar and replace (Sonnet; M; wave 8; needs: ED5, ED20, ED21)
+## ED23 Keymap, find bar and replace (Sonnet; M; wave 7; needs: ED5, ED20, ED21)
 
 Creates: `crates/dirigent-ui/src/editor/{keys,find_bar}.rs`, `crates/dirigent-ui/tests/editor_keys.rs`.
 Modifies: `crates/dirigent-ui/src/editor/mod.rs` (mounts the find bar, routes key events through `keys::dispatch`).
@@ -94,7 +94,7 @@ Acceptance tests:
 
 Done when: `cargo check -p dirigent-ui` and wasm32 check; browser harness tests pass; wasm clippy.
 
-## ED24 Files browser and preview chooser (Sonnet; L; wave 8; needs: ED14, ED15, ED2)
+## ED24 Files browser and preview chooser (Sonnet; L; wave 7; needs: ED14, ED15, ED2)
 
 Creates: `crates/dirigent-ui/src/files/{mod,preview,preview_markdown,preview_media,preview_office}.rs`, `crates/dirigent-ui/tests/files_ui.rs`.
 Modifies: `crates/dirigent-ui/src/state.rs` (`apply_global` arm for file change events only if ED2 added any; the arm created in ED2 is untouched).
@@ -116,7 +116,7 @@ Acceptance tests:
 
 Done when: `cargo check -p dirigent-ui` and wasm32 check; browser harness tests pass; wasm clippy.
 
-## ED25 Finder overlay and content search panel (Sonnet; L; wave 9; needs: ED16, ED23, ED2)
+## ED25 Finder overlay and content search panel (Sonnet; L; wave 8; needs: ED16, ED23, ED2)
 
 Creates: `crates/dirigent-ui/src/search/{mod,finder,content}.rs`, `crates/dirigent-ui/tests/search_ui.rs`.
 Modifies: `crates/dirigent-ui/src/state.rs` (replaces the ED2 arm `GlobalEvent::Search { .. } => {}` with a dispatch to `search::apply_event`; this task owns that one arm).

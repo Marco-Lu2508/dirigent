@@ -91,8 +91,8 @@ cascade; the message still shows "session removed" from the event text, so no da
 - **Share read scope.** `SHARED_VIEW` renders exactly one session's transcript from the snapshot taken at share time.
   No route under `/share` accepts input, sets a cookie, or reaches the event stream or other sessions. Responses carry
   `Cache-Control: no-store`, the same strict CSP as the app, and `X-Robots-Tag: noindex`.
-- **Rate limit.** `SHARED_VIEW` is limited per client IP: 30 requests per minute, bucket reuses the existing rate limiter
-  in `dirigent-server`. A failed token lookup counts double.
+- **Rate limit.** `SHARED_VIEW` is limited per client IP: 30 requests per minute, bucket uses the server's rate limiter (the existing
+  limiter module is not yet identified; CX3 names it before the route is written). A failed token lookup counts double.
 - **Revocation.** Revoke is immediate: the lookup filters `revoked_at_ms IS NULL AND expires_at_ms > now`.
 - **Snapshot content.** Shared HTML omits tool-call inputs and any path or env text from the store that is marked secret
   by the secrets layer. Redaction is a tested function (CX4), not a regex on output.
@@ -106,14 +106,14 @@ cascade; the message still shows "session removed" from the event text, so no da
 
 ## 9. Budgets (ARCHITECTURE.md section 7) and benchmarks
 
-To be confirmed against section 7 of the architecture document in part 3 of this plan. Working targets:
+Budgets come from [../ARCHITECTURE.md](../ARCHITECTURE.md) section 7, measured by `dirigent-bench`; CI fails on a regression above 10 %.
+Rows that apply here: search across 100,000 sessions p95 < 50 ms (tag filter and mention search must not regress it);
+open a 10 MiB transcript < 300 ms (the export and import paths reuse the transcript model, so they inherit this budget);
+keystroke to render in the composer p95 < 8 ms (snippet picker and mention completion must not add work per keystroke);
+initial WebAssembly payload < 2 MB compressed (the new UI modules are checked against this in CX11).
 
-- Export of a 5,000-message session to Markdown or HTML: under 1 s on the reference host, peak memory under 2x the transcript size.
-- Import of a 5,000-message envelope: under 2 s, streamed line by line.
-- `SESSION_TAGS` and `SESSIONS_BY_TAG` on 100,000 sessions: under 20 ms p95 (the tag index).
-- `MENTION_CANDIDATES`: under 30 ms p95 for 10,000 sessions.
-
-`dirigent-bench` gets one case per target (CX7). A regression over 10% on any of them fails the performance gate.
+Feature-specific targets not in section 7 are proposed, not yet agreed: export or import of a 5,000-message session < 2 s;
+`SESSIONS_BY_TAG` p95 < 20 ms at 100,000 sessions. Open question Q4 asks whether these go into section 7.
 
 ## 10. Risks
 

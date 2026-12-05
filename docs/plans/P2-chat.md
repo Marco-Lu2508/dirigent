@@ -15,7 +15,7 @@ with lossless re-import). Task files: [P2-chat-tasks-1.md](P2-chat-tasks-1.md) (
 - `crates/dirigent-server/src/exports.rs` (214 lines): `ExportStore` writes files under a root with a TTL (`with_ttl`),
   a 64 MiB cap (`ExportError::TooLarge`), and a sweeper. Export is one-way: no import path exists.
 - `crates/dirigent-store/migrations/` holds `0001_initial.sql`, `0002_conversation.sql`, `0003_catalog.sql`. The `sessions`
-  table (0001:3) and the event log (`session_events`-like table with `seq` and `payload TEXT`, 0001:17) are the sources an
+  table (0001:3) and the `events` table (0001:17: `session_id, seq, payload TEXT`, `WITHOUT ROWID`) are the sources an
   import writes into. No tags, quick messages, mentions or share tables exist.
 - `crates/dirigent-store/src/sessions.rs` (536 lines): `insert_session`, `rename_session`, `list_sessions_by(archived)`,
   `get_detail`, `apply_detail_events`. Tags will be a new module, not new methods here (the file is near its budget).

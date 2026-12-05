@@ -134,7 +134,7 @@ impl Repo {
     }
 
     /// `-c user.name=..` and `-c user.email=..` when git has no identity and `author` is given; empty otherwise.
-    async fn identity_flags(&self, author: Option<&GitAuthor>) -> Result<Vec<OsString>, GitError> {
+    pub(crate) async fn identity_flags(&self, author: Option<&GitAuthor>) -> Result<Vec<OsString>, GitError> {
         let var = self.git_raw(args(&["var", "GIT_AUTHOR_IDENT"]), None, false).await?;
         if var.code == Some(0) {
             return Ok(Vec::new());

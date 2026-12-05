@@ -3,9 +3,10 @@
 //! Revisions pass [`check_rev`] and reach git after `--end-of-options`, so they are never read as flags.
 //! Exit status 1 with unmerged paths means the operation stopped on conflicts; that is a result, not a failure.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use dirigent_types::git::OperationKind;
+use dirigent_types::git::{GitAuthor, OperationKind};
 
 use crate::error::GitError;
 use crate::paths::check_rev;
@@ -94,14 +95,20 @@ impl Repo {
 
     /// Merges `spec.rev` into the current branch. Git's editor is off, so the merge commit gets git's default message.
     ///
-    /// A merge that conflicts gives `completed: false` with the unmerged paths.
+    /// A merge that conflicts gives `completed: false` with the unmerged paths. `author` is the identity used
+    /// when the repository has none.
     ///
     /// # Errors
-    /// [`GitError::Conflict`] while an operation is in progress, [`GitError::InvalidInput`] for a bad revision,
-    /// [`GitError::Failed`] for any other failure (hook output included).
-    pub async fn merge(&self, spec: &MergeSpec) -> Result<OperationResult, GitError> {
+    /// [`GitError::Conflict`] while an operation is in progress, [`GitError::InvalidInput`] for a bad revision or
+    /// when no identity is available, [`GitError::Failed`] for any other failure (hook output included).
+    pub async fn merge(
+        &self,
+        spec: &MergeSpec,
+        author: Option<&GitAuthor>,
+    ) -> Result<OperationResult, GitError> {
         self.refuse_if_in_progress().await?;
         check_rev(&spec.rev)?;
+        let identity = self.identity_flags(author).await?;
         let mut items = vec!["merge", "--no-edit"];
         if spec.no_ff {
             items.push("--no-ff");
@@ -111,20 +118,24 @@ impl Repo {
         }
         items.push("--end-of-options");
         items.push(&spec.rev);
-        let raw = self.run_raw(&items, long_spec(&self.runner)).await?;
+        let raw = self.run_identified(identity, &items, long_spec(&self.runner)).await?;
         self.outcome("merge", raw).await
     }
 
     /// Rebases the current branch onto `onto`. A dirty work tree is refused with git's first line as
-    /// [`GitError::Conflict`]; a rebase that stops on a conflict gives `completed: false`.
+    /// [`GitError::Conflict`]; a rebase that stops on a conflict gives `completed: false`. `author` is the identity
+    /// used when the repository has none.
     ///
     /// # Errors
     /// [`GitError::Conflict`] while an operation is in progress or the work tree is dirty,
-    /// [`GitError::InvalidInput`] for a bad revision, [`GitError::Failed`] otherwise.
-    pub async fn rebase(&self, onto: &str) -> Result<OperationResult, GitError> {
+    /// [`GitError::InvalidInput`] for a bad revision or when no identity is available, [`GitError::Failed`] otherwise.
+    pub async fn rebase(&self, onto: &str, author: Option<&GitAuthor>) -> Result<OperationResult, GitError> {
         self.refuse_if_in_progress().await?;
         check_rev(onto)?;
-        let raw = self.run_raw(&["rebase", "--end-of-options", onto], long_spec(&self.runner)).await?;
+        let identity = self.identity_flags(author).await?;
+        let raw = self
+            .run_identified(identity, &["rebase", "--end-of-options", onto], long_spec(&self.runner))
+            .await?;
         if raw.code != Some(0) && raw.stderr.contains("cannot rebase") {
             return Err(GitError::Conflict(first_line(&raw.stderr)));
         }
@@ -132,22 +143,28 @@ impl Repo {
     }
 
     /// Continues operation `op`: `git commit --no-edit` for a merge, `git rebase --continue` for a rebase.
-    /// Refused with [`GitError::Conflict`] and no change while unmerged paths remain.
+    /// Refused with [`GitError::Conflict`] and no change while unmerged paths remain. `author` is the identity
+    /// used when the repository has none.
     ///
     /// # Errors
-    /// [`GitError::InvalidInput`] when `op` is not in progress; [`GitError::Conflict`] with unmerged paths;
-    /// [`GitError::Failed`] otherwise.
-    pub async fn continue_op(&self, op: OperationKind) -> Result<OperationResult, GitError> {
+    /// [`GitError::InvalidInput`] when `op` is not in progress or no identity is available;
+    /// [`GitError::Conflict`] with unmerged paths; [`GitError::Failed`] otherwise.
+    pub async fn continue_op(
+        &self,
+        op: OperationKind,
+        author: Option<&GitAuthor>,
+    ) -> Result<OperationResult, GitError> {
         self.require_state(op).await?;
         let pending = self.unmerged().await?;
         if !pending.is_empty() {
             return Err(GitError::Conflict(format!("{} unresolved path(s)", pending.len())));
         }
+        let identity = self.identity_flags(author).await?;
         let (items, command): (&[&str], &str) = match op {
             OperationKind::Merge => (&["commit", "--no-edit"], "commit"),
             OperationKind::Rebase => (&["rebase", "--continue"], "rebase"),
         };
-        let raw = self.run_raw(items, long_spec(&self.runner)).await?;
+        let raw = self.run_identified(identity, items, long_spec(&self.runner)).await?;
         self.outcome(command, raw).await
     }
 
@@ -168,6 +185,18 @@ impl Repo {
     /// Runs `git <items>` in the repository and returns the raw result, whatever the exit code.
     async fn run_raw(&self, items: &[&str], spec: RunSpec) -> Result<RawOutput, GitError> {
         self.runner.run(self.root(), &args(items), spec).await
+    }
+
+    /// Runs `git <identity> <items>` (the identity flags come first, as `-c` options) and returns the raw result.
+    async fn run_identified(
+        &self,
+        identity: Vec<OsString>,
+        items: &[&str],
+        spec: RunSpec,
+    ) -> Result<RawOutput, GitError> {
+        let mut argv = identity;
+        argv.extend(args(items));
+        self.runner.run(self.root(), &argv, spec).await
     }
 
     /// Refuses with [`GitError::Conflict`] when any operation is in progress.

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use dirigent_git::repo::Repo;
 use dirigent_git::testkit::FixtureRepo;
 use dirigent_git::{GitConfig, GitError, GitRunner, MergeSpec};
-use dirigent_types::git::OperationKind;
+use dirigent_types::git::{GitAuthor, OperationKind};
 use tempfile::TempDir;
 
 /// A runner whose git home is a fresh temporary directory that outlives the test.
@@ -65,7 +65,8 @@ async fn test1_clean_merge_matches_cli_and_flags() {
     let twin = fixture.twin();
     let _ = twin.git(&["merge", "-q", "--no-edit", "feat"]);
     let repo = open(&fixture).await;
-    let result = repo.merge(&MergeSpec { rev: "feat".into(), no_ff: false, squash: false }).await.unwrap();
+    let result =
+        repo.merge(&MergeSpec { rev: "feat".into(), no_ff: false, squash: false }, None).await.unwrap();
     assert!(result.completed);
     assert_eq!(result.conflicts, Vec::<String>::new());
     assert_eq!(tree_of(&fixture, "HEAD"), tree_of(&twin, "HEAD"));
@@ -74,7 +75,8 @@ async fn test1_clean_merge_matches_cli_and_flags() {
     // no_ff on a fast-forwardable branch makes a merge commit with two parents.
     let ff = ff_fixture();
     let repo = open(&ff).await;
-    let result = repo.merge(&MergeSpec { rev: "feat".into(), no_ff: true, squash: false }).await.unwrap();
+    let result =
+        repo.merge(&MergeSpec { rev: "feat".into(), no_ff: true, squash: false }, None).await.unwrap();
     assert!(result.completed);
     let parents = ff.git(&["rev-list", "--parents", "-n1", "HEAD"]);
     assert_eq!(parents.split_whitespace().count(), 3, "{parents}");
@@ -83,7 +85,8 @@ async fn test1_clean_merge_matches_cli_and_flags() {
     let sq = ff_fixture();
     let repo = open(&sq).await;
     let before = sq.git(&["rev-parse", "HEAD"]);
-    let result = repo.merge(&MergeSpec { rev: "feat".into(), no_ff: false, squash: true }).await.unwrap();
+    let result =
+        repo.merge(&MergeSpec { rev: "feat".into(), no_ff: false, squash: true }, None).await.unwrap();
     assert!(result.completed);
     assert_eq!(sq.git(&["rev-parse", "HEAD"]), before);
     assert!(sq.git(&["diff", "--cached", "--name-only"]).contains("b.txt"));
@@ -97,12 +100,14 @@ async fn test2_conflicted_merge_stops_and_second_merge_refuses() {
     let _ = fixture.git(&["merge", "--abort"]);
     ident(&fixture);
     let repo = open(&fixture).await;
-    let result = repo.merge(&MergeSpec { rev: "other".into(), no_ff: false, squash: false }).await.unwrap();
+    let result =
+        repo.merge(&MergeSpec { rev: "other".into(), no_ff: false, squash: false }, None).await.unwrap();
     assert!(!result.completed);
     assert_eq!(result.conflicts, vec!["f.txt".to_string(), "g.txt".to_string()]);
     assert_eq!(repo.operation_state().await.unwrap(), Some(OperationKind::Merge));
 
-    let err = repo.merge(&MergeSpec { rev: "other".into(), no_ff: false, squash: false }).await.unwrap_err();
+    let err =
+        repo.merge(&MergeSpec { rev: "other".into(), no_ff: false, squash: false }, None).await.unwrap_err();
     assert!(matches!(err, GitError::Conflict(_)), "{err:?}");
 }
 
@@ -113,7 +118,7 @@ async fn test3_continue_merge_refuses_unresolved_then_commits() {
     let repo = open(&fixture).await;
     let head_before = fixture.git(&["rev-parse", "HEAD"]);
 
-    let err = repo.continue_op(OperationKind::Merge).await.unwrap_err();
+    let err = repo.continue_op(OperationKind::Merge, None).await.unwrap_err();
     assert!(matches!(err, GitError::Conflict(_)), "{err:?}");
     assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head_before);
     assert_eq!(repo.operation_state().await.unwrap(), Some(OperationKind::Merge));
@@ -121,7 +126,7 @@ async fn test3_continue_merge_refuses_unresolved_then_commits() {
     fixture.write_bytes("f.txt", b"resolved\n");
     fixture.write_bytes("g.txt", b"g resolved\n");
     let _ = fixture.git(&["add", "f.txt", "g.txt"]);
-    let result = repo.continue_op(OperationKind::Merge).await.unwrap();
+    let result = repo.continue_op(OperationKind::Merge, None).await.unwrap();
     assert!(result.completed);
     let parents = fixture.git(&["rev-list", "--parents", "-n1", "HEAD"]);
     assert_eq!(parents.split_whitespace().count(), 3, "{parents}");
@@ -168,7 +173,7 @@ async fn test5_rebase_stops_continues_and_aborts() {
     let repo = open(&fixture).await;
     let original_tip = fixture.git(&["rev-parse", "HEAD"]);
 
-    let result = repo.rebase("main").await.unwrap();
+    let result = repo.rebase("main", None).await.unwrap();
     assert!(!result.completed);
     assert_eq!(result.conflicts, vec!["f.txt".to_string()]);
     assert_eq!(repo.operation_state().await.unwrap(), Some(OperationKind::Rebase));
@@ -176,7 +181,7 @@ async fn test5_rebase_stops_continues_and_aborts() {
     // Resolving to text that differs from `feat2`'s base makes the second commit conflict too.
     fixture.write_bytes("f.txt", b"resolved\n");
     let _ = fixture.git(&["add", "f.txt"]);
-    let result = repo.continue_op(OperationKind::Rebase).await.unwrap();
+    let result = repo.continue_op(OperationKind::Rebase, None).await.unwrap();
     assert!(!result.completed, "second commit must stop again");
     assert_eq!(result.conflicts, vec!["f.txt".to_string()]);
     assert_eq!(repo.operation_state().await.unwrap(), Some(OperationKind::Rebase));
@@ -188,13 +193,13 @@ async fn test5_rebase_stops_continues_and_aborts() {
     // Completing path: resolve each stop, continue until git finishes the rebase.
     let fixture = rebase_fixture();
     let repo = open(&fixture).await;
-    assert!(!repo.rebase("main").await.unwrap().completed);
+    assert!(!repo.rebase("main", None).await.unwrap().completed);
     fixture.write_bytes("f.txt", b"resolved\n");
     let _ = fixture.git(&["add", "f.txt"]);
-    assert!(!repo.continue_op(OperationKind::Rebase).await.unwrap().completed);
+    assert!(!repo.continue_op(OperationKind::Rebase, None).await.unwrap().completed);
     fixture.write_bytes("f.txt", b"final\n");
     let _ = fixture.git(&["add", "f.txt"]);
-    let done = repo.continue_op(OperationKind::Rebase).await.unwrap();
+    let done = repo.continue_op(OperationKind::Rebase, None).await.unwrap();
     assert!(done.completed, "{done:?}");
     assert_eq!(repo.operation_state().await.unwrap(), None);
     assert_eq!(fixture.git(&["show", "HEAD:f.txt"]), "final\n");
@@ -206,7 +211,7 @@ async fn test7_rebase_refuses_dirty_work_tree_with_git_message() {
     let repo = open(&fixture).await;
     let tip = fixture.git(&["rev-parse", "HEAD"]);
     fixture.write_bytes("f.txt", b"dirty\n");
-    let err = repo.rebase("main").await.unwrap_err();
+    let err = repo.rebase("main", None).await.unwrap_err();
     match err {
         GitError::Conflict(msg) => assert!(msg.contains("cannot rebase"), "{msg}"),
         other => panic!("expected Conflict, got {other:?}"),
@@ -221,9 +226,10 @@ async fn test6_bad_revisions_and_failing_hook() {
     let repo = open(&fixture).await;
     let head_before = fixture.git(&["rev-parse", "HEAD"]);
     for bad in ["--abort", "a b"] {
-        let err = repo.merge(&MergeSpec { rev: bad.into(), no_ff: false, squash: false }).await.unwrap_err();
+        let err =
+            repo.merge(&MergeSpec { rev: bad.into(), no_ff: false, squash: false }, None).await.unwrap_err();
         assert!(matches!(err, GitError::InvalidInput(_)), "{bad}: {err:?}");
-        let err = repo.rebase(bad).await.unwrap_err();
+        let err = repo.rebase(bad, None).await.unwrap_err();
         assert!(matches!(err, GitError::InvalidInput(_)), "{bad}: {err:?}");
     }
     assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head_before);
@@ -233,9 +239,105 @@ async fn test6_bad_revisions_and_failing_hook() {
     let hook = fixture.root().join(".git/hooks/pre-merge-commit");
     std::fs::write(&hook, "#!/bin/sh\necho HOOK-REFUSED\nexit 1\n").unwrap();
     std::process::Command::new("chmod").arg("+x").arg(&hook).status().unwrap();
-    let err = repo.merge(&MergeSpec { rev: "feat".into(), no_ff: false, squash: false }).await.unwrap_err();
+    let err =
+        repo.merge(&MergeSpec { rev: "feat".into(), no_ff: false, squash: false }, None).await.unwrap_err();
     match err {
         GitError::Failed { stderr, .. } => assert!(stderr.contains("HOOK-REFUSED"), "{stderr}"),
         other => panic!("expected Failed, got {other:?}"),
     }
+}
+
+/// Settings author used when the repository has no identity of its own.
+fn settings_author() -> GitAuthor {
+    GitAuthor { name: "Settings Author".into(), email: "settings@example.invalid".into() }
+}
+
+/// Removes the repository-local identity that [`ident`] sets, so only the runner's environment is left.
+fn unident(fixture: &FixtureRepo) {
+    let _ = fixture.git(&["config", "--unset", "user.name"]);
+    let _ = fixture.git(&["config", "--unset", "user.email"]);
+}
+
+#[tokio::test]
+async fn test8_merge_without_identity_needs_settings_author() {
+    let fixture = diverged_fixture();
+    unident(&fixture);
+    let repo = open(&fixture).await;
+    let head_before = fixture.git(&["rev-parse", "HEAD"]);
+
+    let spec = MergeSpec { rev: "feat".into(), no_ff: false, squash: false };
+    let err = repo.merge(&spec, None).await.unwrap_err();
+    match &err {
+        GitError::InvalidInput(msg) => assert_eq!(msg, "Set your name and e-mail in Settings > Git"),
+        other => panic!("expected InvalidInput, got {other:?}"),
+    }
+    assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head_before);
+    assert_eq!(repo.operation_state().await.unwrap(), None);
+    assert!(!fixture.root().join(".git/MERGE_HEAD").exists());
+
+    let result = repo.merge(&spec, Some(&settings_author())).await.unwrap();
+    assert!(result.completed, "{result:?}");
+    assert_eq!(fixture.git(&["log", "-1", "--format=%an%ae"]), "Settings Authorsettings@example.invalid\n");
+    assert_eq!(fixture.git(&["rev-list", "--parents", "-n1", "HEAD"]).split_whitespace().count(), 3);
+}
+
+#[tokio::test]
+async fn test9_continue_merge_without_identity_uses_settings_author() {
+    // conflicted_merge sets no local identity, so the repository has none and the runner has no global one.
+    let fixture = FixtureRepo::conflicted_merge();
+    let repo = open(&fixture).await;
+    let head_before = fixture.git(&["rev-parse", "HEAD"]);
+
+    fixture.write_bytes("f.txt", b"resolved\n");
+    fixture.write_bytes("g.txt", b"g resolved\n");
+    let _ = fixture.git(&["add", "f.txt", "g.txt"]);
+    let err = repo.continue_op(OperationKind::Merge, None).await.unwrap_err();
+    assert!(matches!(err, GitError::InvalidInput(ref m) if m.contains("Settings > Git")), "{err:?}");
+    assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head_before);
+    assert_eq!(repo.operation_state().await.unwrap(), Some(OperationKind::Merge));
+
+    let result = repo.continue_op(OperationKind::Merge, Some(&settings_author())).await.unwrap();
+    assert!(result.completed, "{result:?}");
+    assert_eq!(fixture.git(&["log", "-1", "--format=%an%ae"]), "Settings Authorsettings@example.invalid\n");
+    assert_eq!(repo.operation_state().await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn test10_rebase_without_identity_uses_settings_author() {
+    let fixture = rebase_fixture();
+    unident(&fixture);
+    let repo = open(&fixture).await;
+    let tip = fixture.git(&["rev-parse", "HEAD"]);
+
+    let err = repo.rebase("main", None).await.unwrap_err();
+    assert!(matches!(err, GitError::InvalidInput(ref m) if m.contains("Settings > Git")), "{err:?}");
+    assert_eq!(fixture.git(&["rev-parse", "HEAD"]), tip);
+    assert_eq!(repo.operation_state().await.unwrap(), None);
+
+    let stopped = repo.rebase("main", Some(&settings_author())).await.unwrap();
+    assert!(!stopped.completed);
+    assert_eq!(repo.operation_state().await.unwrap(), Some(OperationKind::Rebase));
+
+    fixture.write_bytes("f.txt", b"resolved\n");
+    let _ = fixture.git(&["add", "f.txt"]);
+    assert!(!repo.continue_op(OperationKind::Rebase, Some(&settings_author())).await.unwrap().completed);
+    fixture.write_bytes("f.txt", b"final\n");
+    let _ = fixture.git(&["add", "f.txt"]);
+    let done = repo.continue_op(OperationKind::Rebase, Some(&settings_author())).await.unwrap();
+    assert!(done.completed, "{done:?}");
+    // The replayed commit keeps its author; the committer is the identity the rebase ran with.
+    assert_eq!(fixture.git(&["log", "-1", "--format=%cn%ce"]), "Settings Authorsettings@example.invalid\n");
+    assert_eq!(repo.operation_state().await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn test11_repository_identity_beats_settings_author() {
+    let fixture = diverged_fixture();
+    ident(&fixture);
+    let repo = open(&fixture).await;
+
+    let spec = MergeSpec { rev: "feat".into(), no_ff: false, squash: false };
+    let result = repo.merge(&spec, Some(&settings_author())).await.unwrap();
+    assert!(result.completed, "{result:?}");
+    assert_eq!(fixture.git(&["log", "-1", "--format=%an%ae"]), "Tt@example.invalid\n");
 }

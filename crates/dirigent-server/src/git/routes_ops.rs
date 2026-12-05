@@ -58,7 +58,8 @@ async fn merge(
     let _guard = state.git.lock(&resolved.root).await;
     require_trusted(&state, &resolved.repo).await?;
     let spec = MergeSpec { rev: req.rev, no_ff: req.no_ff, squash: req.squash };
-    let result = resolved.repo.merge(&spec).await?;
+    let author = state.settings.get().git.author.clone();
+    let result = resolved.repo.merge(&spec, author.as_ref()).await?;
     super::error::audit("merge", &resolved.root, &format!("conflicts={}", result.conflicts.len()));
     state.git.notify(&resolved.root, OPERATION);
     Ok(Json(operation_response(&state, &resolved.repo, result).await?))
@@ -72,7 +73,8 @@ async fn rebase(
     let resolved = resolve(&state, &req.repo).await?;
     let _guard = state.git.lock(&resolved.root).await;
     require_trusted(&state, &resolved.repo).await?;
-    let result = resolved.repo.rebase(&req.onto).await?;
+    let author = state.settings.get().git.author.clone();
+    let result = resolved.repo.rebase(&req.onto, author.as_ref()).await?;
     super::error::audit("rebase", &resolved.root, &format!("conflicts={}", result.conflicts.len()));
     state.git.notify(&resolved.root, OPERATION);
     Ok(Json(operation_response(&state, &resolved.repo, result).await?))
@@ -100,7 +102,8 @@ async fn continue_op(
     let resolved = resolve(&state, &req.repo).await?;
     let _guard = state.git.lock(&resolved.root).await;
     require_trusted(&state, &resolved.repo).await?;
-    let result = resolved.repo.continue_op(req.operation).await?;
+    let author = state.settings.get().git.author.clone();
+    let result = resolved.repo.continue_op(req.operation, author.as_ref()).await?;
     super::error::audit("continue", &resolved.root, &format!("conflicts={}", result.conflicts.len()));
     state.git.notify(&resolved.root, OPERATION);
     Ok(Json(operation_response(&state, &resolved.repo, result).await?))

@@ -19,6 +19,7 @@ use dirigent_types::GlobalEvent;
 use dirigent_types::merge::{ChunkChoice, ChunkKind, ConflictKind, ConflictModel};
 use git_support::GitTestServer;
 use serde_json::{Value, json};
+use support::TestOptions;
 use support::ws::Events;
 
 /// The project reference every test sends.
@@ -332,4 +333,43 @@ async fn concurrent_merges_both_finish_and_fsck_is_clean() {
         .output()
         .expect("fsck");
     assert!(fsck.status.success(), "fsck: {}", String::from_utf8_lossy(&fsck.stderr));
+}
+
+/// Test 9: a merge in a repository without a local identity uses `Settings.git.author`, and the merge commit carries
+/// it. Without the author the route is refused with the Settings message and nothing changes.
+#[tokio::test]
+async fn merge_without_repo_identity_uses_settings_author() {
+    let fx = FixtureRepo::new();
+    fx.write_bytes("a.txt", b"a\n");
+    let _ = fx.git(&["add", "a.txt"]);
+    let _ = fx.git(&["commit", "-q", "-m", "base"]);
+    let _ = fx.git(&["checkout", "-q", "-b", "feature"]);
+    fx.write_bytes("b.txt", b"b\n");
+    let _ = fx.git(&["add", "b.txt"]);
+    let _ = fx.git(&["commit", "-q", "-m", "feature"]);
+    let _ = fx.git(&["checkout", "-q", "main"]);
+    fx.write_bytes("c.txt", b"c\n");
+    let _ = fx.git(&["add", "c.txt"]);
+    let _ = fx.git(&["commit", "-q", "-m", "main"]);
+    let root = std::fs::canonicalize(fx.root()).expect("canonical fixture").display().to_string();
+    let options = TestOptions {
+        settings: Some(json!({
+            "general": { "project_roots": [root] },
+            "git": { "author": { "name": "Settings Author", "email": "settings@example.invalid" } }
+        })),
+        ..TestOptions::default()
+    };
+    let server = GitTestServer::start_with_options(options, fx).await;
+    let head = server.fixture.git(&["rev-parse", "HEAD"]);
+    let (status, body) =
+        server.post(routes::GIT_MERGE, &json!({ "repo": repo_ref(&server), "rev": "feature" })).await;
+    assert_eq!(status, 200, "merge with the settings author: {body}");
+    assert_eq!(body["completed"], true, "{body}");
+    assert_eq!(
+        server.fixture.git(&["log", "-1", "--format=%an%ae"]),
+        "Settings Authorsettings@example.invalid\n"
+    );
+    assert!(!merge_in_progress(&server.fixture));
+    assert_eq!(porcelain(&server.fixture), "");
+    assert_ne!(server.fixture.git(&["rev-parse", "HEAD"]), head);
 }

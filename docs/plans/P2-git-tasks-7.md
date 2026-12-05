@@ -75,7 +75,7 @@ Done when: tests pass; wasm check of `dirigent-ui`; UI gates.
 
 ## GIT32 Merge editor component (Sonnet; L; wave 3; needs GIT25, GIT26, GIT31)
 
-Modifies: `crates/dirigent-ui/src/git/merge/{mod,panes}.rs`, `crates/dirigent-ui/style/merge.css`. Creates: `crates/dirigent-ui/src/git/merge/rows.rs` ... **declared by GIT25 as a stub** (GIT25's file list names `merge/{mod,state,panes,scroll}.rs` only): the pure row builders therefore live in a `pub(crate) mod vm` block at the top of `panes.rs`.
+Modifies: `crates/dirigent-ui/src/git/merge/{mod,panes}.rs`, `crates/dirigent-ui/style/merge.css`. Creates: `crates/dirigent-ui/tests/merge_editor_vm.rs`. The pure row builders live in a `pub(crate) mod vm` block at the top of `panes.rs` (no extra files).
 Behaviour: `MergeEditor(ctx, path)` loads `git/conflict/model` (through GIT25's `api::conflict_model`) into a `RwSignal<Load<ConflictModel>>`; when `whole_file_only` is `Some(reason)` it shows the reason text and three buttons from `ConflictSide`
 (`Keep ours`, `Keep theirs`, `Delete file`, the first two hidden for `DeleteConflict` where the side that deleted it is a "Keep deleted" button), each calling `git/conflict/side`. Otherwise it builds a `MergeState` (GIT31) and shows:
 
@@ -91,7 +91,7 @@ Acceptance tests (native):
 1. `column_len` for each pane of a three-chunk model equals the sum of `pane_lines` lengths; `column_rows(.., 0..column_len)` concatenates to the same lines; a range in the middle returns the right slice with correct 1-based line numbers; a 20,000-line model returns 60 rows for a 60-row range in under 100 ms.
 2. `kind_label` for the five kinds; `gutter_buttons` for a Conflict chunk lists ours, theirs, both x2 (and base when `show_base`), exactly one has `pressed` for the current choice (`Auto` presses none).
 3. `request_resolve` JSON equals the golden body of `GitConflictResolveRequest`; `key_action("n", false)` is next, `("p", false)` previous, `("1", false)` take ours, `("z", true)` redo, `("q", false)` none.
-4. Flow test (`tests/merge_flow.rs` extended by this task, a second file `tests/merge_editor_vm.rs` instead to keep GIT31 the owner of the first): loads the `conflicted_merge` model JSON written by the test, drives `MergeState` through "take theirs" for the one conflict, and the request body built by `request_resolve` carries exactly `composed().text` and the model token.
+4. Flow test (`crates/dirigent-ui/tests/merge_editor_vm.rs`, created by this task; `merge_flow.rs` stays GIT31's): loads the `conflicted_merge` model JSON written by the test, drives `MergeState` through "take theirs" for the one conflict, and the request body built by `request_resolve` carries exactly `composed().text` and the model token.
 5. Source test: `merge/*.rs` contain no `inner_html`; the textarea is the only `<textarea>`.
 6. `just ui-build` succeeds; wasm clippy passes; the WebAssembly size delta of GIT25 to GIT32 together is reported in the PR (target under 120 KiB compressed for the git UI, [P2-git-4.md](P2-git-4.md) section 10).
 7. `[M]` return `base` lines for the Theirs pane of a `TheirsOnly` chunk: tests 1 and 4 of GIT31 and test 1 here fail. `[M]` press no button for the current choice: test 2 fails.

@@ -4,13 +4,13 @@ Design: [P4-integ.md](P4-integ.md) (D2 polling, D3 token, D7 bridge, section 3 s
 Rules: [tasks-1](P4-integ-tasks-1.md) "Rules for every task". Previous: [tasks-2](P4-integ-tasks-2.md) (PI3-PI9).
 Next: [tasks-4](P4-integ-tasks-4.md) (PI15-PI20, CLI). Tasks here: PI10-PI14.
 
-## PI10 Store: forge accounts, task source (Haiku; S; wave 5; needs PI0)
+## PI10 Store: forge accounts, task source (Haiku; S; wave 1; needs PI0)
 
 Verified in `crates/dirigent-store/src/secrets.rs` (a067fea): `SecretStore::{open, put, get, delete, names}` take
-`scope: &str, name: &str`; `get` returns `Zeroizing<Vec<u8>>`. Migration directory and the task row type are not yet read:
-`verify in PI10` for the migration file naming and the `Task` struct location (`grep -rn "struct Task" crates/dirigent-store`).
+`scope: &str, name: &str`; `get` returns `Zeroizing<Vec<u8>>`. Migration directory verified: last existing file `0003_catalog.sql`, so this is `0004`. The `Task` struct location is
+`verify in PI10` (`grep -rn "struct Task" crates/dirigent-store`).
 
-Creates: `crates/dirigent-store/migrations/<next>_forge_usage.sql` (name verified in PI10), `crates/dirigent-store/src/forge_accounts.rs`,
+Creates: `crates/dirigent-store/migrations/0004_forge_accounts.sql`, `crates/dirigent-store/src/forge_accounts.rs`,
 `crates/dirigent-store/tests/forge_accounts.rs`.
 Modifies: `crates/dirigent-store/src/lib.rs` (module declaration), the `Task` row type (adds `source: Option<String>` holding
 JSON `ForgeSource { forge, kind, number, url }`; nullable, so existing rows stay valid).
@@ -30,9 +30,9 @@ Acceptance tests:
 4. A `forge_accounts` row contains no column whose name matches `token`, `secret` or `password` (checked via `PRAGMA table_info`).
 5. `[M]` store the token in the `forge_accounts` row: test 4 fails.
 
-Done when: tests pass; gates for `dirigent-store`. Model: Haiku. Wave 5.
+Done when: tests pass; gates for `dirigent-store`. Model: Haiku. Wave 1.
 
-## PI11 Server forge module: routes, token set, redaction (Sonnet; M; wave 5; needs PI3, PI10)
+## PI11 Server forge module: routes, token set, redaction (Sonnet; M; wave 4; needs PI3, PI10)
 
 Why Sonnet: the route layer carries the token boundary and CSRF on writes (protocol and auth). Sonnet by the model rule for
 protocol cores.
@@ -70,9 +70,9 @@ Acceptance tests:
    from the stub.
 6. `[M]` return `ForgeError::Unauthorized`'s body in the 401 response: test 4 fails (body must be empty).
 
-Done when: tests pass; gates for `dirigent-server`. Model: Sonnet. Wave 5.
+Done when: tests pass; gates for `dirigent-server`. Model: Sonnet. Wave 4.
 
-## PI12 Polling with conditional requests and budget (Sonnet; M; wave 6; needs PI11)
+## PI12 Polling with conditional requests and budget (Sonnet; M; wave 5; needs PI11)
 
 Why Sonnet: a concurrency core (one polling task per forge, shared state, cancellation on remove).
 
@@ -99,9 +99,9 @@ Acceptance tests (paused tokio clock):
 6. `[M]` remove the `If-None-Match` header: test 2 fails.
 7. `[M]` set the floor to 10 s: test 1 fails (more requests than three).
 
-Done when: tests pass; gates for `dirigent-server`. Model: Sonnet. Wave 6.
+Done when: tests pass; gates for `dirigent-server`. Model: Sonnet. Wave 5.
 
-## PI13 UI forge pane (Haiku; L; wave 7; needs PI11, PI12, PI0 `apply_global` arm)
+## PI13 UI forge pane (Haiku; L; wave 6; needs PI11, PI12, PI0 `apply_global` arm)
 
 Creates: `crates/dirigent-ui/src/forge/mod.rs`, `crates/dirigent-ui/src/forge/accounts.rs` (add, remove, token set form),
 `crates/dirigent-ui/src/forge/lists.rs` (issues, pulls, checks tables), `crates/dirigent-ui/src/forge/merge.rs`
@@ -131,9 +131,9 @@ Acceptance tests:
 5. `[M]` send `FORGE_MERGE` on the first click: test 2 fails.
 
 Done when: tests pass; gates for `dirigent-ui`; the `dirigent-bench` UI budget (ARCHITECTURE section 7) is re-run and recorded.
-Model: Haiku. Wave 7.
+Model: Haiku. Wave 6.
 
-## PI14 MA-04 bridge: forge item to task, opt-in auto-pickup (Sonnet; M; wave 8; needs PI10, PI11, PI12)
+## PI14 MA-04 bridge: forge item to task, opt-in auto-pickup (Sonnet; M; wave 6; needs PI10, PI11, PI12)
 
 Why Sonnet: it touches the MA-04 task lifecycle, which is a concurrency and approval boundary.
 
@@ -162,7 +162,7 @@ Acceptance tests:
 5. Pickup code has no call to `merge_pull` (a grep test over `pickup.rs` fails if it finds `merge_pull` or `create_comment`).
 6. `[M]` check out the PR branch in the main worktree: test 4 fails.
 
-Done when: tests pass; gates for `dirigent-server`. Model: Sonnet. Wave 8.
+Done when: tests pass; gates for `dirigent-server`. Model: Sonnet. Wave 6.
 
 ## Part 3 notes
 

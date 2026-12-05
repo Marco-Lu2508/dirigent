@@ -9,7 +9,7 @@ Verified at a067fea: `crates/dirigent-server/src/main.rs` uses `cli::agents::{Ag
 is in the workspace (version 0.30.0). `dirigent-protocol::ws` has `ServerMessage` and `ClientMessage`; the streaming event is
 `ServerMessage`, with no new event type (PI0). `crates/dirigent-cli` does not exist yet: PI15 creates it.
 
-## PI15 CLI crate shell, config, exit codes, token file (Haiku; M; wave 5; needs PI0)
+## PI15 CLI crate shell, config, exit codes, token file (Haiku; M; wave 2; needs PI0)
 
 Creates: `crates/dirigent-cli/Cargo.toml`, `crates/dirigent-cli/src/{main,config,exit,token}.rs`,
 `crates/dirigent-cli/tests/config.rs`, `crates/dirigent-cli/tests/exit_codes.rs`.
@@ -38,9 +38,9 @@ Acceptance tests:
 7. `cargo clippy -p dirigent-cli --all-targets -- -D warnings` passes; `cargo deny check` passes for new deps.
 8. `[M]` accept the token from a `--token` argument: test 1 fails (the parser must reject the flag, asserted by a parse error).
 
-Done when: tests pass; gates for `dirigent-cli`. Model: Haiku. Wave 5.
+Done when: tests pass; gates for `dirigent-cli`. Model: Haiku. Wave 2.
 
-## PI16 `dirigent ask`: prompt, stdin, text and NDJSON output (Sonnet; M; wave 6; needs PI15)
+## PI16 `dirigent ask`: prompt, stdin, text and NDJSON output (Sonnet; M; wave 3; needs PI15)
 
 Why Sonnet: the streaming loop maps server events to output and exit codes; a protocol boundary.
 
@@ -74,9 +74,9 @@ Acceptance tests (stub server, no network):
 6. No prompt and terminal stdin gives exit `2` (tested through an injected `is_terminal` boolean in `Config`).
 7. `[M]` write progress to stdout instead of stderr: test 1 fails (stdout must equal the text only).
 
-Done when: tests pass; gates for `dirigent-cli`. Model: Sonnet (streaming protocol boundary). Wave 6.
+Done when: tests pass; gates for `dirigent-cli`. Model: Sonnet (streaming protocol boundary). Wave 3.
 
-## PI17 `dirigent ask` against the real server: smoke test script (Haiku; S; wave 7; needs PI16, PI11)
+## PI17 `dirigent ask` against the real server: smoke test script (Haiku; S; wave 5; needs PI16, PI11)
 
 Creates: `crates/dirigent-cli/tests/e2e_ask.rs` (ignored by default; runs with `--ignored` and an env `DIRIGENT_E2E_URL`
 and `DIRIGENT_E2E_TOKEN_FILE`; uses the fake agent `dirigent-fake-agent`, verified in the workspace members list),
@@ -92,9 +92,9 @@ Acceptance tests:
 2. The script exits `2` when `DIRIGENT_E2E_URL` points at a non-loopback host.
 3. `[M]` remove the loopback check in the script: test 2 fails.
 
-Done when: test 1 passes on a developer machine; test 2 passes in CI. Model: Haiku. Wave 7.
+Done when: test 1 passes on a developer machine; test 2 passes in CI. Model: Haiku. Wave 5.
 
-## PI18 `dirigent attach`: replay from the sequence cursor (Sonnet; M; wave 7; needs PI16)
+## PI18 `dirigent attach`: replay from the sequence cursor (Sonnet; M; wave 4; needs PI16)
 
 Why Sonnet: reconnection and cursor replay are a concurrency and ordering core, the same contract as the browser (ARCHITECTURE 3.1).
 
@@ -119,9 +119,9 @@ Acceptance tests (stub server):
 5. Ctrl-C (simulated via a cancellation token in tests) gives exit `0` and no further requests.
 6. `[M]` reset the cursor to 0 on reconnect: test 2 fails (events 1..4 reprinted).
 
-Done when: tests pass; gates for `dirigent-cli`. Model: Sonnet. Wave 7.
+Done when: tests pass; gates for `dirigent-cli`. Model: Sonnet. Wave 4.
 
-## PI19 CLI help, man-style docs and README section (Haiku; S; wave 8; needs PI16, PI18)
+## PI19 CLI help, man-style docs and README section (Haiku; S; wave 5; needs PI16, PI18)
 
 Creates: `crates/dirigent-cli/README.md` (usage with the piped `git diff` example and the exit code table), `docs/cli.md`
 (one page: exit codes, env vars, token file rules, what the CLI does not do: no pairing, no operator commands).
@@ -135,9 +135,9 @@ Acceptance tests:
 3. Every link in the new docs resolves (the repo link checker, `just docs-links`, verified in PI19).
 4. `[M]` change an exit code in the docs table: test 2 fails.
 
-Done when: tests pass; gates for `dirigent-cli`; link check passes. Model: Haiku. Wave 8.
+Done when: tests pass; gates for `dirigent-cli`; link check passes. Model: Haiku. Wave 5.
 
-## PI20 CLI and server release check: operator commands stay on the server (Haiku; S; wave 8; needs PI15, PI16)
+## PI20 CLI and server release check: operator commands stay on the server (Haiku; S; wave 4; needs PI15, PI16)
 
 Creates: `crates/dirigent-cli/tests/layering.rs`.
 Modifies: none (the check is a test).
@@ -152,7 +152,7 @@ Acceptance tests:
 2. `dirigent-server --help` lists `healthcheck`, `token`, `agents`.
 3. `[M]` add `dirigent-server` as a dependency of `dirigent-cli`: test 1 fails.
 
-Done when: tests pass; gates for `dirigent-cli` and `dirigent-server`. Model: Haiku. Wave 8.
+Done when: tests pass; gates for `dirigent-cli` and `dirigent-server`. Model: Haiku. Wave 4.
 
 ## Part 4 notes
 

@@ -105,8 +105,9 @@ Behaviour: `Cargo.toml` depends on `dirigent-types`, `reqwest`, `tokio` (feature
   `ForgeToken::hint(&self) -> String` returns the last four characters prefixed by `…` (for the UI), or `…` when the
   token is shorter than eight characters.
 - `model.rs`: re-export of the PI0 types plus `Page<T> { items: Vec<T>, truncated: bool }`.
-- `lib.rs`: `#![forbid(unsafe_code)]`, `pub enum ForgeKind` re-export, module declarations (`base_url`, `client` and the
-  four adapters are declared as empty modules with `//!` docs, filled by PI2-PI7).
+- `lib.rs`: `#![forbid(unsafe_code)]`, `pub enum ForgeKind` re-export, module declarations for `base_url`, `bucket`, `client`, `paging`,
+  `github`, `gitlab`, `gitea`, `forgejo` (empty modules with `//!` docs, filled by PI2-PI7), and the `Forge` trait declaration
+  with the seven `async fn` signatures of D6 (no impls here). `lib.rs` is owned by PI1 only; later tasks never edit it.
 
 Acceptance tests:
 
@@ -124,10 +125,10 @@ Acceptance tests:
 
 Done when: tests pass; gates for `dirigent-forge`. Model: Haiku. Wave 1.
 
-## PI2 Base URL validator, SSRF rules (Haiku; M; wave 1; needs PI1)
+## PI2 Base URL validator, SSRF rules (Haiku; M; wave 2; needs PI1)
 
 Creates: `crates/dirigent-forge/src/base_url.rs`, `crates/dirigent-forge/tests/base_url.rs`.
-Modifies: `crates/dirigent-forge/src/lib.rs` (module already declared).
+Modifies: none (`base_url` is declared by PI1).
 
 Behaviour: `pub fn validate(input: &str, policy: &UrlPolicy, resolver: &dyn Resolver) -> Result<Resolved, ForgeError>`.
 `Resolver` is a trait `fn resolve(&self, host: &str, port: u16) -> Result<Vec<IpAddr>, std::io::Error>` (synchronous, the
@@ -163,4 +164,4 @@ Acceptance tests:
 8. Robustness: 500 seeded random strings (splitmix) and the empty string never panic (`Ok` or `Err`).
 9. `[M]` remove the "every address must be public" loop (check only the first address): test 3 fails.
 
-Done when: tests pass; gates for `dirigent-forge`. Model: Haiku (security rule, no concurrency). Wave 1.
+Done when: tests pass; gates for `dirigent-forge`. Model: Haiku (security rule, no concurrency). Wave 2.

@@ -32,6 +32,8 @@ pub enum Panel {
     Admin,
     /// Settings.
     Settings,
+    /// The Git panel: changes, log, branches, stashes and worktrees.
+    Git,
 }
 
 /// What the activity badge shows for a session.
@@ -130,6 +132,8 @@ pub struct AppState {
     pub catalog: AgentsState,
     /// History index revision.
     pub history: HistoryState,
+    /// Git repository state of the Git panel.
+    pub git: crate::git::state::GitState,
 }
 
 /// What the browser glue must do after a server message.
@@ -314,7 +318,7 @@ impl AppState {
             GlobalEvent::HistoryChanged { revision } => self.history.apply_revision(*revision),
             GlobalEvent::Catalog(catalog) => self.catalog.apply_catalog(catalog),
             GlobalEvent::Agent(agent) => self.catalog.apply_agent(agent),
-            GlobalEvent::Git(_) => {}
+            GlobalEvent::Git(event) => return self.git.apply_event(event),
         }
         Action::None
     }
@@ -582,6 +586,37 @@ mod tests {
 
     fn global(seq: u64, event: GlobalEvent) -> ServerMessage {
         ServerMessage::Global { seq, event }
+    }
+
+    #[test]
+    fn a_git_event_marks_the_git_state_stale() {
+        let mut state = bootstrapped(4);
+        state.git.status = Some(dirigent_types::RepoStatus {
+            root: "/r".to_owned(),
+            head: dirigent_types::HeadInfo {
+                branch: None,
+                oid: None,
+                detached: false,
+                unborn: false,
+                upstream: None,
+                ahead: None,
+                behind: None,
+            },
+            entries: Vec::new(),
+            operation: None,
+            truncated: false,
+            revision: 0,
+        });
+        let event = dirigent_types::GitEvent::Changed {
+            root: "/r".to_owned(),
+            head: true,
+            index: false,
+            refs: false,
+            operation: false,
+            revision: 2,
+        };
+        assert_eq!(state.on_server_message(global(5, GlobalEvent::Git(event))), Action::None);
+        assert!(state.git.stale);
     }
 
     #[test]

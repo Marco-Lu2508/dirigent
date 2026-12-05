@@ -14,6 +14,7 @@ use crate::agents::view::AgentsPage;
 use crate::api::post_empty;
 use crate::composer::Composer;
 use crate::fork_banner::ForkBanner;
+use crate::git::GitPanel;
 use crate::history::view::HistoryPage;
 use crate::panel_activity::ActivityPanel;
 use crate::panel_projects::ProjectsPanel;
@@ -172,10 +173,29 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                         Panel::History => view! { <HistoryPage ctx=ctx /> }.into_any(),
                         Panel::Admin => view! { <AdminPage ctx=ctx /> }.into_any(),
                         Panel::Settings => view! { <SettingsPanel ctx=ctx /> }.into_any(),
+                        Panel::Git => view! { <GitPanel ctx=ctx /> }.into_any(),
                     }}
                 </section>
             </div>
         </div>
+    }
+}
+
+/// The Git tab of the navigation bar, with the number of changed files of the selected repository.
+fn git_tab(ctx: Ctx) -> impl IntoView {
+    let selected = move || ctx.state.with(|s| s.panel) == Panel::Git;
+    view! {
+        <button
+            type="button"
+            class="nav-tab"
+            aria-current=move || if selected() { "page" } else { "false" }
+            on:click=move |_| ctx.state.update(|s| s.panel = Panel::Git)
+        >
+            "Changes"
+            <Show when=move || ctx.state.with(|s| s.git.changed_count() > 0)>
+                <span class="nav-badge">{move || ctx.state.with(|s| s.git.changed_count())}</span>
+            </Show>
+        </button>
     }
 }
 
@@ -206,6 +226,7 @@ fn Nav(ctx: Ctx) -> impl IntoView {
                 </span>
             </Show>
             {tab(Panel::Projects, "Projects")}
+            {git_tab(ctx)}
             {tab(Panel::Agents, "Agents")}
             {tab(Panel::History, "History")}
             {tab(Panel::Admin, "Admin")}

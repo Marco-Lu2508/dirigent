@@ -26,10 +26,13 @@ const CASES: [&str; 10] = [
 /// Number of generated triples.
 const GENERATED: u64 = 60;
 
-/// Documented exceptions of the generated comparison (not root-caused yet): for these seeds both `merge3` and git report
-/// conflicts, but the marker blocks differ in how they split and group the conflicting lines. Seed 37 has a line common
-/// to both sides inside a conflict region that git keeps in one block and `merge3` splits out; seed 55 differs in block
-/// boundaries. Remove an entry once the cause is fixed.
+/// Documented exceptions of the generated comparison. Cause (measured, December 2026): `git merge-file` joins conflicts
+/// that are separated by at most 3 unchanged lines into ONE marker block (gap 0 to 3: one block, gap 4: two blocks, found
+/// with replace-versus-replace edits on a 20-line base) and then refines the block contents; `merge3` only joins changes
+/// that touch or overlap, so it prints several smaller blocks. Both outputs are valid conflict presentations of the same
+/// merge: both sides still report a conflict and the clean parts are identical. Seeds 37 and 55 hit this rule. The
+/// rule for pure insertions and deletions is not measured. Matching git's grouping needs a port of its
+/// `xdl_simplify_non_conflicts` step and is a separate task; remove the seeds when it lands.
 const KNOWN_DIVERGENT_SEEDS: [u64; 2] = [37, 55];
 
 /// Words of the generated lines: small vocabulary so that sides collide often.

@@ -2,10 +2,12 @@
 
 mod caps;
 mod controls_spec;
+pub mod grandchild;
 mod steps_spec;
 
 pub use caps::*;
 pub use controls_spec::*;
+pub use grandchild::Grandchild;
 pub use steps_spec::*;
 
 use std::path::PathBuf;
@@ -61,6 +63,9 @@ pub struct Scenario {
     /// this text (its updates, before the response). `None`: `session/load` is not supported.
     #[serde(default)]
     pub load_replay: Option<String>,
+    /// When set, `initialize` starts a child process that outlives the probe (see [`Grandchild`]).
+    #[serde(default)]
+    pub grandchild: Option<Grandchild>,
 }
 
 /// One prompt entry: an optional substring matcher and the steps to run.
@@ -132,6 +137,7 @@ impl Scenario {
             initialize_delay_ms: 0,
             crash_on_start: false,
             load_replay: None,
+            grandchild: None,
             prompts: vec![PromptEntry {
                 match_text: None,
                 steps: vec![Step::Message(String::from("{prompt}"))],

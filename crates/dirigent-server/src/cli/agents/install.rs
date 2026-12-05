@@ -1,8 +1,8 @@
 //! `dirigent agents install <id>`.
 
 use clap::Args;
-use dirigent_catalog::{InstallOptions, NoEvents};
 
+use super::confirm::install_confirmed;
 use super::{AgentsEnv, Terminal, pinned_version};
 
 /// Arguments of `agents install`.
@@ -16,6 +16,9 @@ pub struct InstallArgs {
     /// Use only what is in the download cache and the seed directories.
     #[arg(long)]
     pub offline: bool,
+    /// Accept this entry's install confirmation (repeatable). Its text is echoed to stderr as `confirmed <id>: <text>`.
+    #[arg(long = "confirm", value_name = "ID")]
+    pub confirm: Vec<String>,
 }
 
 /// Installs the entry's pinned version and prints what was installed.
@@ -36,8 +39,7 @@ pub(super) async fn install(
     if spec.install.is_empty() {
         anyhow::bail!("{} has no managed install; install it yourself and put it on PATH", spec.id);
     }
-    let opts = InstallOptions { offline: args.offline, ..InstallOptions::default() };
-    let record = env.installer.install(spec, opts, None, &NoEvents).await?;
+    let record = install_confirmed(env, spec, args.offline, &args.confirm, term.err).await?;
     writeln!(term.out, "installed {} {} at {}", spec.id, record.version, record.dir.display())?;
     Ok(())
 }

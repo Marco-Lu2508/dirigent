@@ -1241,6 +1241,7 @@ dependencies = [
  "base64 0.23.1",
  "dirigent-types",
  "futures",
+ "rustix",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",

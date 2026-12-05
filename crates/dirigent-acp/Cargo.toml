@@ -21,6 +21,10 @@ serde_json.workspace = true
 base64.workspace = true
 uuid.workspace = true
 
+# Probes kill the agent's process group (the agent and what it started), as the catalog's script runner does.
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 

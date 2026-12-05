@@ -64,7 +64,7 @@ impl AcpSession {
     /// stderr lines. The process is killed in that case.
     pub async fn start(config: AcpSessionConfig) -> Result<(AcpSession, mpsc::Receiver<AcpEvent>), AcpError> {
         let cwd = tokio::fs::canonicalize(&config.cwd).await.map_err(AcpError::Spawn)?;
-        let child = spawn_agent(&config.command, &cwd).await?;
+        let child = spawn_agent(&config.command, &cwd, false).await?;
         Self::start_over(&config, cwd, AttachedStream::from_child(child)?).await
     }
 
@@ -379,12 +379,12 @@ const OWN_ENV_PREFIX: &[u8] = b"DIRIGENT_";
 /// A spawn that fails with `ETXTBSY` is retried briefly: an executable that is still open for writing somewhere cannot
 /// be executed, which happens while an upgrade replaces the agent's launcher script, and in tests when another thread
 /// forks while a script is being written (the forked child holds the write descriptor until its own `exec`).
-pub(crate) async fn spawn_agent(command: &AgentCommand, cwd: &Path) -> Result<Child, AcpError> {
+pub(crate) async fn spawn_agent(command: &AgentCommand, cwd: &Path, group: bool) -> Result<Child, AcpError> {
     const ETXTBSY: i32 = 26;
     const ATTEMPTS: u32 = 6;
     let mut attempt = 0;
     loop {
-        match spawn_agent_with(command, cwd, std::env::vars_os()) {
+        match spawn_once(command, cwd, group) {
             Err(AcpError::Spawn(error))
                 if cfg!(unix) && error.raw_os_error() == Some(ETXTBSY) && attempt + 1 < ATTEMPTS =>
             {
@@ -396,13 +396,17 @@ pub(crate) async fn spawn_agent(command: &AgentCommand, cwd: &Path) -> Result<Ch
     }
 }
 
-/// [`spawn_agent`] with the inherited environment passed in, so the filtering can be tested without changing the
-/// test process's environment.
-fn spawn_agent_with<I>(command: &AgentCommand, cwd: &Path, inherited: I) -> Result<Child, AcpError>
-where
-    I: IntoIterator<Item = (OsString, OsString)>,
-{
-    build_agent_command(command, cwd, inherited).spawn().map_err(AcpError::Spawn)
+/// One spawn attempt. With `group`, the child leads a new process group whose id is its pid, so a probe can kill
+/// the agent and everything it started that stayed in that group.
+fn spawn_once(command: &AgentCommand, cwd: &Path, group: bool) -> Result<Child, AcpError> {
+    let mut process = build_agent_command(command, cwd, std::env::vars_os());
+    #[cfg(unix)]
+    if group {
+        process.process_group(0);
+    }
+    #[cfg(not(unix))]
+    let _ = group;
+    process.spawn().map_err(AcpError::Spawn)
 }
 
 /// The unspawned child command; see [`spawn_agent`] for what it inherits.

@@ -18,6 +18,11 @@ use crate::{controls, login, session};
 /// Answers `initialize`: waits `initialize_delay_ms`, records the client capabilities, lists agent capabilities
 /// and authentication methods.
 pub async fn initialize(shared: &Shared, req: &InitializeRequest) -> InitializeResponse {
+    if let Some(grandchild) = &shared.scenario.grandchild
+        && let Err(error) = crate::scenario::grandchild::start(grandchild)
+    {
+        eprintln!("dirigent-fake-agent: could not start the grandchild: {error}");
+    }
     let delay = shared.scenario.initialize_delay_ms;
     if delay > 0 {
         tokio::time::sleep(Duration::from_millis(delay)).await;

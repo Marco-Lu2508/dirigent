@@ -1,0 +1,16 @@
+{
+  "number": 21,
+  "title": "Draft: refactor export pipeline",
+  "state": "open",
+  "merged_at": null,
+  "user": {
+    "login": "sample-user-b"
+  },
+  "updated_at": "2026-11-26T12:30:00Z",
+  "html_url": "https://github.com/example-org/example-repo/pull/21",
+  "draft": true,
+  "head": {
+    "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "ref": "feature/paging"
+  }
+}

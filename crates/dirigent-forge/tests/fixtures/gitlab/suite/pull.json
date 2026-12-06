@@ -1,0 +1,12 @@
+{
+  "iid": 21,
+  "title": "Draft: refactor export pipeline",
+  "state": "opened",
+  "draft": true,
+  "author": {
+    "username": "sample-user-b"
+  },
+  "updated_at": "2026-11-26T12:30:00.000Z",
+  "web_url": "https://gitlab.com/example-org/example-repo/-/merge_requests/21",
+  "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+}

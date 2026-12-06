@@ -1,0 +1,11 @@
+{
+  "number": 15,
+  "title": "Tabellen-Export: Größe, Ümlaut ✓ 📊",
+  "state": "open",
+  "user": {
+    "login": "sample-user-b"
+  },
+  "updated_at": "2026-11-21T10:00:00Z",
+  "html_url": "https://gitea.example.org/example-org/example-repo/issues/15",
+  "pull_request": null
+}

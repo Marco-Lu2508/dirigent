@@ -1,0 +1,26 @@
+[
+  {
+    "id": 101,
+    "context": "ci-build",
+    "status": "success",
+    "target_url": "https://gitea.example.org/example-org/example-repo/actions/runs/101"
+  },
+  {
+    "id": 102,
+    "context": "ci-lint",
+    "status": "warning",
+    "target_url": "https://gitea.example.org/example-org/example-repo/actions/runs/102"
+  },
+  {
+    "id": 103,
+    "context": "ci-test",
+    "status": "failure",
+    "target_url": "https://gitea.example.org/example-org/example-repo/actions/runs/103"
+  },
+  {
+    "id": 104,
+    "context": "ci-queued",
+    "status": "pending",
+    "target_url": "https://gitea.example.org/example-org/example-repo/actions/runs/104"
+  }
+]

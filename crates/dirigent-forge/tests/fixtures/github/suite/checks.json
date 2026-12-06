@@ -1,0 +1,33 @@
+{
+  "total_count": 4,
+  "check_runs": [
+    {
+      "id": 900,
+      "name": "ci-build",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/900"
+    },
+    {
+      "id": 901,
+      "name": "ci-lint",
+      "status": "completed",
+      "conclusion": "neutral",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/901"
+    },
+    {
+      "id": 902,
+      "name": "ci-test",
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/902"
+    },
+    {
+      "id": 903,
+      "name": "ci-queued",
+      "status": "queued",
+      "conclusion": null,
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/903"
+    }
+  ]
+}

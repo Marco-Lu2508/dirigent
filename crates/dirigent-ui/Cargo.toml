@@ -13,15 +13,19 @@ authors.workspace = true
 dirigent-types.workspace = true
 dirigent-protocol.workspace = true
 dirigent-diff.workspace = true
+dirigent-editor.workspace = true
 leptos.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["WebSocket", "MessageEvent", "CloseEvent", "Window", "Location", "Storage", "Element", "HtmlDivElement", "HtmlElement", "HtmlCollection", "DomRect", "RequestCredentials", "Navigator", "Clipboard", "Blob", "ClipboardEvent", "DataTransfer", "DragEvent", "File", "FileList", "FileReader", "HtmlInputElement", "KeyboardEvent", "MediaQueryList", "Selection"] }
+web-sys = { workspace = true, features = ["WebSocket", "MessageEvent", "CloseEvent", "Window", "Location", "Storage", "Element", "HtmlDivElement", "HtmlElement", "HtmlTextAreaElement", "HtmlCollection", "DomRect", "RequestCredentials", "Navigator", "Clipboard", "Blob", "ClipboardEvent", "DataTransfer", "DragEvent", "File", "FileList", "FileReader", "HtmlInputElement", "KeyboardEvent", "NodeList", "MediaQueryList", "Selection"] }
 gloo-net = { workspace = true, features = ["http", "json"] }
 pulldown-cmark.workspace = true
 similar.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+wasm-bindgen-test.workspace = true
 
 [lints]
 workspace = true

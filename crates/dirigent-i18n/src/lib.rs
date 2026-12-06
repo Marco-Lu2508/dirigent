@@ -4,9 +4,11 @@
 //! `include_str!`, so the crate compiles for `wasm32` and never touches the file system at run time.
 
 mod catalogue;
+mod format;
 mod lookup;
 
 pub use catalogue::Catalogue;
+pub use format::{CalendarDate, format_date, format_iso_date, format_number};
 pub use lookup::{Locale, t};
 
 /// Errors of the locale catalogue.

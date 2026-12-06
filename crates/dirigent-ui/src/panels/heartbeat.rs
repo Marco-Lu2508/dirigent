@@ -1,5 +1,6 @@
 //! The heartbeat panel: the session's own scheduled prompt, with a form to set it and pause, resume and clear.
 
+use dirigent_i18n::{CalendarDate, Locale, format_date};
 use dirigent_types::{ExtensionCommand, HeartbeatCommand, ScheduleDelivery, ScheduleStatus, ScheduledJob};
 use leptos::prelude::*;
 use web_sys::js_sys::Date;
@@ -98,7 +99,13 @@ fn when(ms: i64) -> String {
     #[allow(clippy::cast_precision_loss)]
     // Milliseconds since the epoch fit a double exactly until the year 285,000.
     let date = Date::new(&ms_to_js(ms as f64));
-    String::from(date.to_locale_string("en-GB", &web_sys::js_sys::Object::new()))
+    let calendar = CalendarDate {
+        year: i32::try_from(date.get_full_year()).unwrap_or(0),
+        month: u8::try_from(date.get_month() + 1).unwrap_or(0),
+        day: u8::try_from(date.get_date()).unwrap_or(0),
+    };
+    // The panel has no locale signal yet (PFL3); English keeps the dd/mm/yyyy output it had before.
+    format_date(Locale::En.tag(), calendar)
 }
 
 fn ms_to_js(ms: f64) -> web_sys::wasm_bindgen::JsValue {

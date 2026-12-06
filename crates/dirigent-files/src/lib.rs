@@ -7,6 +7,7 @@
 pub mod error;
 pub mod kind;
 pub mod list;
+pub mod markdown;
 pub mod path;
 pub mod root;
 
@@ -14,4 +15,5 @@ pub use dirigent_types::WorkspacePath;
 pub use error::FilesError;
 pub use kind::kind_of;
 pub use list::{Listing, list_dir, list_dir_counted};
+pub use markdown::render_markdown;
 pub use root::WorkspaceRoot;

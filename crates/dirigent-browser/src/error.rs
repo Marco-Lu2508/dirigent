@@ -1,5 +1,6 @@
 //! Typed errors of the browser service (P4 PB1).
 
+use dirigent_types::TabId;
 use thiserror::Error;
 
 /// Failure of a browser operation.
@@ -17,4 +18,16 @@ pub enum BrowserError {
     /// A request got no response within the configured time.
     #[error("CDP request timed out")]
     Timeout,
+    /// The session already has `max_tabs_per_session` open or opening tabs.
+    #[error("tab limit reached")]
+    TabLimit,
+    /// The host policy refused the URL. The text names the reason, never the URL.
+    #[error("blocked URL: {0}")]
+    BlockedUrl(String),
+    /// The tab does not exist, or it belongs to another session.
+    #[error("unknown tab {}", .0.as_str())]
+    UnknownTab(TabId),
+    /// The request broke a validation rule; nothing was sent to the browser.
+    #[error("invalid request: {0}")]
+    Invalid(String),
 }

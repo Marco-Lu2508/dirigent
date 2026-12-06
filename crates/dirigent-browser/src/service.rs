@@ -1,0 +1,198 @@
+//! The browser service (P4 PB5): one Chromium per profile, its CDP connection and the tab table.
+//!
+//! Every method checks policy and ownership before it sends anything. The tab table mutex is held only for map
+//! updates; no CDP call is made while it is held.
+
+use std::net::IpAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use dirigent_types::{ActionResult, BrowserAction, SessionId, TabId};
+use serde_json::{Value, json};
+use tokio::sync::Mutex;
+use url::Url;
+
+use crate::actions;
+use crate::cdp::{CdpClient, SessionHandle};
+use crate::error::BrowserError;
+use crate::launch::{BrowserConfig, Launched, launch};
+use crate::ssrf::{BlockReason, UrlPolicy, check_url};
+use crate::tabs::{Registry, Tab};
+
+/// The browser of one profile: the Chromium process, its `DevTools` connection and the tabs of every session.
+pub struct BrowserService {
+    /// Owns the Chromium process group; `None` when the service attaches to an external endpoint in tests.
+    _launched: Option<Launched>,
+    client: CdpClient,
+    policy: UrlPolicy,
+    max_tabs: u32,
+    tabs: Mutex<Registry>,
+    next_tab: AtomicU64,
+}
+
+impl BrowserService {
+    /// Starts Chromium for `profile` and connects to it.
+    ///
+    /// `max_tabs_per_session` is the cap of [`BrowserService::open_tab`]; `policy` is the host allow list.
+    ///
+    /// # Errors
+    ///
+    /// Any [`BrowserError`] from [`launch`] or the `DevTools` connection.
+    pub async fn start(
+        cfg: BrowserConfig,
+        profile: &str,
+        policy: UrlPolicy,
+        max_tabs_per_session: u32,
+    ) -> Result<Self, BrowserError> {
+        let launched = launch(&cfg, profile).await?;
+        let client = CdpClient::connect(launched.ws_url()).await?;
+        Ok(Self::build(Some(launched), client, policy, max_tabs_per_session))
+    }
+
+    /// Connects to an already running `DevTools` endpoint, such as the fake of the test kit.
+    ///
+    /// # Errors
+    ///
+    /// [`BrowserError::Cdp`] when the WebSocket handshake fails.
+    #[cfg(feature = "testkit")]
+    pub async fn connect_to(
+        ws_url: &str,
+        policy: UrlPolicy,
+        max_tabs_per_session: u32,
+    ) -> Result<Self, BrowserError> {
+        let client = CdpClient::connect(ws_url).await?;
+        Ok(Self::build(None, client, policy, max_tabs_per_session))
+    }
+
+    fn build(launched: Option<Launched>, client: CdpClient, policy: UrlPolicy, max_tabs: u32) -> Self {
+        Self {
+            _launched: launched,
+            client,
+            policy,
+            max_tabs,
+            tabs: Mutex::new(Registry::default()),
+            next_tab: AtomicU64::new(1),
+        }
+    }
+
+    /// Opens `url` in a new tab owned by `session`.
+    ///
+    /// The URL is checked against the policy before any request is sent.
+    ///
+    /// # Errors
+    ///
+    /// [`BrowserError::BlockedUrl`] when the policy refuses the URL, [`BrowserError::TabLimit`] when the session
+    /// is at its cap, and CDP errors from the browser. A failed open leaves no target open.
+    pub async fn open_tab(&self, session: SessionId, url: &Url) -> Result<TabId, BrowserError> {
+        self.check_target(url).await?;
+        self.tabs.lock().await.reserve(&session, self.max_tabs)?;
+        let created = self.create(url).await;
+        let mut table = self.tabs.lock().await;
+        table.release(&session);
+        let (target_id, cdp) = created?;
+        let id = TabId::new(format!("tab-{}", self.next_tab.fetch_add(1, Ordering::Relaxed)));
+        table.insert(id.clone(), Tab { session, target_id, cdp });
+        Ok(id)
+    }
+
+    /// Runs one action on a tab that `session` owns and returns the tab's URL and title afterwards.
+    ///
+    /// `Navigate` passes the policy check again before it is sent.
+    ///
+    /// # Errors
+    ///
+    /// [`BrowserError::Invalid`] for a bad action, [`BrowserError::UnknownTab`] for a tab of another session,
+    /// [`BrowserError::BlockedUrl`] for a refused navigation, and CDP errors from the browser.
+    pub async fn act(
+        &self,
+        session: &SessionId,
+        tab: &TabId,
+        action: BrowserAction,
+    ) -> Result<ActionResult, BrowserError> {
+        actions::validate(&action)?;
+        let owned = self.tabs.lock().await.owned(session, tab)?;
+        if let BrowserAction::Navigate { url } = &action {
+            let url = Url::parse(url).map_err(|_| BrowserError::Invalid("URL does not parse".to_owned()))?;
+            self.check_target(&url).await?;
+            navigate_on(&owned.cdp, &url).await?;
+        } else {
+            actions::run(&owned.cdp, &action).await?;
+        }
+        actions::read_state(&owned.cdp).await
+    }
+
+    /// Closes every tab of `session`. Each target is closed once; a second call finds no tabs and does nothing.
+    pub async fn close_session(&self, session: &SessionId) {
+        let targets = self.tabs.lock().await.take_session(session);
+        for target in &targets {
+            self.close_target(target).await;
+        }
+    }
+
+    /// Creates a target, attaches it flattened and navigates it. Closes the target again when a step fails.
+    async fn create(&self, url: &Url) -> Result<(String, SessionHandle), BrowserError> {
+        let created = self.client.send("Target.createTarget", json!({"url": "about:blank"}), None).await?;
+        let target_id = string_field(&created, "targetId")?;
+        let attached = self
+            .client
+            .send("Target.attachToTarget", json!({"targetId": target_id, "flatten": true}), None)
+            .await;
+        let attached = match attached {
+            Ok(value) => value,
+            Err(e) => {
+                self.close_target(&target_id).await;
+                return Err(e);
+            }
+        };
+        let cdp = SessionHandle::new(self.client.clone(), string_field(&attached, "sessionId")?);
+        if let Err(e) = navigate_on(&cdp, url).await {
+            self.close_target(&target_id).await;
+            return Err(e);
+        }
+        Ok((target_id, cdp))
+    }
+
+    /// Best-effort close of one target. A failed close is ignored: the tab is already out of the table.
+    async fn close_target(&self, target_id: &str) {
+        let _ = self.client.send("Target.closeTarget", json!({"targetId": target_id}), None).await;
+    }
+
+    /// Resolves the URL's host and applies the policy. Nothing is sent to the browser for a refused URL.
+    async fn check_target(&self, url: &Url) -> Result<(), BrowserError> {
+        let host = url.host_str().unwrap_or_default().trim_start_matches('[').trim_end_matches(']');
+        let port = url.port_or_known_default().unwrap_or(0);
+        let resolved: Vec<IpAddr> = match tokio::net::lookup_host((host, port)).await {
+            Ok(addrs) => addrs.map(|addr| addr.ip()).collect(),
+            Err(_) => Vec::new(),
+        };
+        check_url(url, &self.policy, &resolved)
+            .map_err(|reason| BrowserError::BlockedUrl(reason_text(reason)))
+    }
+}
+
+/// Sends `Page.navigate` on an attached tab. The caller has checked the URL.
+async fn navigate_on(cdp: &SessionHandle, url: &Url) -> Result<(), BrowserError> {
+    let reply = cdp.send("Page.navigate", json!({"url": url.as_str()})).await?;
+    match reply.get("errorText").and_then(Value::as_str) {
+        Some(text) => Err(BrowserError::Cdp(text.to_owned())),
+        None => Ok(()),
+    }
+}
+
+fn string_field(value: &Value, key: &str) -> Result<String, BrowserError> {
+    value
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| BrowserError::Cdp(format!("reply has no {key}")))
+}
+
+/// A short reason for the error text. The URL itself is never included.
+fn reason_text(reason: BlockReason) -> String {
+    match reason {
+        BlockReason::Scheme => "scheme is not http or https",
+        BlockReason::PrivateAddress(_) => "address is in a blocked range",
+        BlockReason::NoAddress => "host did not resolve",
+        BlockReason::Userinfo => "URL carries credentials",
+    }
+    .to_owned()
+}

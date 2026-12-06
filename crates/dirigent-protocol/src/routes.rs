@@ -9,6 +9,7 @@
 mod admin;
 mod catalog;
 mod conversation;
+mod files;
 mod git;
 mod history;
 mod logs;
@@ -17,6 +18,7 @@ mod term;
 pub use admin::*;
 pub use catalog::*;
 pub use conversation::*;
+pub use files::*;
 pub use git::*;
 pub use history::*;
 pub use logs::*;
@@ -212,6 +214,20 @@ mod tests {
         LOG_QUERY,
         LOG_CLEAR,
         LOG_DOWNLOAD,
+        FILES_LIST,
+        FILES_STAT,
+        FILES_OPEN,
+        FILES_PREVIEW,
+        FILES_MARKDOWN,
+        FILES_OFFICE,
+        FILES_DOWNLOAD,
+        FILES_SAVE,
+        FILES_HIGHLIGHT,
+        SEARCH_FILES,
+        SEARCH_CONTENT_START,
+        SEARCH_CONTENT_CANCEL,
+        SEARCH_INDEX_STATUS,
+        SEARCH_INDEX_REBUILD,
     ];
 
     /// Paths that serve two methods (list and create, get and close, query and clear). The method tells them apart,
@@ -228,7 +244,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 150);
+        assert_eq!(ALL.len(), 164);
     }
 
     #[test]
@@ -265,6 +281,37 @@ mod tests {
             assert!(ALL.contains(&route), "log route missing from ALL: {route}");
         }
         assert_eq!(term.len() + 1 + 3, 13);
+    }
+
+    #[test]
+    fn files_and_search_routes_are_listed_and_namespaced() {
+        let files = [
+            FILES_LIST,
+            FILES_STAT,
+            FILES_OPEN,
+            FILES_PREVIEW,
+            FILES_MARKDOWN,
+            FILES_OFFICE,
+            FILES_DOWNLOAD,
+            FILES_SAVE,
+            FILES_HIGHLIGHT,
+        ];
+        let search = [
+            SEARCH_FILES,
+            SEARCH_CONTENT_START,
+            SEARCH_CONTENT_CANCEL,
+            SEARCH_INDEX_STATUS,
+            SEARCH_INDEX_REBUILD,
+        ];
+        assert_eq!(files.len() + search.len(), 14);
+        for route in files {
+            assert!(ALL.contains(&route), "files route missing from ALL: {route}");
+            assert!(route.starts_with("/api/v1/files/"), "files route outside namespace: {route}");
+        }
+        for route in search {
+            assert!(ALL.contains(&route), "search route missing from ALL: {route}");
+            assert!(route.starts_with("/api/v1/search/"), "search route outside namespace: {route}");
+        }
     }
 
     #[test]

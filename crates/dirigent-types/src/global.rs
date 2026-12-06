@@ -9,6 +9,7 @@ use crate::git::GitEvent;
 use crate::ids::ProjectId;
 use crate::logs::LogEvent;
 use crate::project::{ProjectInfo, ScriptRunEvent};
+use crate::search::SearchEvent;
 use crate::settings::Settings;
 use crate::terminal::TerminalEvent;
 
@@ -43,4 +44,11 @@ pub enum GlobalEvent {
     Terminal(TerminalEvent),
     /// A log entry was stored; see [`LogEvent`].
     Logs(LogEvent),
+    /// A content search stream produced an event; see [`SearchEvent`].
+    Search {
+        /// The search the event belongs to.
+        search_id: String,
+        /// The event.
+        event: SearchEvent,
+    },
 }

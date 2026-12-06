@@ -96,6 +96,13 @@ impl Settings {
                 ));
             }
         }
+        if let Some(converter) = &self.files.office_converter
+            && (!is_absolute(converter) || converter.chars().count() > 4096)
+        {
+            return Err(SettingsError(
+                "files.office_converter: an absolute path of at most 4096 characters".to_owned(),
+            ));
+        }
         let shortcuts = [
             ("send", &self.shortcuts.send),
             ("newline", &self.shortcuts.newline),

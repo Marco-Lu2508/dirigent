@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::files::FilesSettings;
 use crate::git::GitSettings;
 use crate::ids::{AgentId, ProjectId};
 use crate::layout::LayoutState;
@@ -41,6 +42,9 @@ pub struct Settings {
     /// Dock layout (P2 decision D9), patched through the settings route.
     #[serde(default)]
     pub layout: LayoutState,
+    /// Files service: the Office converter (P2 decision D11).
+    #[serde(default)]
+    pub files: FilesSettings,
 }
 
 /// Defaults for new sessions and allowed project roots.

@@ -1,0 +1,28 @@
+[
+  {
+    "type": "batch",
+    "data": {
+      "matches": []
+    }
+  },
+  {
+    "type": "progress",
+    "data": {
+      "scanned": 10,
+      "total": 100
+    }
+  },
+  {
+    "type": "done",
+    "data": {
+      "truncated": false,
+      "elapsed_ms": 42
+    }
+  },
+  {
+    "type": "failed",
+    "data": {
+      "message": "boom"
+    }
+  }
+]

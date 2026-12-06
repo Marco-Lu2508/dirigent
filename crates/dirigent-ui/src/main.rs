@@ -23,6 +23,7 @@ mod composer;
 mod composer_input;
 mod context;
 mod controls;
+mod editor;
 mod fork_banner;
 mod git;
 mod history;

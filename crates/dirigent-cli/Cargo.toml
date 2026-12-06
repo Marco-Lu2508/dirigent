@@ -11,7 +11,9 @@ authors.workspace = true
 publish = false
 
 [[bin]]
-name = "dirigent"
+# Not `dirigent`: the server binary owns that name (Docker, release, bench and the README use it), and two binaries
+# of one name overwrite each other in the target directory.
+name = "dirigent-cli"
 path = "src/main.rs"
 
 [dependencies]

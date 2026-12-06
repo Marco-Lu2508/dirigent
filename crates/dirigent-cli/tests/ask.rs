@@ -25,7 +25,7 @@ use support::{TOKEN, chunk, notice, permission, start, turn_ended};
 
 /// Runs `dirigent ask <args>` against `url`, with `stdin` piped when given (otherwise stdin is closed).
 fn dirigent(url: &str, args: &[&str], stdin: Option<&str>) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_dirigent"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_dirigent-cli"))
         .arg("ask")
         .args(args)
         .env("DIRIGENT_URL", url)

@@ -230,10 +230,16 @@ mod tests {
     #[test]
     fn redeem_compares_tokens_with_the_constant_time_helper() {
         let source = include_str!("exports.rs");
-        let redeem =
-            source.split("pub fn redeem").nth(1).and_then(|rest| rest.split("pub fn sweep").next()).unwrap();
-        assert!(redeem.contains("constant_time_eq(key, token)"), "redeem must call constant_time_eq");
-        assert!(!redeem.contains(".get(token)"), "redeem must not look the token up directly");
+        // Both `redeem` and `redeem_file` go through `take_grant`, which owns the comparison.
+        let grant = source
+            .split("fn take_grant")
+            .nth(1)
+            .and_then(|rest| rest.split("pub fn sweep").next())
+            .unwrap();
+        assert!(grant.contains("constant_time_eq(key, token)"), "take_grant must call constant_time_eq");
+        assert!(!grant.contains(".get(token)"), "take_grant must not look the token up directly");
+        let redeem = source.split("pub fn redeem(").nth(1).and_then(|rest| rest.split("pub fn redeem_file").next()).unwrap();
+        assert!(redeem.contains("take_grant"), "redeem must go through take_grant");
     }
 
     #[test]

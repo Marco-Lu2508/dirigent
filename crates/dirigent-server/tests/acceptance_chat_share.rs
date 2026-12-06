@@ -2,12 +2,10 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::doc_markdown)]
 mod support;
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, Once, OnceLock};
 
 use dirigent_protocol::CSRF_HEADER;
 use dirigent_protocol::routes;
-use dirigent_redact::SecretSet;
-use dirigent_server::logs::{LogLayer, LogRing};
 use dirigent_server::sessions::now_ms;
 use dirigent_types::{
     AgentId, MessageId, SessionEventKind, SessionId, SessionInfo, SessionState, TranscriptItem,
@@ -15,7 +13,7 @@ use dirigent_types::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use support::{Client, TestServer};
-use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::fmt::MakeWriter;
 
 /// One day in milliseconds.
 const DAY_MS: i64 = 86_400_000;
@@ -210,15 +208,65 @@ async fn t7_share_list_does_not_contain_the_token() {
     assert!(text.contains("views"));
 }
 
+/// Every audit line the process writes, as JSON lines. Installed once; the test filters by its own share id.
+static AUDIT: OnceLock<Mutex<Vec<u8>>> = OnceLock::new();
+static INSTALL: Once = Once::new();
+
+/// Writer that appends to the shared audit buffer.
+struct Buffer;
+
+impl std::io::Write for Buffer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        AUDIT.get_or_init(|| Mutex::new(Vec::new())).lock().expect("audit buffer").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Hands out [`Buffer`] writers to the subscriber.
+struct Maker;
+
+impl<'a> MakeWriter<'a> for Maker {
+    type Writer = Buffer;
+
+    fn make_writer(&'a self) -> Buffer {
+        Buffer
+    }
+}
+
+/// Installs the global JSON subscriber. The server logs from its own threads, so a thread-local subscriber would
+/// miss the rows. A second install in the same process is ignored.
+fn capture_audit() {
+    INSTALL.call_once(|| {
+        let subscriber =
+            tracing_subscriber::fmt().json().with_writer(Maker).with_max_level(tracing::Level::INFO).finish();
+        let _ = tracing::subscriber::set_global_default(subscriber);
+    });
+}
+
+/// The audit rows (`op`, `share`) written for the share `id`, plus the raw text of every line that mentions it.
+fn audit_for(id: &str) -> (Vec<(String, String)>, String) {
+    let raw = AUDIT.get_or_init(|| Mutex::new(Vec::new())).lock().expect("audit buffer").clone();
+    let mut rows = Vec::new();
+    let mut dump = String::new();
+    for line in String::from_utf8_lossy(&raw).lines() {
+        let Ok(entry) = serde_json::from_str::<Value>(line) else { continue };
+        let fields = &entry["fields"];
+        if entry["target"] == "audit" && fields["share"] == id {
+            rows.push((fields["op"].as_str().unwrap_or_default().to_owned(), id.to_owned()));
+            dump.push_str(line);
+        }
+    }
+    (rows, dump)
+}
+
 /// Test 8: create and revoke each write one audit row naming the share id, and no row contains the token.
 #[tokio::test]
 async fn t8_create_and_revoke_write_audit_rows_without_the_token() {
-    let ring = Arc::new(LogRing::new(1_000, usize::MAX));
-    let hub = Arc::new(OnceLock::new());
-    let secrets = Arc::new(Mutex::new(SecretSet::new()));
-    let subscriber = tracing_subscriber::registry().with(LogLayer::new(Arc::clone(&ring), hub, secrets));
-    let _guard = tracing::subscriber::set_default(subscriber);
-
+    capture_audit();
     let server = TestServer::start().await;
     let client = Client::pair(&server).await;
     let session = seed(&server, "s8");
@@ -227,17 +275,10 @@ async fn t8_create_and_revoke_write_audit_rows_without_the_token() {
     let resp = client.http.delete(revoke).header(CSRF_HEADER, &client.csrf).send().await.unwrap();
     assert_eq!(resp.status(), 204);
 
-    let rows: Vec<_> = ring
-        .since(0, 1_000)
-        .into_iter()
-        .filter(|e| e.target == "audit" && e.fields.get("op").is_some_and(|op| op.starts_with("share.")))
-        .collect();
-    assert_eq!(rows.len(), 2, "one row for create and one for revoke");
-    for row in &rows {
-        assert_eq!(row.fields.get("share").map(String::as_str), Some(id.as_str()));
-        let dump = format!("{} {:?}", row.message, row.fields);
-        assert!(!dump.contains(&token), "audit row carries the token");
-    }
+    let (rows, dump) = audit_for(&id);
+    let ops: Vec<&str> = rows.iter().map(|(op, _)| op.as_str()).collect();
+    assert_eq!(ops, ["share.create", "share.revoke"], "one row for create and one for revoke");
+    assert!(!dump.contains(&token), "audit row carries the token");
 }
 
 /// Test 9 (variant): a link whose expiry is already past, written through the store, is not served.

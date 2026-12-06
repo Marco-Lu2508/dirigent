@@ -11,9 +11,9 @@ pub mod cursors;
 pub mod find_bar;
 pub mod gutter;
 pub mod input;
+pub mod keys;
 #[cfg(any(test, feature = "perf"))]
 pub mod perf;
-pub mod keys;
 pub mod selection;
 mod view;
 pub mod viewport;

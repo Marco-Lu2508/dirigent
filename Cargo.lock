@@ -1375,7 +1375,14 @@ dependencies = [
 name = "dirigent-browser"
 version = "0.0.1"
 dependencies = [
+ "dirigent-browser",
+ "dirigent-types",
+ "futures",
+ "serde_json",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tracing",
  "url",
 ]
 

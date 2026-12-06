@@ -29,6 +29,7 @@ dirigent-prime.workspace = true
 dirigent-redact.workspace = true
 dirigent-history.workspace = true
 dirigent-store.workspace = true
+dirigent-term.workspace = true
 anyhow.workspace = true
 argon2.workspace = true
 axum.workspace = true

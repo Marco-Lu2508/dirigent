@@ -67,6 +67,8 @@ pub struct AppParts {
     pub files: crate::files::FilesState,
     /// The log ring the log routes read, and the optional file sink.
     pub logs: crate::logs::LogHandles,
+    /// The terminal service: PTY sessions, their owners and the stream hub.
+    pub terminals: Arc<crate::terminals::TerminalService>,
 }
 
 impl AppState {
@@ -177,6 +179,7 @@ impl AppState {
         let export_ttl = config.export_token_ttl;
         let git =
             crate::git::GitService::new(dirigent_git::GitRunner::new(config.git.clone()), Arc::clone(&hub));
+        let terminals = crate::terminals::TerminalService::new(Arc::clone(&hub));
         let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,
@@ -192,6 +195,7 @@ impl AppState {
             git,
             files,
             logs,
+            terminals,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -247,6 +251,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::resume::router())
         .merge(crate::scripts::router())
         .merge(crate::settings::router())
+        .merge(crate::terminals::router())
         .merge(crate::titles::router())
         .merge(crate::usage::router())
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), require_session));

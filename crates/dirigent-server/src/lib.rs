@@ -32,6 +32,7 @@ pub mod projects;
 pub mod prompt;
 pub mod queue;
 pub mod resume;
+pub mod routes;
 pub mod scripts;
 pub mod search;
 pub mod security;

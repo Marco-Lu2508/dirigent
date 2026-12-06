@@ -1,0 +1,6 @@
+{
+  "type": "blocked",
+  "tab": "t1",
+  "url": "http://blocked.test/",
+  "reason": "host_not_allowed"
+}

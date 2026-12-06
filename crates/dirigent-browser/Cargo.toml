@@ -1,0 +1,16 @@
+[package]
+name = "dirigent-browser"
+description = "Browser service for Dirigent (P4): Chromium over the DevTools protocol, tabs, frames and browser policy."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-types.workspace = true
+
+[lints]
+workspace = true

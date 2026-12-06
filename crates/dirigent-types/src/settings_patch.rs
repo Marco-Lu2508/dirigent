@@ -58,6 +58,7 @@ impl Settings {
         in_range("terminal.scrollback", &self.terminal.scrollback, &1_000, &10_000)?;
         in_range("terminal.idle_minutes", &self.terminal.idle_minutes, &5, &1_440)?;
         validate_layout(&self.layout.root, "layout.root")?;
+        self.browser.validate()?;
         let roots = &self.general.project_roots;
         if roots.len() > 32 {
             return Err(SettingsError(format!(

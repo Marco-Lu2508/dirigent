@@ -328,7 +328,9 @@ impl AppState {
             GlobalEvent::Search { .. }
             | GlobalEvent::Orch(_)
             | GlobalEvent::Forge(_)
-            | GlobalEvent::Usage(_) => {}
+            | GlobalEvent::Usage(_)
+            | GlobalEvent::Browser(_)
+            | GlobalEvent::Canvas(_) => {}
         }
         Action::None
     }

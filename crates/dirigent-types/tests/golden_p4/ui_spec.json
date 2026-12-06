@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "card",
+    "title": "Usage",
+    "children": [
+      {
+        "kind": "table",
+        "headers": [
+          "name",
+          "count"
+        ],
+        "rows": [
+          [
+            "a",
+            "1"
+          ]
+        ]
+      },
+      {
+        "kind": "chart",
+        "chart": "bar",
+        "labels": [
+          "a",
+          "b"
+        ],
+        "values": [
+          1.0,
+          2.5
+        ]
+      },
+      {
+        "kind": "list",
+        "items": [
+          {
+            "kind": "text",
+            "value": "hi"
+          }
+        ]
+      },
+      {
+        "kind": "text",
+        "value": "hello"
+      },
+      {
+        "kind": "code",
+        "language": "rust",
+        "value": "fn main() {}"
+      },
+      {
+        "kind": "badge",
+        "label": "ok",
+        "tone": "ok"
+      },
+      {
+        "kind": "link",
+        "label": "docs",
+        "href": "https://example.test/"
+      }
+    ]
+  }
+}

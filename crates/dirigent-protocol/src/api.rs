@@ -4,6 +4,9 @@
 //! older response still parses.
 
 mod admin;
+mod browser;
+mod canvas;
+mod capabilities;
 mod catalog;
 mod chat;
 mod conversation;
@@ -24,6 +27,9 @@ mod tests;
 mod usage;
 
 pub use admin::*;
+pub use browser::*;
+pub use canvas::*;
+pub use capabilities::*;
 pub use catalog::*;
 pub use chat::*;
 pub use conversation::*;

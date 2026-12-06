@@ -7,6 +7,7 @@
 //! Dirigent's own state.
 
 mod admin;
+mod browser;
 mod catalog;
 mod chat;
 mod conversation;
@@ -15,9 +16,11 @@ mod git;
 mod history;
 mod logs;
 mod orch;
+mod p4;
 mod term;
 
 pub use admin::*;
+pub use browser::*;
 pub use catalog::*;
 pub use chat::*;
 pub use conversation::*;
@@ -26,6 +29,7 @@ pub use git::*;
 pub use history::*;
 pub use logs::*;
 pub use orch::*;
+pub use p4::*;
 pub use term::*;
 
 /// `GET`: liveness probe, no authentication. Returns `ok`.
@@ -306,6 +310,24 @@ mod tests {
         CLI_ASK,
         APPEARANCE,
         WALLPAPERS,
+        BROWSER_TABS,
+        BROWSER_TAB_ACTION,
+        BROWSER_TAB_CLOSE,
+        BROWSER_TAKEOVER,
+        BROWSER_ANNOTATE,
+        BROWSER_SHARE,
+        CANVAS_BOARDS,
+        CANVAS_ITEMS,
+        CANVAS_ITEM,
+        CAPABILITIES_LIST,
+        CAPABILITIES_REFRESH,
+        MCP_SERVERS,
+        MCP_SERVER,
+        MCP_CONFIRM,
+        SKILLS_PACKS,
+        SKILLS_PACK,
+        SKILLS_ADOPT,
+        SKILLS_PACK_BACKUP,
     ];
 
     /// Paths that serve two methods (list and create, get and close, query and clear, the chat collections, the
@@ -331,7 +353,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 203);
+        assert_eq!(ALL.len(), 221);
     }
 
     /// The forge, usage and CLI routes of P4 (PI0): each is versioned and listed in `ALL`.
@@ -423,6 +445,35 @@ mod tests {
         for route in search {
             assert!(ALL.contains(&route), "search route missing from ALL: {route}");
             assert!(route.starts_with("/api/v1/search/"), "search route outside namespace: {route}");
+        }
+    }
+
+    #[test]
+    fn p4_routes_are_listed_and_versioned() {
+        let p4 = [
+            BROWSER_TABS,
+            BROWSER_TAB_ACTION,
+            BROWSER_TAB_CLOSE,
+            BROWSER_TAKEOVER,
+            BROWSER_ANNOTATE,
+            BROWSER_SHARE,
+            CANVAS_BOARDS,
+            CANVAS_ITEMS,
+            CANVAS_ITEM,
+            CAPABILITIES_LIST,
+            CAPABILITIES_REFRESH,
+            MCP_SERVERS,
+            MCP_SERVER,
+            MCP_CONFIRM,
+            SKILLS_PACKS,
+            SKILLS_PACK,
+            SKILLS_ADOPT,
+            SKILLS_PACK_BACKUP,
+        ];
+        assert_eq!(p4.len(), 18);
+        for route in p4 {
+            assert!(route.starts_with("/api/v1/"), "unversioned P4 route {route}");
+            assert!(ALL.contains(&route), "P4 route missing from ALL: {route}");
         }
     }
 

@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::browser::BrowserSettings;
 use crate::files::FilesSettings;
 use crate::forge::ForgeSettings;
 use crate::git::GitSettings;
@@ -50,6 +51,9 @@ pub struct Settings {
     /// Forge integrations: configured forges and the poll interval (P4).
     #[serde(default)]
     pub forge: ForgeSettings,
+    /// Browser service: Chromium, tab and frame limits, host allow-list and download limit (P4 PB0).
+    #[serde(default)]
+    pub browser: BrowserSettings,
 }
 
 /// Defaults for new sessions and allowed project roots.

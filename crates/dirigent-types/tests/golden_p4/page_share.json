@@ -1,0 +1,12 @@
+{
+  "tab": "t1",
+  "url": "https://example.test/",
+  "title": "Example",
+  "errors": [
+    {
+      "level": "error",
+      "message": "boom"
+    }
+  ],
+  "snapshot_base64": null
+}

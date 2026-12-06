@@ -15,6 +15,7 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::app::AppState;
 use crate::auth::constant_time_eq;
+use crate::browser::stream::{self as browser_stream, FrameSubs};
 use crate::hub::Envelope;
 use axum::Extension;
 use dirigent_store::AuthSession;
@@ -92,7 +93,17 @@ async fn run(state: AppState, owner: String, mut socket: WebSocket) {
             last_sent = last_sent.max(current);
         }
     }
-    stream_live(&mut socket, &state, subscription.live, subscription.server_seq, last_sent, &owner).await;
+    let mut frames = FrameSubs::new();
+    stream_live(
+        &mut socket,
+        &state,
+        subscription.live,
+        subscription.server_seq,
+        last_sent,
+        &owner,
+        &mut frames,
+    )
+    .await;
 }
 
 /// Answers a `resume` that arrives after the initial window, on a connection that is already streaming.
@@ -155,25 +166,45 @@ async fn stream_live(
     base: u64,
     mut last_sent: u64,
     owner: &str,
+    frames: &mut FrameSubs,
 ) {
     loop {
         tokio::select! {
             incoming = socket.recv() => match incoming {
-                Some(Ok(Message::Text(body))) => match serde_json::from_str::<ClientMessage>(body.as_str()) {
-                    Ok(ClientMessage::Ping) => {
-                        if !send_msg(socket, &ServerMessage::Pong).await {
+                Some(Ok(Message::Text(body))) => {
+                    // Browser subscriptions are answered here; any other text is an event-stream message.
+                    if let Some(alive) =
+                        browser_stream::handle_message(socket, state, owner, frames, body.as_str()).await
+                    {
+                        if !alive {
                             return;
                         }
+                        continue;
                     }
-                    Ok(ClientMessage::Resume { since }) => {
-                        if !answer_late_resume(socket, state, since, base, &mut last_sent, owner).await {
-                            return;
+                    match serde_json::from_str::<ClientMessage>(body.as_str()) {
+                        Ok(ClientMessage::Ping) => {
+                            if !send_msg(socket, &ServerMessage::Pong).await {
+                                return;
+                            }
                         }
+                        Ok(ClientMessage::Resume { since }) => {
+                            if !answer_late_resume(socket, state, since, base, &mut last_sent, owner).await {
+                                return;
+                            }
+                        }
+                        Err(_) => {}
                     }
-                    Err(_) => {}
-                },
+                }
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                 Some(Ok(_)) => {}
+            },
+            frame = frames.next() => match frame {
+                Some(frame) => {
+                    if !browser_stream::send_frame(socket, &frame).await {
+                        return;
+                    }
+                }
+                None => return,
             },
             received = live.recv() => match received {
                 Ok((seq, event)) => {

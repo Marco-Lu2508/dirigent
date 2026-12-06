@@ -1,0 +1,11 @@
+name = "example-pack"
+version = "1.0.0"
+agent = "example-agent"
+
+[[files]]
+path = "SKILL.md"
+sha256 = "b50480eb2cff7d808a8f57fec184293a88bf69cdf0ac7e4252225706989cd70f"
+
+[[files]]
+path = "references/notes.md"
+sha256 = "9642323d48190fe34f1d70a4dfd2e76fbc92222111d31f1fbee5cd41c2480377"

@@ -1596,6 +1596,7 @@ dependencies = [
  "ignore",
  "notify",
  "notify-debouncer-full",
+ "regex",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

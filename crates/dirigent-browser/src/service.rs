@@ -99,24 +99,32 @@ impl BrowserService {
     /// [`BrowserError::AnnotationLimit`] when the session has no room, and CDP errors from the browser.
     pub async fn annotate(
         &self,
-        session: &SessionId,
+        browser: &SessionId,
+        agent: &SessionId,
         tab: &TabId,
         rect: Rect,
         note: &str,
     ) -> Result<Annotation, BrowserError> {
         annotate::validate_note(note)?;
-        let owned = self.tabs.lock().await.owned(session, tab)?;
+        let owned = self.tabs.lock().await.owned(browser, tab)?;
         let viewport = annotate::read_viewport(&owned.cdp).await?;
         annotate::validate_rect(&rect, viewport)?;
-        self.pending.lock().await.check_room(session)?;
+        self.pending.lock().await.check_room(browser, agent)?;
         let (selector, text) = annotate::read_element(&owned.cdp, &rect).await?;
         let draft = Annotation { id: 0, tab: tab.clone(), selector, text, note: note.to_owned(), rect };
-        self.pending.lock().await.add(session, draft)
+        self.pending.lock().await.add(browser, agent, draft)
     }
 
-    /// Takes the pending annotations of `session`, clearing them. Called once the prompt carrying them is sent.
-    pub async fn take_annotations(&self, session: &SessionId) -> Vec<Annotation> {
-        self.pending.lock().await.take(session)
+    /// The pending annotations for `agent` from every browser session, without removing them. Used to build the
+    /// prompt block.
+    pub async fn peek_agent_annotations(&self, agent: &SessionId) -> Vec<Annotation> {
+        self.pending.lock().await.peek_agent(agent)
+    }
+
+    /// Clears the annotations of `agent` whose ids are in `sent`. Called only after the prompt carrying them was
+    /// accepted; annotations added meanwhile and any not sent stay pending.
+    pub async fn clear_agent_annotations(&self, agent: &SessionId, sent: &[u64]) {
+        self.pending.lock().await.clear_agent(agent, sent);
     }
 
     /// Sets the frame rate of the screencasts started after this call. The default is 10 frames per second.

@@ -11,8 +11,10 @@ use dirigent_browser::testkit::{FakeCdp, Reply};
 use dirigent_protocol::{CSRF_HEADER, routes};
 use dirigent_server::app::{AppState, build_app};
 use dirigent_server::config::ServerConfig;
+use dirigent_server::sessions::now_ms;
 use dirigent_server::startup::ensure_access_token;
 use dirigent_store::Store;
+use dirigent_types::{AgentId, SessionId, SessionInfo, SessionState};
 use serde_json::{Value, json};
 
 const TOKEN: &str = "test-token-for-annotations";
@@ -47,6 +49,24 @@ async fn start(fake: &FakeCdp) -> (String, tempfile::TempDir) {
     config.history_enabled = false;
     let store = Store::open(&config.database_path()).expect("store");
     ensure_access_token(&store, &config).expect("token");
+    let now = now_ms();
+    store
+        .insert_session(&SessionInfo {
+            id: SessionId::new("agent-1"),
+            agent_id: AgentId::new("mock"),
+            title: "agent 1".to_owned(),
+            cwd: "/".to_owned(),
+            state: SessionState::Idle,
+            created_at_ms: now,
+            updated_at_ms: now,
+            project_id: None,
+            archived_at_ms: None,
+            forked_from: None,
+            activity: None,
+            agent_session_id: None,
+            profile: None,
+        })
+        .expect("session");
     let browser = BrowserService::connect_to(&fake.url(), UrlPolicy::default(), 4).await.expect("connect");
     let state = AppState::new_with_browser(config, store, Vec::new(), Some(Arc::new(browser)));
     let router = build_app(state);
@@ -115,8 +135,9 @@ fn annotate_path(tab: &str) -> String {
     routes::BROWSER_ANNOTATE.replace("{tab}", tab)
 }
 
+/// The annotate body for the agent session `agent-1`, which `start` stores.
 fn body(note: &str) -> Value {
-    json!({"x": 10.0, "y": 20.0, "w": 100.0, "h": 40.0, "note": note})
+    json!({"x": 10.0, "y": 20.0, "w": 100.0, "h": 40.0, "note": note, "session_id": "agent-1"})
 }
 
 #[tokio::test]
@@ -182,4 +203,21 @@ async fn fifty_first_pending_annotation_is_429() {
     let (status, reply) = post(&base, &annotate_path(&tab), &cookie, Some(&csrf), &body("note")).await;
     assert_eq!(status, 429);
     assert_eq!(reply["code"], "annotation_limit");
+}
+
+#[tokio::test]
+async fn annotate_for_unknown_agent_session_is_404_and_reads_nothing() {
+    let fake = fake();
+    let (base, _dir) = start(&fake).await;
+    let (cookie, csrf) = pair(&base).await;
+    let tab = open_tab(&base, &cookie, &csrf).await;
+    let mut unknown = body("note");
+    unknown["session_id"] = json!("no-such-session");
+    let (status, reply) = post(&base, &annotate_path(&tab), &cookie, Some(&csrf), &unknown).await;
+    assert_eq!(status, 404);
+    assert_eq!(reply["code"], "unknown_session");
+    assert!(
+        !fake.received().iter().any(|(m, _)| m == "DOM.getNodeForLocation"),
+        "an unknown agent session must not reach the browser"
+    );
 }

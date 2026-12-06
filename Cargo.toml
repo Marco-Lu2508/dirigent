@@ -16,6 +16,7 @@ members = [
     "crates/dirigent-sched",
     "crates/dirigent-fake-prime",
     "crates/dirigent-catalog",
+    "crates/dirigent-cli",
     "crates/dirigent-fake-hermes",
     "crates/dirigent-fake-llm",
     "crates/dirigent-diff",

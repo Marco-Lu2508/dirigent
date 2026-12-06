@@ -1415,6 +1415,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirigent-cli"
+version = "0.0.1"
+dependencies = [
+ "clap",
+ "tempfile",
+ "thiserror 2.0.21",
+ "url",
+ "zeroize",
+]
+
+[[package]]
 name = "dirigent-diff"
 version = "0.0.1"
 dependencies = [

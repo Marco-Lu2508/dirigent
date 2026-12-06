@@ -9,6 +9,9 @@ mod lookup;
 
 pub use catalogue::Catalogue;
 pub use direction::Direction;
+mod format;
+
+pub use format::{CalendarDate, format_date, format_iso_date, format_number};
 pub use lookup::{Locale, t};
 
 /// Errors of the locale catalogue.

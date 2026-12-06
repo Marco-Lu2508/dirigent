@@ -67,6 +67,7 @@ dirigent-catalog = { path = "crates/dirigent-catalog", version = "0.0.1" }
 dirigent-hermes = { path = "crates/dirigent-hermes", version = "0.0.1" }
 # P2-GIT0b (git): pure text algorithms, builds for wasm32 so the UI can use it.
 dirigent-diff = { path = "crates/dirigent-diff", version = "0.0.1" }
+dirigent-i18n = { path = "crates/dirigent-i18n", version = "0.0.1" }
 # P2-GIT0b (git): git CLI runner, repository operations and change watcher.
 dirigent-git = { path = "crates/dirigent-git", version = "0.0.1" }
 # P4-PI1 (forge): forge clients (GitHub, GitLab, Gitea, Forgejo), polling only, SSRF-safe base URLs (D1, D4).
@@ -84,7 +85,6 @@ dirigent-browser = { path = "crates/dirigent-browser", version = "0.0.1" }
 # P2-ED27 (editor): rope buffers, search and highlighting core; the bench scenarios measure it.
 dirigent-editor = { path = "crates/dirigent-editor", version = "0.0.1" }
 # P5-PFL3 (look): interface message catalogues and reading direction; the browser UI reads them for `lang` and `dir`.
-dirigent-i18n = { path = "crates/dirigent-i18n", version = "0.0.1" }
 # P2-TERM0b (term): VT emulator (grid, scrollback, colours, alternate screen). Pinned exactly: emulator.rs is the only user.
 # Apache-2.0, latest stable on crates.io checked 2026-12-06 (released 2026-04-06), rust-version 1.85.
 alacritty_terminal = "=0.26.0"

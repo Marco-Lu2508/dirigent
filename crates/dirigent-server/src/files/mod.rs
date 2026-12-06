@@ -5,19 +5,82 @@
 //! cannot reach a folder that is not a project folder. Errors of `dirigent-files` map to the existing error codes;
 //! no message repeats a path.
 
+pub mod list;
+pub mod open;
 pub mod roots;
+pub mod save;
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use dirigent_files::{FilesError, WorkspaceRoot};
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use dirigent_files::{FilesError, WorkspacePath, WorkspaceRoot};
 use dirigent_protocol::api::ErrorCode;
 use dirigent_store::Store;
-use dirigent_types::ProjectId;
+use dirigent_types::{FileVersion, ProjectId};
 
 use crate::app::AppState;
 use crate::error::HttpError;
+
+/// Body limit of the files routes: a 10 MiB save plus JSON overhead.
+const BODY_LIMIT: usize = 12 * 1024 * 1024;
+
+/// The files routes that act on a body: list, stat, open and save. All are POST and go through the session guard.
+pub(crate) fn router() -> axum::Router<AppState> {
+    use axum::extract::DefaultBodyLimit;
+    use axum::routing::post;
+    use dirigent_protocol::routes;
+    axum::Router::new()
+        .route(routes::FILES_LIST, post(list::handle))
+        .route(routes::FILES_STAT, post(open::stat))
+        .route(routes::FILES_OPEN, post(open::handle))
+        .route(routes::FILES_SAVE, post(save::handle))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+}
+
+/// Runs blocking file I/O on the blocking pool. A panicked or cancelled task becomes an internal error.
+///
+/// # Errors
+///
+/// [`HttpError::internal`] when the blocking task does not finish; the failure is logged, not returned.
+pub(crate) async fn blocking<T, F>(f: F) -> Result<T, HttpError>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    tokio::task::spawn_blocking(f).await.map_err(|err| {
+        tracing::error!(target: "files", error = %err, "blocking file task failed");
+        HttpError::internal()
+    })
+}
+
+/// Parses a client path. A value that is not a valid [`WorkspacePath`] is refused with 400 and logged.
+///
+/// # Errors
+///
+/// 400 `BadRequest` with the message of [`http_error`] for [`FilesError::InvalidPath`].
+pub(crate) fn client_path(route: &'static str, root: &str, raw: &str) -> Result<WorkspacePath, HttpError> {
+    WorkspacePath::new(raw).map_err(|e| refuse(route, root, raw, &FilesError::InvalidPath(e)))
+}
+
+/// A JSON error response with an explicit HTTP status. `current` is set only for a 409 save conflict and carries
+/// the version on disk, never the contents of the file.
+pub(crate) fn json_error(
+    status: StatusCode,
+    code: ErrorCode,
+    message: &str,
+    current: Option<&FileVersion>,
+) -> Response {
+    let body = serde_json::json!({
+        "code": code,
+        "message": message,
+        "current": current,
+    });
+    (status, Json(body)).into_response()
+}
 
 /// The project roots of the files service, keyed by project identifier.
 #[derive(Default)]

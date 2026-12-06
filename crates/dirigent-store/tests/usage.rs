@@ -1,4 +1,4 @@
-//! PI21 store tests: migration 0007 (usage_daily), the idempotent upsert, summary totals, the heatmap and the
+//! PI21 store tests: migration 0007 (`usage_daily`), the idempotent upsert, summary totals, the heatmap and the
 //! breakdown, the overflow boundary and the unknown-cost rule. Real SQLite files in a temporary directory; synthetic
 //! data only.
 

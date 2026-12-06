@@ -31,6 +31,9 @@ pub enum SchedError {
     /// The time zone is not an IANA name.
     #[error("invalid time zone: {0}")]
     InvalidZone(String),
+    /// An automation draft breaks a rule (name, prompt or working directory).
+    #[error("invalid automation: {0}")]
+    InvalidAutomation(String),
     /// No automation or run has the given id.
     #[error("not found: {0}")]
     NotFound(String),

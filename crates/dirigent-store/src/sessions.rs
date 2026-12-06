@@ -161,7 +161,53 @@ pub(crate) fn title_source_text(conn: &Connection, id: &SessionId) -> Result<Str
     raw.ok_or_else(|| StoreError::SessionNotFound(id.to_string()))
 }
 
+/// Who started a session: the session that started it (agent-started sessions only) and its origin kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionOrigin {
+    /// The parent session, `None` for sessions the user started.
+    pub parent: Option<SessionId>,
+    /// `user`, `agent` or `task`.
+    pub origin: String,
+}
+
 impl Store {
+    /// Reads who started a session (migration `0004_orch` columns `parent_session_id` and `origin`).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::SessionNotFound`] if the session does not exist.
+    pub fn session_origin(&self, id: &SessionId) -> Result<SessionOrigin, StoreError> {
+        let conn = self.conn()?;
+        let raw: Option<(Option<String>, String)> = conn
+            .prepare_cached("SELECT parent_session_id, origin FROM sessions WHERE id = ?1")?
+            .query_row([id.as_str()], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()?;
+        let (parent, origin) = raw.ok_or_else(|| StoreError::SessionNotFound(id.to_string()))?;
+        Ok(SessionOrigin { parent: parent.map(SessionId::new), origin })
+    }
+
+    /// Records who started a session. `origin` must be `user`, `agent` or `task`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::Rejected`] for any other origin, [`StoreError::SessionNotFound`] if the session does
+    /// not exist.
+    pub fn set_session_origin(
+        &self,
+        id: &SessionId,
+        parent: Option<&SessionId>,
+        origin: &str,
+    ) -> Result<(), StoreError> {
+        if !matches!(origin, "user" | "agent" | "task") {
+            return Err(StoreError::Rejected(format!("unknown session origin `{origin}`")));
+        }
+        let conn = self.conn()?;
+        let changed = conn
+            .prepare_cached("UPDATE sessions SET parent_session_id = ?1, origin = ?2 WHERE id = ?3")?
+            .execute(params![parent.map(SessionId::as_str), origin, id.as_str()])?;
+        require_found(changed, id)
+    }
+
     /// Inserts a new session. Its events are added later with [`Store::append_events`].
     ///
     /// # Errors

@@ -7,12 +7,13 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use dirigent_types::{ActionResult, BrowserAction, BrowserFrame, SessionId, TabId};
+use dirigent_types::{ActionResult, Annotation, BrowserAction, BrowserFrame, Rect, SessionId, TabId};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, broadcast};
 use url::Url;
 
 use crate::actions;
+use crate::annotate::{self, Pending};
 use crate::cdp::{CdpClient, SessionHandle};
 use crate::error::BrowserError;
 use crate::launch::{BrowserConfig, Launched, launch};
@@ -35,6 +36,8 @@ pub struct BrowserService {
     /// The screencast of each tab that has a frame subscriber, with the session that owns the tab.
     screencasts: Mutex<HashMap<TabId, (SessionId, Screencast)>>,
     frame_fps: u32,
+    /// Annotations drawn by the user and not yet sent with a prompt, per browser session.
+    pending: Mutex<Pending>,
 }
 
 impl BrowserService {
@@ -81,7 +84,39 @@ impl BrowserService {
             next_tab: AtomicU64::new(1),
             screencasts: Mutex::new(HashMap::new()),
             frame_fps: DEFAULT_FRAME_FPS,
+            pending: Mutex::new(Pending::default()),
         }
+    }
+
+    /// Records a box the user drew over `tab` as a pending annotation of `session`.
+    ///
+    /// The note and the box are checked before anything is sent. The element under the box is read with fixed
+    /// CDP calls; the page's script is never run. The pending list is checked for room before the browser is asked.
+    ///
+    /// # Errors
+    ///
+    /// [`BrowserError::Invalid`] for a bad note or box, [`BrowserError::UnknownTab`] for a tab of another session,
+    /// [`BrowserError::AnnotationLimit`] when the session has no room, and CDP errors from the browser.
+    pub async fn annotate(
+        &self,
+        session: &SessionId,
+        tab: &TabId,
+        rect: Rect,
+        note: &str,
+    ) -> Result<Annotation, BrowserError> {
+        annotate::validate_note(note)?;
+        let owned = self.tabs.lock().await.owned(session, tab)?;
+        let viewport = annotate::read_viewport(&owned.cdp).await?;
+        annotate::validate_rect(&rect, viewport)?;
+        self.pending.lock().await.check_room(session)?;
+        let (selector, text) = annotate::read_element(&owned.cdp, &rect).await?;
+        let draft = Annotation { id: 0, tab: tab.clone(), selector, text, note: note.to_owned(), rect };
+        self.pending.lock().await.add(session, draft)
+    }
+
+    /// Takes the pending annotations of `session`, clearing them. Called once the prompt carrying them is sent.
+    pub async fn take_annotations(&self, session: &SessionId) -> Vec<Annotation> {
+        self.pending.lock().await.take(session)
     }
 
     /// Sets the frame rate of the screencasts started after this call. The default is 10 frames per second.

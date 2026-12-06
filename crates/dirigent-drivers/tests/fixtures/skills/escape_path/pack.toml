@@ -1,0 +1,7 @@
+name = "example-pack"
+version = "1.0.0"
+agent = "example-agent"
+
+[[files]]
+path = "../../.bashrc"
+sha256 = "b50480eb2cff7d808a8f57fec184293a88bf69cdf0ac7e4252225706989cd70f"

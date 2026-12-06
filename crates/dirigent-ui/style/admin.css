@@ -111,7 +111,7 @@
 
 .admin-table th,
 .admin-table td {
-  text-align: left;
+  text-align: start;
   padding: 0.25rem 0.5rem;
   border-bottom: 1px solid rgba(127, 127, 127, 0.4);
 }

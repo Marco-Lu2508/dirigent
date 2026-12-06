@@ -43,8 +43,8 @@
 
 .merge-ln {
     width: 4em;
-    text-align: right;
-    padding-right: 0.5em;
+    text-align: end;
+    padding-inline-end: 0.5em;
     opacity: 0.6;
 }
 

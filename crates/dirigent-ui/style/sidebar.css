@@ -11,7 +11,7 @@
   list-style: none; margin: 4px 0 0; padding: 4px; display: flex; flex-direction: column; gap: 2px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
 }
-.session-menu button { width: 100%; text-align: left; }
+.session-menu button { width: 100%; text-align: start; }
 .session-menu button:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .rename { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }

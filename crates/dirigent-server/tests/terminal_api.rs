@@ -273,11 +273,26 @@ async fn test7_since_last_seq_replays_exactly_one_frame_with_b() {
     let mut request = url.into_client_request().unwrap();
     request.headers_mut().insert("cookie", client.cookie.parse().unwrap());
     let (mut ws, _) = tokio_tungstenite::connect_async(request).await.expect("connect");
-    let first = ws.next().await.expect("message").expect("frame");
-    let Message::Text(body) = first else { panic!("expected text") };
-    let value: Value = serde_json::from_str(body.as_str()).unwrap();
-    assert_eq!(value["type"], "frame", "replay must start with a frame, got {value}");
-    assert!(message_text(&value).contains("B4"), "the replayed frame must contain B4: {value}");
+    // The replay is the frames after `since`, in order and without a gap, and never a snapshot. How the typed echo and
+    // the output `B4` are split over frames depends on how the shell's writes arrive, so the test does not assume that
+    // the first frame already holds `B4`: it reads frames until `B4` shows up (the first frame may hold only the echo).
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut last_seq = since;
+    let mut seen = String::new();
+    while !seen.contains("B4") {
+        let next = tokio::time::timeout_at(deadline, ws.next()).await.expect("B4 did not arrive within 10 s");
+        let Message::Text(body) = next.expect("message").expect("frame") else { panic!("expected text") };
+        let value: Value = serde_json::from_str(body.as_str()).unwrap();
+        assert_eq!(
+            value["type"], "frame",
+            "a replay after `since` must be frames, never a snapshot: {value}"
+        );
+        let seq = value["data"]["seq"].as_u64().expect("frame seq");
+        assert_eq!(seq, last_seq + 1, "replayed frames must follow `since` without a gap: {value}");
+        last_seq = seq;
+        seen.push_str(&message_text(&value));
+    }
+    assert!(last_seq > since, "at least one frame must have been replayed after since={since}");
 }
 
 /// Polls the snapshot until its text contains `needle`, then returns the snapshot message's data.

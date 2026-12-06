@@ -22,6 +22,8 @@ pub mod store;
 pub mod tasks;
 pub mod zone;
 
+pub use store::{AutomationStore, Fire};
+
 /// Errors of the scheduler.
 #[derive(Debug, thiserror::Error)]
 pub enum SchedError {

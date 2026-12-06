@@ -97,7 +97,10 @@ fn create_imported(store: &Store, envelope: Envelope) -> Result<SessionId, Store
 ///
 /// `BadRequest` for a missing or malformed upload, an oversize file, a lossy format (Markdown or HTML) or an
 /// envelope that does not read; `Internal` if the store cannot be written.
-async fn import(State(state): State<AppState>, mut multipart: Multipart) -> Result<Json<ImportResult>, HttpError> {
+async fn import(
+    State(state): State<AppState>,
+    mut multipart: Multipart,
+) -> Result<Json<ImportResult>, HttpError> {
     let (file_name, bytes) = read_file(&mut multipart).await?;
     let envelope = read_import(&file_name, &bytes).map_err(|err| import_error(&err))?;
     let store = Arc::clone(&state.store);

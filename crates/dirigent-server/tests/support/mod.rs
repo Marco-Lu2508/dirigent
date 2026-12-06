@@ -206,11 +206,14 @@ impl Client {
         body: Option<Vec<u8>>,
         content_type: &str,
     ) -> reqwest::Response {
-        let mut request = self
-            .http
-            .post(format!("{}{path}", self.base))
-            .header(dirigent_protocol::CSRF_HEADER, &self.csrf)
-            .header(reqwest::header::CONTENT_TYPE, content_type);
+        let mut request =
+            self.http.post(format!("{}{path}", self.base)).header(dirigent_protocol::CSRF_HEADER, &self.csrf);
+        // A content type the caller passes replaces the default: `header` appends, and the server would read the
+        // first of two `content-type` headers.
+        let own_content_type = headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("content-type"));
+        if !own_content_type {
+            request = request.header(reqwest::header::CONTENT_TYPE, content_type);
+        }
         for (name, value) in headers {
             request = request.header(*name, *value);
         }

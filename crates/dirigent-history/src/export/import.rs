@@ -21,20 +21,20 @@ pub fn read_import(file_name: &str, bytes: &[u8]) -> Result<Envelope, ImportErro
         return Err(ImportError::LossyFormat(format));
     }
     let envelope = read_envelope(bytes);
-    if let Err(ImportError::NotEnvelope) = envelope {
-        if let Some(format) = lossy_format_by_content(bytes) {
-            return Err(ImportError::LossyFormat(format));
-        }
+    if matches!(envelope, Err(ImportError::NotEnvelope))
+        && let Some(format) = lossy_format_by_content(bytes)
+    {
+        return Err(ImportError::LossyFormat(format));
     }
     envelope
 }
 
 /// The lossy format a file name announces, if any. Matching is ASCII case-insensitive.
 fn lossy_format_by_name(file_name: &str) -> Option<ExportFormat> {
-    let lower = file_name.to_ascii_lowercase();
-    if lower.ends_with(".md") || lower.ends_with(".markdown") {
+    let extension = std::path::Path::new(file_name).extension()?.to_str()?;
+    if extension.eq_ignore_ascii_case("md") || extension.eq_ignore_ascii_case("markdown") {
         Some(ExportFormat::Markdown)
-    } else if lower.ends_with(".html") || lower.ends_with(".htm") {
+    } else if extension.eq_ignore_ascii_case("html") || extension.eq_ignore_ascii_case("htm") {
         Some(ExportFormat::Html)
     } else {
         None

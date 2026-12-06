@@ -1,4 +1,5 @@
 //! Shared helpers of the forge client tests: a client wired to a local stub, and a tracing sink.
+#![allow(dead_code)] // each test binary uses a different part of the fixtures
 #![allow(clippy::expect_used)]
 
 pub mod stub;

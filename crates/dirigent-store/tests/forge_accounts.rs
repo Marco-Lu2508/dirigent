@@ -98,7 +98,7 @@ fn account(id: &str) -> ForgeAccount {
     }
 }
 
-/// Test 1a: a fresh database reaches version 8 and has the forge table and the `tasks.source` column.
+/// Test 1a: a fresh database reaches version 9 and has the forge table and the `tasks.source` column.
 #[test]
 fn migration_applies_to_an_empty_database() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -106,7 +106,7 @@ fn migration_applies_to_an_empty_database() {
     drop(Store::open(&path).expect("open empty"));
 
     let conn = raw(&path);
-    assert_eq!(schema_version(&conn), 8);
+    assert_eq!(schema_version(&conn), 9);
     assert!(!columns(&conn, "forge_accounts").is_empty(), "forge_accounts must exist");
     assert!(columns(&conn, "tasks").contains(&"source".to_owned()), "tasks.source must exist");
 }
@@ -121,7 +121,7 @@ fn migration_applies_over_v7_and_old_tasks_have_no_source() {
     drop(Store::open(&path).expect("upgrade v7 database"));
 
     let conn = raw(&path);
-    assert_eq!(schema_version(&conn), 8);
+    assert_eq!(schema_version(&conn), 9);
     let source: Option<String> = conn
         .query_row("SELECT source FROM tasks WHERE id = 't1'", [], |row| row.get(0))
         .expect("read source");

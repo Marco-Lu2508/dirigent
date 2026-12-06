@@ -17,6 +17,7 @@ pub mod error;
 pub mod halt;
 pub mod heartbeat;
 pub mod history;
+pub mod personal;
 pub mod runner;
 pub mod source;
 pub mod store;
@@ -40,6 +41,15 @@ pub enum SchedError {
     /// No automation or run has the given id.
     #[error("not found: {0}")]
     NotFound(String),
+    /// A personal agent field (persona, rules, body or agent id) breaks a rule.
+    #[error("invalid personal agent: {0}")]
+    InvalidPersonal(String),
+    /// A path would leave the data root or passes through a symlink.
+    #[error("unsafe path: {0}")]
+    UnsafePath(String),
+    /// A filesystem operation failed.
+    #[error("io error: {0}")]
+    Io(String),
     /// The store failed.
     #[error(transparent)]
     Store(#[from] dirigent_store::StoreError),

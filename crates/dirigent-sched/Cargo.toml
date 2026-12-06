@@ -19,6 +19,7 @@ dirigent-types.workspace = true
 rusqlite.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 dirigent-fake-prime.workspace = true

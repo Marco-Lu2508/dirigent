@@ -173,6 +173,8 @@ web-sys = "0.3.107"
 gloo-net = "0.8"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 similar = "3.2.1"
+# TERM11: display width of characters for the terminal grid (wide characters take two cells); same release as the emulator.
+unicode-width = "0.2.3"
 # P0-T10 (server): syntax highlighting of code blocks; pure-Rust regex backend (no Oniguruma), class-based HTML output.
 syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "default-themes", "html", "regex-fancy"] }
 # P0-T10 (server): bounded least-recently-used cache of highlighted code blocks.

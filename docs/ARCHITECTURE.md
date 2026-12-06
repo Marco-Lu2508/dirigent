@@ -47,6 +47,8 @@ A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny`
 | `dirigent-cli` | Command-line client for scripts and CI | protocol |
 | `dirigent-bench` | Benchmarks and the performance gate | everything |
 
+Note: `dirigent-sched` depends on `dirigent-drivers`, `dirigent-store` and `dirigent-types` (the table row above lists the same).
+
 Rules: no source file above 2,500 lines; the UI never imports server crates; drivers never touch the store directly.
 
 ## 3. Protocols

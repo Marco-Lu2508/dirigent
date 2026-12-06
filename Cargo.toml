@@ -22,6 +22,7 @@ members = [
     "crates/dirigent-editor",
     "crates/dirigent-files",
     "crates/dirigent-redact",
+    "crates/dirigent-sched",
     "crates/dirigent-search",
     "crates/dirigent-term",
 ]
@@ -159,11 +160,20 @@ globset = "=0.4.21"
 # P2-ED0 (editor): HTML sanitiser for rendered Markdown previews (D6); MIT OR Apache-2.0.
 ammonia = "=4.2.6"
 
+# P3-CS0 (sched): cron expressions (five fields, standard syntax); MIT OR Apache-2.0. Latest 5.0.1 on crates.io, source in the registry.
+croner = "=5.0.1"
+# P3-CS0 (sched): calendar arithmetic under croner; pinned to the release croner 5.0.1 resolves to (lock file).
+chrono = "=0.4.45"
+# P3-CS0 (sched): IANA time zone database for the automation zones and DST rules; latest 0.10.4 on crates.io (not in the local registry).
+chrono-tz = "=0.10.4"
+
 # P2-ED6 (editor): server-side path safety and workspace root resolution, pure std and dirigent-types.
 dirigent-files = { path = "crates/dirigent-files", version = "0.0.1" }
 
 # P2-ED8 (editor): path index with notify invalidation; server-only, feeds the finder and content search.
 dirigent-search = { path = "crates/dirigent-search", version = "0.0.1" }
+# P3-CS0 (sched): automations, scheduled runs, run history and the merged schedule list; never imported by the UI.
+dirigent-sched = { path = "crates/dirigent-sched", version = "0.0.1" }
 
 # Browser side
 leptos = { version = "0.8.23", features = ["csr"] }

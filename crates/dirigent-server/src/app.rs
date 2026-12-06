@@ -5,6 +5,7 @@ use std::sync::{Arc, Weak};
 
 use axum::Router;
 use axum::routing::{get, post};
+use dirigent_browser::BrowserService;
 use dirigent_drivers::AgentDriver;
 use dirigent_protocol::routes;
 use dirigent_store::Store;
@@ -74,6 +75,8 @@ pub struct AppParts {
     pub terminals: Arc<crate::terminals::TerminalService>,
     /// Workspace search: the content stream table and the path index of each project root.
     pub search: crate::search::SearchState,
+    /// The browser service. `None` when Chromium is missing; the browser routes then answer 503 `browser_unavailable`.
+    pub browser: Option<Arc<BrowserService>>,
 }
 
 impl AppState {
@@ -94,6 +97,18 @@ impl AppState {
         Self::new_with_hooks(config, store, agents, Vec::new())
     }
 
+    /// Like [`AppState::new`], with a browser service in place of the default (none). A test seam: tests pass a
+    /// service connected to the fake `DevTools` endpoint; the binary passes `None` until Chromium is started.
+    #[must_use]
+    pub fn new_with_browser(
+        config: ServerConfig,
+        store: Store,
+        agents: Vec<Arc<dyn AgentDriver>>,
+        browser: Option<Arc<BrowserService>>,
+    ) -> Self {
+        Self::assemble(config, store, agents, Vec::new(), None, LogHandles::default(), browser)
+    }
+
     /// Like [`AppState::new`], with extra session hooks that run after the built-in ones. A test seam.
     #[must_use]
     pub fn new_with_hooks(
@@ -102,7 +117,7 @@ impl AppState {
         agents: Vec<Arc<dyn AgentDriver>>,
         extra_hooks: Vec<Arc<dyn SessionHook>>,
     ) -> Self {
-        Self::assemble(config, store, agents, extra_hooks, None, LogHandles::default())
+        Self::assemble(config, store, agents, extra_hooks, None, LogHandles::default(), None)
     }
 
     /// Like [`AppState::new_with_catalog`], with the log handles the tracing layer writes into. The binary passes the
@@ -115,7 +130,7 @@ impl AppState {
         options: CatalogOptions,
         logs: LogHandles,
     ) -> Self {
-        Self::assemble(config, store, agents, Vec::new(), Some(options), logs)
+        Self::assemble(config, store, agents, Vec::new(), Some(options), logs, None)
     }
 
     /// Like [`AppState::new`], with the agent catalog: its built-in, file and stored agents join `agents` (drivers
@@ -127,7 +142,7 @@ impl AppState {
         agents: Vec<Arc<dyn AgentDriver>>,
         options: CatalogOptions,
     ) -> Self {
-        Self::assemble(config, store, agents, Vec::new(), Some(options), LogHandles::default())
+        Self::assemble(config, store, agents, Vec::new(), Some(options), LogHandles::default(), None)
     }
 
     fn assemble(
@@ -137,6 +152,7 @@ impl AppState {
         extra_hooks: Vec<Arc<dyn SessionHook>>,
         catalog_options: Option<CatalogOptions>,
         logs: LogHandles,
+        browser: Option<Arc<BrowserService>>,
     ) -> Self {
         // Sessions left busy by a previous process cannot continue; mark them failed before serving anything.
         // A failure here is logged, not fatal: the server still starts and the affected sessions stay visible.
@@ -204,6 +220,7 @@ impl AppState {
             logs,
             terminals,
             search: crate::search::SearchState::default(),
+            browser,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));

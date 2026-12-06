@@ -1,10 +1,10 @@
-//! Routes of the browser service (P4). PB0 mounts an empty router; the feature task adds its handlers.
+//! Mount point of the browser routes (P4). The handlers live in `crate::browser::routes`.
 
 use axum::Router;
 
 use crate::app::AppState;
 
-/// The routes of this service. Empty until the feature task adds handlers.
+/// The browser routes, owned by `crate::browser::routes`.
 pub(crate) fn router() -> Router<AppState> {
-    Router::new()
+    crate::browser::routes::router()
 }

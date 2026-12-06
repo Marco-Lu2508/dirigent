@@ -19,6 +19,7 @@ sandbox = ["dirigent-drivers/sandbox"]
 
 [dependencies]
 dirigent-acp.workspace = true
+dirigent-browser.workspace = true
 dirigent-catalog.workspace = true
 dirigent-types.workspace = true
 dirigent-protocol.workspace = true
@@ -56,9 +57,11 @@ tower.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+dirigent-browser = { workspace = true, features = ["testkit"] }
 dirigent-catalog = { workspace = true, features = ["testkit"] }
 dirigent-diff.workspace = true
 dirigent-fake-prime.workspace = true

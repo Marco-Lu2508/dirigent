@@ -1893,6 +1893,7 @@ dependencies = [
  "base64 0.23.1",
  "clap",
  "dirigent-acp",
+ "dirigent-browser",
  "dirigent-catalog",
  "dirigent-diff",
  "dirigent-drivers",
@@ -1930,6 +1931,7 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
 ]
 

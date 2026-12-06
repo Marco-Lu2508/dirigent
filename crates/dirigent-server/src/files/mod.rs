@@ -5,6 +5,8 @@
 //! cannot reach a folder that is not a project folder. Errors of `dirigent-files` map to the existing error codes;
 //! no message repeats a path.
 
+pub mod converter;
+pub mod office;
 pub mod roots;
 
 use std::collections::HashMap;

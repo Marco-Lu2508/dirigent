@@ -9,6 +9,10 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 
+[features]
+# Exposes `editor::perf` outside tests (the ED-B1 browser timing hook used by dirigent-bench). Off by default.
+perf = []
+
 [dependencies]
 dirigent-types.workspace = true
 dirigent-protocol.workspace = true
@@ -17,7 +21,7 @@ dirigent-editor.workspace = true
 leptos.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["WebSocket", "MessageEvent", "CloseEvent", "Window", "Location", "Storage", "Element", "HtmlDivElement", "HtmlElement", "HtmlTextAreaElement", "HtmlCollection", "DomRect", "RequestCredentials", "Navigator", "Clipboard", "Blob", "ClipboardEvent", "DataTransfer", "DragEvent", "File", "FileList", "FileReader", "HtmlInputElement", "KeyboardEvent", "NodeList", "MediaQueryList", "Selection"] }
+web-sys = { workspace = true, features = ["WebSocket", "MessageEvent", "CloseEvent", "Window", "Location", "Storage", "Element", "HtmlDivElement", "HtmlElement", "HtmlTextAreaElement", "HtmlCollection", "DomRect", "RequestCredentials", "Navigator", "Clipboard", "Blob", "ClipboardEvent", "DataTransfer", "DragEvent", "File", "FileList", "FileReader", "HtmlInputElement", "KeyboardEvent", "NodeList", "MediaQueryList", "Selection", "Event", "Performance"] }
 gloo-net = { workspace = true, features = ["http", "json"] }
 pulldown-cmark.workspace = true
 regex.workspace = true

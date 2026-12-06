@@ -35,6 +35,7 @@ pub mod layout;
 pub mod logs;
 pub mod merge;
 pub mod orch;
+pub mod platform;
 pub mod project;
 pub mod queue;
 pub mod schedule;
@@ -110,6 +111,9 @@ pub use orch::{
     Actor, AgentRef, AskPolicy, DelegationId, DelegationProgress, DelegationRequest, OrchEvent, Origin,
     SandboxPolicy, TaskBudget, TaskDraft, TaskId, TaskRunId, TaskState, TaskSummary, UserId,
 };
+pub use platform::{
+    BackupReport, BackupScope, DocKind, DocPreview, InstallType, RestorePlan, ScaffoldTemplate, UpdateStatus,
+};
 pub use project::{ProjectInfo, ProjectScript, ScriptKind, ScriptRun, ScriptRunEvent, ScriptRunStatus};
 pub use queue::{QueueState, QueuedMessage, SteerMode};
 pub use schedule::{
@@ -122,9 +126,9 @@ pub use session::{
     TitleSource,
 };
 pub use settings::{
-    AppearanceSettings, AttachmentSettings, CHAT_WIDTH_EM_MAX, CHAT_WIDTH_EM_MIN, CORNER_RADIUS_MAX,
-    CORNER_RADIUS_MIN, ConversationSettings, GeneralSettings, Settings, SettingsError, TEXT_PERCENT_MAX,
-    TEXT_PERCENT_MIN, TextSize, ThemeMode,
+    AppearanceSettings, AttachmentSettings, BackupSettings, CHAT_WIDTH_EM_MAX, CHAT_WIDTH_EM_MIN,
+    CORNER_RADIUS_MAX, CORNER_RADIUS_MIN, ConversationSettings, DocsSettings, GeneralSettings, Settings,
+    SettingsError, TEXT_PERCENT_MAX, TEXT_PERCENT_MIN, TextSize, ThemeMode, UpdateSettings,
 };
 pub use settings_agents::{
     CatalogMirror, CatalogSettings, RuntimeSource, SandboxMode, SandboxSettings, UpdateCheck, UrlRewrite,

@@ -96,6 +96,28 @@ pub const CLI_ASK: &str = "/api/v1/cli/ask";
 pub const APPEARANCE: &str = "/api/v1/appearance";
 /// `POST`: upload a wallpaper image (P5 PFL8). Response: the stored wallpaper id.
 pub const WALLPAPERS: &str = "/api/v1/wallpapers";
+/// `GET`: the preview of one document (P5 PFP0). Response: `DocPreview`. `{id}` is the document id.
+pub const DOC_PREVIEW: &str = "/api/v1/docs/{id}/preview";
+/// `GET`: the raw bytes of one document, served with the sandboxed headers of the files service (P5 PFP0).
+pub const DOC_RAW: &str = "/api/v1/docs/{id}/raw";
+/// `POST`: write a backup of the chosen scopes (P5 PFP0). Response: `BackupReport`.
+pub const BACKUP_CREATE: &str = "/api/v1/backup";
+/// `POST`: plan a restore of a backup file (P5 PFP0). Response: `RestorePlan`.
+pub const BACKUP_RESTORE_PLAN: &str = "/api/v1/backup/restore/plan";
+/// `POST`: apply a restore plan; the body carries the plan id (P5 PFP0).
+pub const BACKUP_RESTORE: &str = "/api/v1/backup/restore";
+/// `GET`: the update state, `UpdateStatus` (P5 PFP0).
+pub const UPDATE_STATUS: &str = "/api/v1/update/status";
+/// `POST`: look for a newer release on the configured channel (P5 PFP0).
+pub const UPDATE_CHECK: &str = "/api/v1/update/check";
+/// `POST`: apply the offered update (P5 PFP0).
+pub const UPDATE_APPLY: &str = "/api/v1/update/apply";
+/// `POST`: return to the previous version (P5 PFP0).
+pub const UPDATE_ROLLBACK: &str = "/api/v1/update/rollback";
+/// `POST`: create a project from a template. Body: `{ template, name, parent_dir }` (P5 PFP0).
+pub const SCAFFOLD_CREATE: &str = "/api/v1/scaffold";
+/// `GET`: the templates scaffolding can create, as `ScaffoldTemplate` values (P5 PFP0).
+pub const SCAFFOLD_TEMPLATES: &str = "/api/v1/scaffold/templates";
 
 #[cfg(test)]
 mod tests {
@@ -306,6 +328,17 @@ mod tests {
         CLI_ASK,
         APPEARANCE,
         WALLPAPERS,
+        DOC_PREVIEW,
+        DOC_RAW,
+        BACKUP_CREATE,
+        BACKUP_RESTORE_PLAN,
+        BACKUP_RESTORE,
+        UPDATE_STATUS,
+        UPDATE_CHECK,
+        UPDATE_APPLY,
+        UPDATE_ROLLBACK,
+        SCAFFOLD_CREATE,
+        SCAFFOLD_TEMPLATES,
     ];
 
     /// Paths that serve two methods (list and create, get and close, query and clear, the chat collections, the
@@ -331,7 +364,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 203);
+        assert_eq!(ALL.len(), 214);
     }
 
     /// The forge, usage and CLI routes of P4 (PI0): each is versioned and listed in `ALL`.
@@ -423,6 +456,30 @@ mod tests {
         for route in search {
             assert!(ALL.contains(&route), "search route missing from ALL: {route}");
             assert!(route.starts_with("/api/v1/search/"), "search route outside namespace: {route}");
+        }
+    }
+
+    /// The P5 platform routes (PFP0): the strings of the design file's section 4, under the `/api/v1/` prefix every
+    /// route uses, and listed in `ALL`.
+    #[test]
+    fn platform_routes_match_design_section_4() {
+        let expected = [
+            ("/api/v1/docs/{id}/preview", DOC_PREVIEW),
+            ("/api/v1/docs/{id}/raw", DOC_RAW),
+            ("/api/v1/backup", BACKUP_CREATE),
+            ("/api/v1/backup/restore/plan", BACKUP_RESTORE_PLAN),
+            ("/api/v1/backup/restore", BACKUP_RESTORE),
+            ("/api/v1/update/status", UPDATE_STATUS),
+            ("/api/v1/update/check", UPDATE_CHECK),
+            ("/api/v1/update/apply", UPDATE_APPLY),
+            ("/api/v1/update/rollback", UPDATE_ROLLBACK),
+            ("/api/v1/scaffold", SCAFFOLD_CREATE),
+            ("/api/v1/scaffold/templates", SCAFFOLD_TEMPLATES),
+        ];
+        assert_eq!(expected.len(), 11);
+        for (path, constant) in expected {
+            assert_eq!(constant, path);
+            assert!(ALL.contains(&constant), "platform route missing from ALL: {constant}");
         }
     }
 

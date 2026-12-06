@@ -50,6 +50,15 @@ pub struct Settings {
     /// Forge integrations: configured forges and the poll interval (P4).
     #[serde(default)]
     pub forge: ForgeSettings,
+    /// Document previews: the optional Office converter (P5 PFP1).
+    #[serde(default)]
+    pub docs: DocsSettings,
+    /// Backups: where they are written (P5 PFP2).
+    #[serde(default)]
+    pub backup: BackupSettings,
+    /// Updates: the release channel (P5 PFP3).
+    #[serde(default)]
+    pub update: UpdateSettings,
 }
 
 /// Defaults for new sessions and allowed project roots.
@@ -191,6 +200,36 @@ pub enum TextSize {
     Medium,
     /// Large.
     Large,
+}
+
+/// Document preview settings (P5 PFP1). Default: the converter is off.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DocsSettings {
+    /// Convert Office documents to PDF for preview. Default `false`.
+    pub converter_enabled: bool,
+}
+
+/// Backup settings (P5 PFP2). Default: no directory is set, so backups are refused until one is chosen.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BackupSettings {
+    /// Absolute folder backups are written to. Default `None` (unset).
+    pub directory: Option<String>,
+}
+
+/// Update settings (P5 PFP3). Default: the `stable` channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct UpdateSettings {
+    /// Release channel that updates are read from. Default `stable`.
+    pub channel: String,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self { channel: "stable".to_owned() }
+    }
 }
 
 /// A settings patch or document that was refused; the message names the key and is safe to show.

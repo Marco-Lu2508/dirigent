@@ -1,0 +1,3 @@
+# Justified exceptions to the RTL lint (crates/dirigent-i18n/tests/rtl_lint.rs).
+# Format per entry: file.css:LINE # reason
+# Empty at launch: every physical form was converted to its logical equivalent.

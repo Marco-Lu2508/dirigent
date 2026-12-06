@@ -87,7 +87,7 @@ fn fresh_database_is_version_two_with_all_tables() {
     let _store = Store::open(&path).expect("open");
     let conn = raw(&path);
 
-    assert_eq!(schema_version(&conn), 9);
+    assert_eq!(schema_version(&conn), 10);
     for table in ["projects", "project_scripts", "queue_items", "attachments", "attachment_refs"] {
         assert!(table_exists(&conn, table), "missing table {table}");
     }
@@ -132,7 +132,7 @@ fn p0_database_upgrades_and_keeps_rows() {
 
     let _store = Store::open(&path).expect("upgrade P0 database");
     let conn = raw(&path);
-    assert_eq!(schema_version(&conn), 9);
+    assert_eq!(schema_version(&conn), 10);
 
     let (title, title_source, queue_paused, activity_unhandled): (String, String, i64, i64) = conn
         .query_row(
@@ -216,7 +216,7 @@ fn checks_and_uniques_hold() {
     assert!(dup_path.is_err(), "projects.path is unique");
 }
 
-/// Test 5: reopening applies nothing twice; a database at version 9 fails with `SchemaTooNew`.
+/// Test 5: reopening applies nothing twice; a database at version 10 fails with `SchemaTooNew`.
 #[test]
 fn reopen_is_idempotent_and_newer_schema_is_refused() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -229,12 +229,12 @@ fn reopen_is_idempotent_and_newer_schema_is_refused() {
     }
     let conn = raw(&path);
     let rows: i64 = conn.query_row("SELECT COUNT(*) FROM schema_version", [], |r| r.get(0)).expect("rows");
-    assert_eq!(rows, 9, "each migration recorded once");
-    conn.execute("INSERT INTO schema_version (version) VALUES (10)", []).expect("simulate v10");
+    assert_eq!(rows, 10, "each migration recorded once");
+    conn.execute("INSERT INTO schema_version (version) VALUES (11)", []).expect("simulate v11");
     drop(conn);
 
     match Store::open(&path) {
-        Err(StoreError::SchemaTooNew { found: 10, supported: 9 }) => {}
+        Err(StoreError::SchemaTooNew { found: 11, supported: 10 }) => {}
         Err(other) => panic!("expected SchemaTooNew, got {other:?}"),
         Ok(_) => panic!("database at version 9 must not open"),
     }

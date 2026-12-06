@@ -10,6 +10,7 @@ pub mod app;
 pub mod assets;
 pub mod attachments;
 pub mod auth;
+pub mod browser;
 pub mod catalog;
 pub mod cli;
 pub mod commands;

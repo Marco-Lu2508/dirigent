@@ -1,0 +1,9 @@
+{
+  "session": "session.jsonl",
+  "input_tokens": 110,
+  "output_tokens": 30,
+  "cache_read_tokens": 40,
+  "cache_write_tokens": 0,
+  "invalid_records": 1,
+  "missing_usage_turns": [2]
+}

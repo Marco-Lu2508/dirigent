@@ -43,6 +43,7 @@ pub mod sources;
 pub mod sqlite;
 pub mod text;
 pub mod timestamp;
+pub mod usage;
 
 pub use catalog::{CatalogEntry, HistoryCatalog, ListCursor};
 pub use env::SourceEnv;

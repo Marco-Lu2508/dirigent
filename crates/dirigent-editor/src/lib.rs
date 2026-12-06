@@ -9,5 +9,6 @@ pub mod buffer;
 pub mod cursor;
 pub mod edit;
 pub mod error;
+pub mod highlight;
 pub mod history;
 pub mod lines;

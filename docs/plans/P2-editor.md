@@ -73,6 +73,7 @@ binary. `syntect` 5.3.0 (`default-features = false`, `regex-fancy`) links for th
 (magic `00 61 73 6d`, 28 MB unoptimised). Consequence per ED0 step 3: ED4 uses syntect, ED14 uses syntect for `FILES_HIGHLIGHT`,
 the tree-sitter pins are not in the workspace. Revisit when the CI image carries a wasm-capable C compiler (clang with the
 wasm32 target); the decision is then a new task, not an ED4 detail.
+ED4 note: syntect has no TypeScript grammar: `.ts`/`.tsx`/`.mts`/`.cts` use the bundled JavaScript grammar; type spans are a known gap; a TS grammar asset is a follow-up task.
 
 D3. **Buffer: `ropey` rope, one owner per open document, edits via a command log.**
 The rope (crate `ropey`, not yet in the workspace; ED0 pins a version and records licence MIT) stores text as UTF-8 with

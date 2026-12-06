@@ -4,6 +4,7 @@
 //! Symbolic links are never followed, and every indexed path is relative to the workspace root.
 
 pub mod error;
+pub mod fuzzy;
 pub mod index;
 mod walk;
 mod watch;

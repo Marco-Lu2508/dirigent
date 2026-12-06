@@ -22,6 +22,7 @@ members = [
     "crates/dirigent-editor",
     "crates/dirigent-files",
     "crates/dirigent-redact",
+    "crates/dirigent-search",
     "crates/dirigent-term",
 ]
 
@@ -160,6 +161,9 @@ ammonia = "=4.2.6"
 
 # P2-ED6 (editor): server-side path safety and workspace root resolution, pure std and dirigent-types.
 dirigent-files = { path = "crates/dirigent-files", version = "0.0.1" }
+
+# P2-ED8 (editor): path index with notify invalidation; server-only, feeds the finder and content search.
+dirigent-search = { path = "crates/dirigent-search", version = "0.0.1" }
 
 # Browser side
 leptos = { version = "0.8.23", features = ["csr"] }

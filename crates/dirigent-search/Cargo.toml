@@ -1,0 +1,32 @@
+[package]
+name = "dirigent-search"
+description = "Server-side workspace search for Dirigent: path index with notify invalidation, fuzzy finder and content search."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-types.workspace = true
+dirigent-files.workspace = true
+ignore.workspace = true
+globset.workspace = true
+notify.workspace = true
+notify-debouncer-full.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[features]
+# Test hooks (a build gate between walk and swap). Enabled for this crate's own tests through the dev-dependency below.
+testkit = []
+
+[dev-dependencies]
+dirigent-search = { path = ".", features = ["testkit"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

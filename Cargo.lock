@@ -1913,6 +1913,7 @@ dependencies = [
  "dirigent-drivers",
  "dirigent-fake-prime",
  "dirigent-files",
+ "dirigent-forge",
  "dirigent-git",
  "dirigent-history",
  "dirigent-prime",

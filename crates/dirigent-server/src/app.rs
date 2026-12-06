@@ -77,6 +77,8 @@ pub struct AppParts {
     pub search: crate::search::SearchState,
     /// The browser service. `None` when Chromium is missing; the browser routes then answer 503 `browser_unavailable`.
     pub browser: Option<Arc<BrowserService>>,
+    /// Forge integrations: the secret store of the forge tokens and the validated forge addresses.
+    pub forge: crate::forge::ForgeState,
 }
 
 impl AppState {
@@ -202,6 +204,7 @@ impl AppState {
         let export_ttl = config.export_token_ttl;
         let git =
             crate::git::GitService::new(dirigent_git::GitRunner::new(config.git.clone()), Arc::clone(&hub));
+        let forge = crate::forge::ForgeState::open(&config.data_dir);
         let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,
@@ -221,6 +224,7 @@ impl AppState {
             terminals,
             search: crate::search::SearchState::default(),
             browser,
+            forge,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -267,6 +271,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::catalog::router())
         .merge(crate::files::router())
         .merge(crate::files::office::router())
+        .merge(crate::forge::router())
         .merge(crate::fork::router())
         .merge(crate::git::router())
         .merge(crate::history::router())

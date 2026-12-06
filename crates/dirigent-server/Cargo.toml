@@ -25,6 +25,7 @@ dirigent-types.workspace = true
 dirigent-protocol.workspace = true
 dirigent-drivers.workspace = true
 dirigent-files.workspace = true
+dirigent-forge.workspace = true
 dirigent-git.workspace = true
 dirigent-prime.workspace = true
 dirigent-redact.workspace = true

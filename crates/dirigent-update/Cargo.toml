@@ -1,0 +1,23 @@
+[package]
+name = "dirigent-update"
+description = "Self-update of Dirigent: signed manifests, SHA-256 artifact check, atomic apply and rollback (plan P5, task PFP4)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+ed25519-compact.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1711,6 +1711,7 @@ dependencies = [
  "gloo-net 0.8.0",
  "leptos",
  "pulldown-cmark",
+ "regex",
  "serde",
  "serde_json",
  "similar",

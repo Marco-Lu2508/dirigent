@@ -28,6 +28,7 @@ mod fork_banner;
 mod git;
 mod history;
 mod items;
+mod logs;
 mod markdown;
 mod message_actions;
 mod panel_activity;

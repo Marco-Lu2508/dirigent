@@ -1596,6 +1596,7 @@ dependencies = [
  "dirigent-types",
  "notify",
  "notify-debouncer-full",
+ "pulldown-cmark",
  "rusqlite",
  "serde",
  "serde_json",

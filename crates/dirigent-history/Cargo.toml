@@ -27,6 +27,8 @@ tracing.workspace = true
 zstd.workspace = true
 
 [dev-dependencies]
+# CX5: the Markdown export test parses the output and checks that it holds no raw HTML node.
+pulldown-cmark.workspace = true
 tempfile.workspace = true
 
 [lints]

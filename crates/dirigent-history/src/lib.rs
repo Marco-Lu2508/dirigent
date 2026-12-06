@@ -32,6 +32,7 @@ pub mod export;
 pub mod index;
 pub mod jsonl;
 pub mod meta;
+pub mod prices;
 pub mod project;
 pub mod proto;
 pub mod registry;

@@ -1,0 +1,42 @@
+# Dirigent list prices (PI22, D12). Micro-dollars per million tokens (1 USD = 1_000_000 micros).
+# Read at startup, never fetched at runtime. Cost shown as "list price, not your bill".
+# Only rates read from the provider's public pricing page are listed; unlisted models are reported as unpriced.
+# Source of every entry below: https://platform.claude.com/docs/en/about-claude/pricing (5-minute cache TTL).
+# Cache write is the 5-minute write rate, cache read is the cache hit rate; both are published for these models.
+as_of = "2026-12-05"
+
+[models."claude-opus-4-1"]
+display_name = "Claude Opus 4.1"
+source_url = "https://platform.claude.com/docs/en/about-claude/pricing"
+input_per_mtok_micros = 15000000
+output_per_mtok_micros = 75000000
+cache_read_per_mtok_micros = 1500000
+cache_write_per_mtok_micros = 18750000
+verified = true
+
+[models."claude-opus-4-0"]
+display_name = "Claude Opus 4"
+source_url = "https://platform.claude.com/docs/en/about-claude/pricing"
+input_per_mtok_micros = 15000000
+output_per_mtok_micros = 75000000
+cache_read_per_mtok_micros = 1500000
+cache_write_per_mtok_micros = 18750000
+verified = true
+
+[models."claude-sonnet-4-5"]
+display_name = "Claude Sonnet 4.5"
+source_url = "https://platform.claude.com/docs/en/about-claude/pricing"
+input_per_mtok_micros = 3000000
+output_per_mtok_micros = 15000000
+cache_read_per_mtok_micros = 300000
+cache_write_per_mtok_micros = 3750000
+verified = true
+
+[models."claude-sonnet-4-0"]
+display_name = "Claude Sonnet 4"
+source_url = "https://platform.claude.com/docs/en/about-claude/pricing"
+input_per_mtok_micros = 3000000
+output_per_mtok_micros = 15000000
+cache_read_per_mtok_micros = 300000
+cache_write_per_mtok_micros = 3750000
+verified = true

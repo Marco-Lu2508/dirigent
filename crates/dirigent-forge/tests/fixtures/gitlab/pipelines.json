@@ -1,0 +1,18 @@
+[
+  {
+    "id": 5501,
+    "iid": 88,
+    "status": "failed",
+    "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "ref": "feature/export",
+    "web_url": "https://gitlab.com/example-org/example-repo/-/pipelines/5501"
+  },
+  {
+    "id": 5480,
+    "iid": 87,
+    "status": "success",
+    "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    "ref": "feature/export",
+    "web_url": "https://gitlab.com/example-org/example-repo/-/pipelines/5480"
+  }
+]

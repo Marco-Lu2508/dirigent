@@ -76,6 +76,11 @@ impl AutomationStore {
         let path = self.path.clone();
         blocking(move || sweep_blocking(&path, now)).await
     }
+
+    /// Path of the database file, for the runner's own statements on the same file.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
 }
 
 /// Runs a store call on the blocking pool.

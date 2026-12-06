@@ -9,6 +9,15 @@ use std::time::{Duration, Instant};
 
 use dirigent_search::fuzzy::{FileMatch, MAX_LIMIT, rank, score};
 
+/// Frozen snapshot of the merged ED11 scorer, the oracle of the differential test (ED11b).
+#[allow(clippy::pedantic, missing_docs, dead_code)]
+#[path = "fuzzy/reference.rs"]
+mod reference;
+
+/// Differential test of ED11b: the current scorer equals the snapshot exactly.
+#[path = "fuzzy/diff.rs"]
+mod diff;
+
 /// Byte offset of the file name inside a relative path.
 fn basename_of(path: &str) -> usize {
     path.rfind('/').map_or(0, |i| i + 1)

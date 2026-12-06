@@ -1,0 +1,75 @@
+{
+  "total_count": 10,
+  "check_runs": [
+    {
+      "id": 900,
+      "name": "ci-build",
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/900"
+    },
+    {
+      "id": 901,
+      "name": "ci-lint",
+      "status": "completed",
+      "conclusion": "neutral",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/901"
+    },
+    {
+      "id": 902,
+      "name": "ci-docs",
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/902"
+    },
+    {
+      "id": 903,
+      "name": "ci-cancelled",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/903"
+    },
+    {
+      "id": 904,
+      "name": "ci-test",
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/904"
+    },
+    {
+      "id": 905,
+      "name": "ci-timeout",
+      "status": "completed",
+      "conclusion": "timed_out",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/905"
+    },
+    {
+      "id": 906,
+      "name": "ci-approval",
+      "status": "completed",
+      "conclusion": "action_required",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/906"
+    },
+    {
+      "id": 907,
+      "name": "ci-queued",
+      "status": "queued",
+      "conclusion": null,
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/907"
+    },
+    {
+      "id": 908,
+      "name": "ci-running",
+      "status": "in_progress",
+      "conclusion": null,
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/908"
+    },
+    {
+      "id": 909,
+      "name": "ci-unknown",
+      "status": "completed",
+      "conclusion": "stale",
+      "details_url": "https://github.com/example-org/example-repo/actions/runs/909"
+    }
+  ]
+}

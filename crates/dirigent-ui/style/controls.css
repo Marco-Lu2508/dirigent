@@ -69,7 +69,7 @@
 
 .choice-search button {
   width: 100%;
-  text-align: left;
+  text-align: start;
   background: none;
   border: none;
   padding: 0.25rem 0.5rem;

@@ -12,7 +12,7 @@
 .subagent, .roster-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; }
 .subagent-preview { flex-basis: 100%; margin: 0; font-size: 12px; }
 .roster-row.inactive { opacity: 0.6; }
-.agent-note { border-left: 2px solid var(--border); padding-left: 8px; color: var(--muted); }
+.agent-note { border-inline-start: 2px solid var(--border); padding-inline-start: 8px; color: var(--muted); }
 .agent-note-label { margin: 0; font-size: 11px; text-transform: uppercase; }
 .compaction-details summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .prime-panel button:focus-visible, .prime-panel input:focus-visible, .session-controls button:focus-visible,

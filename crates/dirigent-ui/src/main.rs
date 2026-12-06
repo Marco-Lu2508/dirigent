@@ -24,6 +24,7 @@ mod composer_input;
 mod context;
 mod controls;
 mod editor;
+mod files;
 mod fork_banner;
 mod git;
 mod history;

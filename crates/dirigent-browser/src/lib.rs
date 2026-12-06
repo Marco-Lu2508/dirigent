@@ -6,6 +6,7 @@ pub mod annotate;
 pub mod cdp;
 pub mod control;
 pub mod downloads;
+pub mod error;
 pub mod launch;
 pub mod screencast;
 pub mod share;

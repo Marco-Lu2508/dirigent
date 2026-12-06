@@ -8,9 +8,12 @@ pub mod control;
 pub mod downloads;
 pub mod error;
 pub mod launch;
+pub mod profile;
 pub mod screencast;
 pub mod share;
 pub mod ssrf;
 pub mod tabs;
+
+pub use launch::{BrowserConfig, Launched};
 #[cfg(feature = "testkit")]
 pub mod testkit;

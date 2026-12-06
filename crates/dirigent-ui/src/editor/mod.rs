@@ -7,7 +7,10 @@
 // No caller until the panel mounts `EditorView` (ED21); the native tests still exercise every item.
 #![allow(dead_code)]
 
+pub mod cursors;
+pub mod gutter;
 pub mod input;
+pub mod selection;
 mod view;
 pub mod viewport;
 

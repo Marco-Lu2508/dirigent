@@ -4,12 +4,19 @@
 //! this component (`tests/editor_view.rs`) are compiled for wasm and run in the ED29 browser harness.
 
 use dirigent_editor::buffer::Buffer;
-use dirigent_editor::edit::{self, EditCommand};
+use dirigent_editor::edit::EditCommand;
 use dirigent_editor::lines::Position;
 use leptos::html;
 use leptos::prelude::*;
 
-use super::input::{ImeEvent, ImeState, diff_to_command, gated_apply, ime_step};
+use dirigent_editor::cursor::CursorSet;
+
+use super::cursors::Carets;
+use super::gutter::Gutter;
+use super::input::{
+    ImeEvent, ImeState, KeyMods, caret_after, diff_to_command, gated_apply, ime_step, key_to_edits,
+};
+use super::selection::Selections;
 use super::viewport::{LINE_HEIGHT_PX, OVERSCAN_ROWS, VIEWPORT_PX, row_keys, visible_range};
 
 /// Editor with windowed rows. `text` is the initial content; `read_only` ignores every input event.
@@ -41,12 +48,31 @@ pub fn EditorView(#[prop(into)] text: String, #[prop(optional)] read_only: bool)
     // Single write path: read-only is checked here, and the caret follows an applied insert.
     let apply = move |cmd: EditCommand| {
         buffer.update(|b| {
-            if let (Ok(Some(_)), EditCommand::Insert { at, text }) =
-                (gated_apply(b, cmd.clone(), read_only), &cmd)
-            {
-                caret.set(edit::end_of(*at, text));
+            if let Ok(Some(_)) = gated_apply(b, cmd.clone(), read_only) {
+                caret.set(caret_after(&cmd));
             }
         });
+    };
+    // The overlays draw from one set; multi-caret sets from ED5 plug in here.
+    let cursor_set = Signal::derive(move || CursorSet::with_caret(caret.get()));
+    let total = Signal::derive(move || buffer.with(Buffer::len_lines));
+
+    // Backspace, Delete, Enter and Tab are handled here: the textarea is cleared after every event, so a delete in
+    // an empty textarea would never reach `on_input`. Other keys keep their default behaviour.
+    let on_keydown = move |ev: web_sys::KeyboardEvent| {
+        if read_only || ime.get_untracked() == ImeState::Composing {
+            return;
+        }
+        let mods =
+            KeyMods { shift: ev.shift_key(), ctrl: ev.ctrl_key(), alt: ev.alt_key(), meta: ev.meta_key() };
+        let cmds = buffer.with_untracked(|b| key_to_edits(&ev.key(), mods, &cursor_set.get_untracked(), b));
+        if cmds.is_empty() {
+            return;
+        }
+        ev.prevent_default();
+        for cmd in cmds {
+            apply(cmd);
+        }
     };
 
     let on_scroll = move |_| {
@@ -95,6 +121,9 @@ pub fn EditorView(#[prop(into)] text: String, #[prop(optional)] read_only: bool)
             on:scroll=on_scroll
         >
             <div class="ed-content" style=content_style>
+                <Gutter range=range total=total />
+                <Selections set=cursor_set buffer=buffer range=range />
+                <Carets set=cursor_set />
                 <For
                     each=move || row_keys(range.get())
                     key=|line| *line
@@ -122,6 +151,7 @@ pub fn EditorView(#[prop(into)] text: String, #[prop(optional)] read_only: bool)
                 node_ref=input_ref
                 style="position:absolute;opacity:0;width:1px;height:1px;left:0;top:0"
                 on:input=on_input
+                on:keydown=on_keydown
                 on:compositionstart=on_composition_start
                 on:compositionend=on_composition_end
             ></textarea>

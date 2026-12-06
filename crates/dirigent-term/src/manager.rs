@@ -16,6 +16,8 @@ use dirigent_types::{
     ProjectId, SessionId, TermFrame, TermSize, TermSnapshot, TerminalEvent, TerminalId, TerminalInfo,
     TerminalState,
 };
+use rustix::io::Errno;
+use rustix::process::{Pid, Signal};
 use tokio::sync::{broadcast, mpsc, oneshot};
 
 use crate::cwd::resolve_cwd;
@@ -32,6 +34,12 @@ const EVENT_QUEUE: usize = 256;
 const DEFAULT_SIZE: TermSize = TermSize { cols: 80, rows: 24 };
 /// Largest number of columns or rows of a terminal.
 const MAX_DIM: u16 = 500;
+/// Time `shutdown_all` gives the terminals to exit after `SIGHUP`, before it sends `SIGKILL`.
+const SHUTDOWN_HUP_WAIT: Duration = Duration::from_secs(2);
+/// Time `shutdown_all` gives the terminals to exit after `SIGKILL`, and each actor to finish.
+const SHUTDOWN_KILL_WAIT: Duration = Duration::from_secs(1);
+/// Interval of the exit polls of `shutdown_all`.
+const SHUTDOWN_POLL: Duration = Duration::from_millis(20);
 
 /// Identifies one client (for example a browser tab) attached to a terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -95,10 +103,12 @@ struct Entry {
     clients: HashSet<ClientId>,
     /// When the terminal last had no client attached (creation counts). Used by [`TerminalManager::reap`].
     idle_since: Instant,
-    /// Sender of the broadcast channel; the actor holds a clone.
+    /// Frames sender of the broadcast channel; the actor holds a clone.
     frames: broadcast::Sender<TerminalEvent>,
     /// Command channel, join handle and shared state of the actor.
     actor: ActorHandle,
+    /// Process group of the child, signalled by [`TerminalManager::shutdown_all`].
+    group: Pid,
 }
 
 /// Owns every terminal of the server. Share it behind an `Arc`.
@@ -131,9 +141,14 @@ impl TerminalManager {
         let CreateRequest { session, project, root, cwd_rel, program, args, sandbox, title, size } = req;
         let size = clamp_size(size.unwrap_or(DEFAULT_SIZE));
         let cwd = resolve_cwd(&root, &cwd_rel)?;
-        let host: Vec<(String, String)> = std::env::vars_os()
+        let mut host: Vec<(String, String)> = std::env::vars_os()
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
             .collect();
+        if sandbox {
+            // A sandboxed terminal's HOME is the project root, never the server's home.
+            host.retain(|(key, _)| key != "HOME");
+            host.push(("HOME".to_owned(), root.to_string_lossy().into_owned()));
+        }
         let env = self.scrub.scrub_env(&host, &[]);
 
         // Limits are checked and the slot is taken under one lock, so two creates cannot both pass the check.
@@ -141,6 +156,10 @@ impl TerminalManager {
         let in_session = map.values().filter(|entry| entry.info.session == session).count();
         check_create_with(in_session, map.len(), self.cfg.max_per_session, self.cfg.max_total)?;
         let child = spawn_pty(&SpawnSpec { program, args, cwd, env, size })?;
+        let group = i32::try_from(child.pid())
+            .ok()
+            .and_then(Pid::from_raw)
+            .ok_or_else(|| TermError::Spawn("child pid is not a valid process id".to_owned()))?;
 
         let id = TerminalId::new(format!("t{:016x}", self.next_id.fetch_add(1, Ordering::Relaxed)));
         // P2 does not apply RLIMIT_NOFILE / RLIMIT_NPROC: it needs an unsafe pre_exec (design open question 3).
@@ -161,7 +180,7 @@ impl TerminalManager {
             sandbox,
             created_at_ms: now_ms(),
         };
-        let entry = Entry { info, clients: HashSet::new(), idle_since: Instant::now(), frames, actor };
+        let entry = Entry { info, clients: HashSet::new(), idle_since: Instant::now(), frames, actor, group };
         let created = live_info(&entry);
         map.insert(id, entry);
         Ok(created)
@@ -344,6 +363,32 @@ impl TerminalManager {
         Ok(())
     }
 
+    /// Stops every terminal of the server: `SIGHUP` to each process group, up to 2 s for the children to exit, then
+    /// `SIGKILL` to the groups still running, and a bounded wait for each actor. Idempotent: a second call finds no
+    /// terminal and returns at once. The actors are only closed after the signals, so their own teardown is not the
+    /// one that stops the children.
+    pub async fn shutdown_all(&self) {
+        let entries: Vec<Entry> = {
+            let mut map = self.lock_map();
+            std::mem::take(&mut *map).into_values().collect()
+        };
+        for entry in &entries {
+            signal_group(entry.group, Signal::HUP);
+        }
+        wait_all_stopped(&entries, SHUTDOWN_HUP_WAIT).await;
+        for entry in &entries {
+            if lock(&entry.actor.shared).state == TerminalState::Running {
+                signal_group(entry.group, Signal::KILL);
+            }
+        }
+        wait_all_stopped(&entries, SHUTDOWN_KILL_WAIT).await;
+        for entry in entries {
+            let ActorHandle { cmd, join, .. } = entry.actor;
+            drop(cmd);
+            let _ = tokio::time::timeout(SHUTDOWN_KILL_WAIT, join).await;
+        }
+    }
+
     /// Locks the registry; a poisoned lock still yields the data.
     fn lock_map(&self) -> MutexGuard<'_, BTreeMap<TerminalId, Entry>> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
@@ -378,6 +423,28 @@ impl TerminalManager {
     /// Copies the command sender of an owned terminal, so the lock is not held while awaiting the actor.
     fn sender(&self, session: &SessionId, id: &TerminalId) -> Result<mpsc::Sender<Command>, TermError> {
         self.with_entry(session, id, |entry| entry.actor.cmd.clone())
+    }
+}
+
+/// Sends `sig` to a process group. A group that is already gone is not an error.
+fn signal_group(group: Pid, sig: Signal) {
+    if let Err(e) = rustix::process::kill_process_group(group, sig)
+        && e != Errno::SRCH
+    {
+        tracing::debug!(error = %e, "signal of a terminal process group failed");
+    }
+}
+
+/// Polls until no terminal in `entries` is running any more, or `limit` elapses.
+async fn wait_all_stopped(entries: &[Entry], limit: Duration) {
+    let deadline = Instant::now() + limit;
+    loop {
+        let all_stopped =
+            entries.iter().all(|entry| lock(&entry.actor.shared).state != TerminalState::Running);
+        if all_stopped || Instant::now() >= deadline {
+            return;
+        }
+        tokio::time::sleep(SHUTDOWN_POLL).await;
     }
 }
 

@@ -67,7 +67,17 @@ pub(crate) async fn create(
 
     let settings_shell = state.settings.get().terminal.shell.clone();
     let shell = body.shell.as_deref().or(settings_shell.as_deref());
-    let (program, args) = program::program_for(body.sandbox, shell).map_err(map_err)?;
+    let (program, args) = if body.sandbox {
+        let hub = state
+            .sandbox
+            .as_ref()
+            .ok_or_else(|| HttpError::new(ErrorCode::Forbidden, "sandbox is not available"))?;
+        let runtime = hub.runtime().map_err(|_| HttpError::internal())?;
+        let container = runtime.ensure(&root).await.map_err(|_| HttpError::internal())?;
+        program::sandbox_shell(&container, shell.unwrap_or("/bin/sh")).map_err(map_err)?
+    } else {
+        program::host_shell(shell).map_err(map_err)?
+    };
 
     let req = dirigent_term::manager::CreateRequest {
         session: body.session.clone(),

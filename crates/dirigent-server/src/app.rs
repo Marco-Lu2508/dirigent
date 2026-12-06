@@ -17,6 +17,7 @@ use crate::guard::require_session;
 use crate::history::HistoryHandle;
 use crate::hooks::{SessionHook, all_hooks};
 use crate::hub::EventHub;
+use crate::logs::LogHandles;
 use crate::scripts::ScriptRunner;
 use crate::sessions::SessionManager;
 use crate::settings::SettingsService;
@@ -64,6 +65,8 @@ pub struct AppParts {
     pub git: Arc<crate::git::GitService>,
     /// The project roots of the files service, keyed by project identifier.
     pub files: crate::files::FilesState,
+    /// The log ring the log routes read, and the optional file sink.
+    pub logs: crate::logs::LogHandles,
 }
 
 impl AppState {
@@ -92,7 +95,20 @@ impl AppState {
         agents: Vec<Arc<dyn AgentDriver>>,
         extra_hooks: Vec<Arc<dyn SessionHook>>,
     ) -> Self {
-        Self::assemble(config, store, agents, extra_hooks, None)
+        Self::assemble(config, store, agents, extra_hooks, None, LogHandles::default())
+    }
+
+    /// Like [`AppState::new_with_catalog`], with the log handles the tracing layer writes into. The binary passes the
+    /// same handles to its layer, so the log routes read what the layer stored.
+    #[must_use]
+    pub fn new_with_logs(
+        config: ServerConfig,
+        store: Store,
+        agents: Vec<Arc<dyn AgentDriver>>,
+        options: CatalogOptions,
+        logs: LogHandles,
+    ) -> Self {
+        Self::assemble(config, store, agents, Vec::new(), Some(options), logs)
     }
 
     /// Like [`AppState::new`], with the agent catalog: its built-in, file and stored agents join `agents` (drivers
@@ -104,7 +120,7 @@ impl AppState {
         agents: Vec<Arc<dyn AgentDriver>>,
         options: CatalogOptions,
     ) -> Self {
-        Self::assemble(config, store, agents, Vec::new(), Some(options))
+        Self::assemble(config, store, agents, Vec::new(), Some(options), LogHandles::default())
     }
 
     fn assemble(
@@ -113,6 +129,7 @@ impl AppState {
         agents: Vec<Arc<dyn AgentDriver>>,
         extra_hooks: Vec<Arc<dyn SessionHook>>,
         catalog_options: Option<CatalogOptions>,
+        logs: LogHandles,
     ) -> Self {
         // Sessions left busy by a previous process cannot continue; mark them failed before serving anything.
         // A failure here is logged, not fatal: the server still starts and the affected sessions stay visible.
@@ -122,6 +139,9 @@ impl AppState {
         let files = crate::files::FilesState::from_store(&store);
         let store = Arc::new(store);
         let hub = Arc::new(EventHub::new());
+        // The layer's hub slot is filled here, where the hub is created. A second fill (another state in the same
+        // process) is ignored: the first hub keeps the slot.
+        let _ = logs.hub.set(Arc::clone(&hub));
         let settings = Arc::new(SettingsService::new(Arc::clone(&store), Arc::clone(&hub)));
         let scripts = Arc::new(ScriptRunner::new(Arc::clone(&store), Arc::clone(&hub)));
         let history = HistoryHandle::spawn(&config, Arc::clone(&hub));
@@ -171,6 +191,7 @@ impl AppState {
             sandbox,
             git,
             files,
+            logs,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -219,6 +240,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::git::router())
         .merge(crate::history::router())
         .merge(crate::lifecycle::router())
+        .merge(crate::logs::routes::router())
         .merge(crate::passthrough::router())
         .merge(crate::projects::router())
         .merge(crate::queue::router())

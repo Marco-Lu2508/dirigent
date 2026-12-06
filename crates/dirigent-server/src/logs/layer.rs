@@ -10,7 +10,7 @@ use tracing::Subscriber;
 use tracing_subscriber::Layer;
 use tracing_subscriber::layer::Context;
 
-use super::{LogRing, event_to_entry};
+use super::{FileSink, LogRing, event_to_entry};
 use crate::hub::EventHub;
 
 /// The exact secret values that log text is redacted against.
@@ -26,13 +26,21 @@ pub struct LogLayer {
     ring: Arc<LogRing>,
     hub: HubSlot,
     secrets: SecretsSlot,
+    file: Option<Arc<FileSink>>,
 }
 
 impl LogLayer {
     /// Creates the layer over `ring`. It publishes warnings and errors through `hub` and redacts against `secrets`.
     #[must_use]
     pub fn new(ring: Arc<LogRing>, hub: HubSlot, secrets: SecretsSlot) -> Self {
-        Self { ring, hub, secrets }
+        Self { ring, hub, secrets, file: None }
+    }
+
+    /// Also writes every redacted entry to `file`.
+    #[must_use]
+    pub fn with_file(mut self, file: Arc<FileSink>) -> Self {
+        self.file = Some(file);
+        self
     }
 }
 
@@ -43,6 +51,9 @@ impl<S: Subscriber> Layer<S> for LogLayer {
             let secrets = self.secrets.lock().unwrap_or_else(PoisonError::into_inner);
             self.ring.push_with(|seq| event_to_entry(event, seq, now_ms, &secrets))
         };
+        if let Some(file) = &self.file {
+            file.write(&entry);
+        }
         if entry.level <= LogLevel::Warn
             && let Some(hub) = self.hub.get()
         {

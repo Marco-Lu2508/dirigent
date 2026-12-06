@@ -126,9 +126,15 @@ impl Shared {
     /// Creates the shared state for a scenario and socket path.
     pub fn new(scenario: Scenario, socket: PathBuf) -> Self {
         let (events, _) = broadcast::channel(BROADCAST_CAPACITY);
+        let mut state = State::default();
+        for job in &scenario.heartbeats {
+            if let Some(id) = job.get("id").and_then(Value::as_str) {
+                state.heartbeats.insert(id.to_owned(), job.clone());
+            }
+        }
         Self {
             socket,
-            state: Mutex::new(State::default()),
+            state: Mutex::new(state),
             control: Mutex::new(Control::default()),
             events,
             received: Mutex::new(Vec::new()),

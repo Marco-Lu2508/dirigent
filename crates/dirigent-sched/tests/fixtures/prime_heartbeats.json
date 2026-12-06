@@ -1,0 +1,19 @@
+{
+  "heartbeats": [
+    {
+      "job": {
+        "id": "hb-0007",
+        "status": "active",
+        "label": "Build watch",
+        "prompt": "check the build",
+        "schedule": {"kind": "interval", "expression": "every 15m", "intervalMs": 900000},
+        "deliveryMode": "steer",
+        "activeSessionId": "s1",
+        "source": "heartbeat",
+        "nextRunAt": null,
+        "runCount": 3,
+        "futureField": {"unknown": true}
+      }
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "heartbeats": [
+    {
+      "id": "hb-0001",
+      "status": "active",
+      "label": "Build watch",
+      "prompt": "check the build",
+      "schedule": {"kind": "interval", "expression": "every 30m", "intervalMs": 1800000},
+      "deliveryMode": "steer",
+      "activeSessionId": "s1",
+      "nextRunAt": "2026-12-07T09:00:00Z",
+      "runCount": 0
+    },
+    {
+      "id": "hb-0002",
+      "status": "paused",
+      "label": "Nightly review",
+      "prompt": "review the day",
+      "schedule": {"kind": "cron", "expression": "0 23 * * *"},
+      "deliveryMode": "follow_up",
+      "activeSessionId": "s2",
+      "nextRunAt": "2026-12-07T23:00:00Z",
+      "runCount": 2
+    }
+  ]
+}

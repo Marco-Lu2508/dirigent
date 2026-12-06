@@ -1,0 +1,15 @@
+{
+  "sessionId": "gemini-test-session",
+  "messages": [
+    {"id": "1", "type": "user", "timestamp": "2026-03-01T10:00:00Z", "content": "first prompt"},
+    {"id": "2", "type": "gemini", "timestamp": "2026-03-01T10:00:05Z", "model": "gemini-test-1",
+     "tokens": {"input": 50, "cached": 20, "output": 10, "thoughts": 5, "tool": 2, "total": 87}},
+    {"id": "3", "type": "user", "timestamp": "2026-03-01T10:01:00Z", "content": "second prompt"},
+    {"id": "4", "type": "gemini", "timestamp": "2026-03-01T10:01:02Z", "model": "gemini-test-1",
+     "tokens": {"input": 30, "cached": 0, "output": "unknown", "thoughts": 0, "tool": 0, "total": 30}},
+    {"id": "5", "type": "gemini", "timestamp": "2026-03-01T10:01:03Z", "model": "gemini-test-1",
+     "tokens": {"input": -1, "cached": 0, "output": 4, "thoughts": 0, "tool": 0, "total": 3}},
+    {"id": "6", "type": "gemini", "timestamp": "2026-03-01T10:01:04Z", "model": "gemini-test-1", "content": "no usage block"},
+    {"id": "7", "type": "user", "timestamp": "2026-03-01T10:02:00Z", "content": "third prompt"}
+  ]
+}

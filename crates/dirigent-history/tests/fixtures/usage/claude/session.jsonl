@@ -1,0 +1,11 @@
+{"type":"assistant","uuid":"a0","timestamp":"2026-03-01T09:59:00Z","message":{"id":"m0","model":"claude-test-1","usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}
+{"type":"user","uuid":"a1","timestamp":"2026-03-01T10:00:00Z","message":{"role":"user","content":"first prompt"}}
+{"type":"assistant","uuid":"a2","timestamp":"2026-03-01T10:00:05Z","message":{"id":"m1","model":"claude-test-1","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":100,"cache_creation_input_tokens":20}}}
+{"type":"assistant","uuid":"a3","timestamp":"2026-03-01T10:00:06Z","message":{"id":"m1","model":"claude-test-1","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":100,"cache_creation_input_tokens":20}}}
+{"type":"user","uuid":"a4","timestamp":"2026-03-01T10:01:00Z","message":{"role":"user","content":"second prompt"}}
+{"type":"assistant","uuid":"a5","timestamp":"2026-03-01T10:01:02Z","message":{"id":"m2","model":"claude-test-1","usage":{"input_tokens":-3,"output_tokens":4,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}
+{"type":"user","uuid":"a6","timestamp":"2026-03-01T10:01:03Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}
+{"type":"assistant","uuid":"a7","timestamp":"2026-03-01T10:01:04Z","message":{"id":"m3","model":"claude-test-1","usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}
+{"type":"user","uuid":"a8","timestamp":"2026-03-01T10:02:00Z","message":{"role":"user","content":"third prompt"}}
+{"type":"assistant","uuid":"a9","timestamp":"2026-03-01T10:02:02Z","message":{"id":"m4","model":"claude-test-1","usage":{"input_tokens":18446744073709551615,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}
+{"type":"assistant","uuid":"a10","timestamp":"2026-03-01T10:02:03Z","message":{"id":"m5","model":"claude-test-1","usage":{"output_tokens":2,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}

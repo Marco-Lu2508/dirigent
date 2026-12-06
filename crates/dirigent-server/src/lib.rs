@@ -25,6 +25,7 @@ pub mod history;
 pub mod hooks;
 pub mod hub;
 pub mod lifecycle;
+pub mod logs;
 pub mod passthrough;
 pub mod projects;
 pub mod prompt;

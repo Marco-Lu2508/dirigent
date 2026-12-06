@@ -25,6 +25,7 @@ dirigent-protocol.workspace = true
 dirigent-drivers.workspace = true
 dirigent-git.workspace = true
 dirigent-prime.workspace = true
+dirigent-redact.workspace = true
 dirigent-history.workspace = true
 dirigent-store.workspace = true
 anyhow.workspace = true

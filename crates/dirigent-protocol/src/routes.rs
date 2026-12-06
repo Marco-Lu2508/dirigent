@@ -92,6 +92,10 @@ pub const USAGE_BREAKDOWN: &str = "/api/v1/usage/breakdown";
 /// `POST` with a JSON body: one prompt to one agent. Body: [`dirigent_types::AskRequest`]. Response:
 /// [`dirigent_types::AskResponse`].
 pub const CLI_ASK: &str = "/api/v1/cli/ask";
+/// `GET` and `PUT`: the appearance settings (P5 PFL7). Body of `PUT`: the appearance patch.
+pub const APPEARANCE: &str = "/api/v1/appearance";
+/// `POST`: upload a wallpaper image (P5 PFL8). Response: the stored wallpaper id.
+pub const WALLPAPERS: &str = "/api/v1/wallpapers";
 
 #[cfg(test)]
 mod tests {
@@ -300,6 +304,8 @@ mod tests {
         USAGE_HEATMAP,
         USAGE_BREAKDOWN,
         CLI_ASK,
+        APPEARANCE,
+        WALLPAPERS,
     ];
 
     /// Paths that serve two methods (list and create, get and close, query and clear, the chat collections, the
@@ -325,7 +331,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 201);
+        assert_eq!(ALL.len(), 203);
     }
 
     /// The forge, usage and CLI routes of P4 (PI0): each is versioned and listed in `ALL`.

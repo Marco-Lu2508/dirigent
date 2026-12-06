@@ -122,8 +122,9 @@ pub use session::{
     TitleSource,
 };
 pub use settings::{
-    AppearanceSettings, AttachmentSettings, ConversationSettings, GeneralSettings, Settings, SettingsError,
-    TextSize, ThemeMode,
+    AppearanceSettings, AttachmentSettings, CHAT_WIDTH_EM_MAX, CHAT_WIDTH_EM_MIN, CORNER_RADIUS_MAX,
+    CORNER_RADIUS_MIN, ConversationSettings, GeneralSettings, Settings, SettingsError, TEXT_PERCENT_MAX,
+    TEXT_PERCENT_MIN, TextSize, ThemeMode,
 };
 pub use settings_agents::{
     CatalogMirror, CatalogSettings, RuntimeSource, SandboxMode, SandboxSettings, UpdateCheck, UrlRewrite,

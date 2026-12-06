@@ -28,7 +28,8 @@ pub struct Settings {
     pub attachments: AttachmentSettings,
     /// Keyboard shortcuts of the composer.
     pub shortcuts: ShortcutSettings,
-    /// Theme and text size.
+    /// Locale, theme and look (P5 decision D12).
+    #[serde(default)]
     pub appearance: AppearanceSettings,
     /// Agent catalog: registry, mirrors, updates, download limits.
     pub catalog: CatalogSettings,
@@ -114,14 +115,56 @@ impl Default for AttachmentSettings {
     }
 }
 
-/// Theme and text size.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Locale, theme, shape, text size, motion and custom look (P5 decision D12). Defaults are in [`Default`].
+///
+/// Validation of the bounded values is server-side (PFL7); the constants below are the bounds it uses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AppearanceSettings {
-    /// Colour theme.
-    pub theme: ThemeMode,
-    /// Root text size.
-    pub text_size: TextSize,
+    /// Locale tag, one of the ten tags of ADR 0005. Default `en`.
+    pub locale: String,
+    /// Theme name: `system`, or a theme of the catalogue. Default `system`.
+    pub theme: String,
+    /// Corner radius in pixels, `CORNER_RADIUS_MIN..=CORNER_RADIUS_MAX`. Default 8.
+    pub corner_radius: u8,
+    /// Chat column width in em, `CHAT_WIDTH_EM_MIN..=CHAT_WIDTH_EM_MAX`. Default 48.
+    pub chat_width_em: u16,
+    /// Root text size in percent, `TEXT_PERCENT_MIN..=TEXT_PERCENT_MAX`. Default 100.
+    pub text_percent: u8,
+    /// Turns off animations when `true`. Default `false`.
+    pub reduced_motion: bool,
+    /// Id of the stored custom CSS, if any. Default `None`.
+    pub custom_css_id: Option<String>,
+    /// Id of the stored wallpaper, if any. Default `None`.
+    pub wallpaper_id: Option<String>,
+}
+
+/// Smallest accepted `appearance.corner_radius`.
+pub const CORNER_RADIUS_MIN: u8 = 0;
+/// Largest accepted `appearance.corner_radius`.
+pub const CORNER_RADIUS_MAX: u8 = 16;
+/// Smallest accepted `appearance.chat_width_em`.
+pub const CHAT_WIDTH_EM_MIN: u16 = 40;
+/// Largest accepted `appearance.chat_width_em`.
+pub const CHAT_WIDTH_EM_MAX: u16 = 100;
+/// Smallest accepted `appearance.text_percent`.
+pub const TEXT_PERCENT_MIN: u8 = 85;
+/// Largest accepted `appearance.text_percent`.
+pub const TEXT_PERCENT_MAX: u8 = 130;
+
+impl Default for AppearanceSettings {
+    fn default() -> Self {
+        Self {
+            locale: "en".to_owned(),
+            theme: "system".to_owned(),
+            corner_radius: 8,
+            chat_width_em: 48,
+            text_percent: 100,
+            reduced_motion: false,
+            custom_css_id: None,
+            wallpaper_id: None,
+        }
+    }
 }
 
 /// Colour theme.

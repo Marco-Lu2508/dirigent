@@ -231,15 +231,23 @@ mod tests {
     fn redeem_compares_tokens_with_the_constant_time_helper() {
         let source = include_str!("exports.rs");
         // Both `redeem` and `redeem_file` go through `take_grant`, which owns the comparison.
-        let grant = source
-            .split("fn take_grant")
-            .nth(1)
-            .and_then(|rest| rest.split("pub fn sweep").next())
-            .unwrap();
+        let grant =
+            source.split("fn take_grant").nth(1).and_then(|rest| rest.split("pub fn sweep").next()).unwrap();
         assert!(grant.contains("constant_time_eq(key, token)"), "take_grant must call constant_time_eq");
         assert!(!grant.contains(".get(token)"), "take_grant must not look the token up directly");
-        let redeem = source.split("pub fn redeem(").nth(1).and_then(|rest| rest.split("pub fn redeem_file").next()).unwrap();
-        assert!(redeem.contains("take_grant"), "redeem must go through take_grant");
+        // `redeem` delegates to `redeem_file`, which is the only caller of `take_grant`.
+        let redeem = source
+            .split("pub fn redeem(")
+            .nth(1)
+            .and_then(|rest| rest.split("pub fn redeem_file").next())
+            .unwrap();
+        assert!(redeem.contains("redeem_file"), "redeem must go through redeem_file");
+        let redeem_file = source
+            .split("pub fn redeem_file(")
+            .nth(1)
+            .and_then(|rest| rest.split("fn take_grant").next())
+            .unwrap();
+        assert!(redeem_file.contains("take_grant"), "redeem_file must go through take_grant");
     }
 
     #[test]

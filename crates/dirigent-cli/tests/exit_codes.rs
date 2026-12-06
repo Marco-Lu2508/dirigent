@@ -22,8 +22,10 @@ fn exit_codes_are_stable() {
 #[test]
 fn token_flag_is_rejected_by_parser() {
     let secret = "test-token-0000";
-    let out =
-        Command::new(env!("CARGO_BIN_EXE_dirigent-cli")).args(["--token", secret, "version"]).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_dirigent-cli"))
+        .args(["--token", secret, "version"])
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(Exit::Usage as i32));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("--token"), "stderr: {stderr}");

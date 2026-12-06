@@ -201,3 +201,25 @@ async fn oversized_save_body_gives_413_and_no_write() {
     assert_eq!(fs::read(root.join("src/a.rs")).unwrap(), before);
     let _ = id;
 }
+
+/// Test 9: `stat` with a traversal path gives 400, and `stat` of a symlink whose target is outside the root gives 400
+/// with no outside content and no absolute path in the body.
+#[tokio::test]
+async fn stat_refuses_traversal_and_outside_symlink_without_leaking() {
+    let (tmp, root) = fixture();
+    let (_server, client, id) = start(&root).await;
+    let canonical = fs::canonicalize(&root).unwrap().display().to_string();
+    let outside = fs::canonicalize(tmp.path().join("outside")).unwrap().display().to_string();
+
+    let (status, body) =
+        client.post_json(routes::FILES_STAT, &json!({ "root": id, "path": "../outside/secret.txt" })).await;
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(body["message"], "invalid path", "{body}");
+
+    let (status, body) =
+        client.post_json(routes::FILES_STAT, &json!({ "root": id, "path": "link.txt" })).await;
+    assert_eq!(status, 400, "{body}");
+    let text = body.to_string();
+    assert!(!text.contains("OUTSIDE-SECRET"), "outside content leaked: {body}");
+    assert!(!text.contains(&canonical) && !text.contains(&outside), "absolute path leaked: {body}");
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "number": 20,
+    "title": "Add table export",
+    "state": "closed",
+    "user": {
+      "login": "sample-user-a"
+    },
+    "updated_at": "2026-11-25T08:00:00Z",
+    "html_url": "https://gitea.example.org/example-org/example-repo/pulls/20",
+    "draft": false,
+    "merged": true
+  },
+  {
+    "number": 21,
+    "title": "Draft: refactor export pipeline",
+    "state": "open",
+    "user": {
+      "login": "sample-user-b"
+    },
+    "updated_at": "2026-11-26T12:30:00Z",
+    "html_url": "https://gitea.example.org/example-org/example-repo/pulls/21",
+    "draft": true,
+    "merged": false
+  }
+]

@@ -1,0 +1,26 @@
+[
+  {
+    "id": 9001,
+    "name": "ci-build",
+    "status": "success",
+    "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9001"
+  },
+  {
+    "id": 9002,
+    "name": "ci-lint",
+    "status": "skipped",
+    "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9002"
+  },
+  {
+    "id": 9003,
+    "name": "ci-test",
+    "status": "failed",
+    "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9003"
+  },
+  {
+    "id": 9004,
+    "name": "ci-queued",
+    "status": "pending",
+    "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9004"
+  }
+]

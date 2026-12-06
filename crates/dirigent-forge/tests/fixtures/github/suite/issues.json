@@ -1,0 +1,12 @@
+[
+  {
+    "number": 12,
+    "title": "Export button does nothing on empty tables",
+    "state": "open",
+    "user": {
+      "login": "sample-user-a"
+    },
+    "updated_at": "2026-11-20T09:15:00Z",
+    "html_url": "https://github.com/example-org/example-repo/issues/12"
+  }
+]

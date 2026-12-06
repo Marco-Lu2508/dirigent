@@ -1,0 +1,11 @@
+{
+  "iid": 12,
+  "title": "Export button does nothing on empty tables",
+  "state": "opened",
+  "author": {
+    "username": "sample-user-a"
+  },
+  "updated_at": "2026-11-20T09:15:00.000Z",
+  "web_url": "https://gitlab.com/example-org/example-repo/-/issues/12",
+  "labels": []
+}

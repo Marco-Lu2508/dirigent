@@ -2,7 +2,7 @@
 //! does not parse, is [`ForgeError::Malformed`]; optional fields default. Nothing here panics.
 
 use serde::Deserialize;
-use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;

@@ -1300,6 +1300,7 @@ dependencies = [
  "clap",
  "dirigent-diff",
  "dirigent-drivers",
+ "dirigent-editor",
  "dirigent-git",
  "dirigent-history",
  "dirigent-protocol",

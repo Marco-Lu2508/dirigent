@@ -6,6 +6,7 @@
 pub mod budget;
 pub mod cold_start;
 pub mod diff_render;
+pub mod editor;
 pub mod git_server;
 pub mod harness;
 pub mod history_search;

@@ -57,6 +57,8 @@ dirigent-git = { path = "crates/dirigent-git", version = "0.0.1" }
 dirigent-redact = { path = "crates/dirigent-redact", version = "0.0.1" }
 # P2-TERM0b (term): server-side PTY sessions, VT emulation, frames, env scrubbing and cwd guard.
 dirigent-term = { path = "crates/dirigent-term", version = "0.0.1" }
+# P2-ED27 (editor): rope buffers, search and highlighting core; the bench scenarios measure it.
+dirigent-editor = { path = "crates/dirigent-editor", version = "0.0.1" }
 # P2-TERM0b (term): VT emulator (grid, scrollback, colours, alternate screen). Pinned exactly: emulator.rs is the only user.
 # Apache-2.0, latest stable on crates.io checked 2026-12-06 (released 2026-04-06), rust-version 1.85.
 alacritty_terminal = "=0.26.0"

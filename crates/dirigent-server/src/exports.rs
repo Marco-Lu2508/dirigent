@@ -31,6 +31,27 @@ pub enum ExportError {
     Io(#[from] std::io::Error),
 }
 
+/// A redeemed export: its bytes, content type and stored file name (`<unix-ms>.<ext>`).
+#[derive(Debug)]
+pub struct RedeemedFile {
+    /// The file contents.
+    pub bytes: Vec<u8>,
+    /// The content type, chosen from the file extension.
+    pub content_type: &'static str,
+    /// The stored file name; it is built from digits and a fixed extension, so it is always header-safe.
+    pub file_name: String,
+}
+
+/// Content type of an export file by its extension. Markdown gets `text/markdown`; HTML and JSONL keep the
+/// `application/octet-stream` they always had, so their download is unchanged.
+#[must_use]
+pub fn content_type_for(file_name: &str) -> &'static str {
+    match file_name.rsplit('.').next() {
+        Some("md") => "text/markdown; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
 /// A download token and the file it unlocks.
 #[derive(Debug, Clone)]
 struct Grant {
@@ -101,20 +122,36 @@ impl ExportStore {
     ///
     /// Fails if the file cannot be read.
     pub fn redeem(&self, token: &str) -> Result<Option<Vec<u8>>, ExportError> {
-        let grant = {
-            let mut map = self.lock();
-            // Compare against every live token in constant time; the first match is consumed.
-            let key = map.keys().find(|key| constant_time_eq(key, token)).cloned();
-            match key.and_then(|key| map.remove(&key)) {
-                Some(grant) if grant.expires > Instant::now() => grant,
-                _ => return Ok(None),
-            }
+        Ok(self.redeem_file(token)?.map(|file| file.bytes))
+    }
+
+    /// Redeems a token once, like [`ExportStore::redeem`], and also returns the stored file name (`<unix-ms>.<ext>`).
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be read.
+    pub fn redeem_file(&self, token: &str) -> Result<Option<RedeemedFile>, ExportError> {
+        let Some(path) = self.take_grant(token) else {
+            return Ok(None);
         };
-        match std::fs::read(grant.path) {
-            Ok(bytes) => Ok(Some(bytes)),
+        let file_name = path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let content_type = content_type_for(&file_name);
+        match std::fs::read(&path) {
+            Ok(bytes) => Ok(Some(RedeemedFile { bytes, content_type, file_name })),
             // The file was swept between issuing the token and redeeming it.
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(err) => Err(err.into()),
+        }
+    }
+
+    /// Consumes the grant of `token` and returns its file path when it is still valid.
+    fn take_grant(&self, token: &str) -> Option<PathBuf> {
+        let mut map = self.lock();
+        // Compare against every live token in constant time; the first match is consumed.
+        let key = map.keys().find(|key| constant_time_eq(key, token)).cloned();
+        match key.and_then(|key| map.remove(&key)) {
+            Some(grant) if grant.expires > Instant::now() => Some(grant.path),
+            _ => None,
         }
     }
 

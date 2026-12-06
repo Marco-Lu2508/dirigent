@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use dirigent_forge::bucket::{Bucket, DEFAULT_BURST, DEFAULT_RATE_PER_SEC};
-use dirigent_forge::client::Endpoint;
+use dirigent_forge::client::{Endpoint, MAX_REQUEST_BODY_BYTES};
 use dirigent_forge::error::ForgeError;
 use dirigent_forge::paging::{self, next_from_link_header, next_from_x_next_page};
 use reqwest::{Method, Response};
@@ -179,4 +179,71 @@ async fn token_reaches_the_forge_and_never_the_logs() {
     let logged = String::from_utf8_lossy(&buffer.lock().expect("sink lock")).into_owned();
     assert!(logged.contains("forge answered"), "no event was captured: {logged}");
     assert!(!logged.contains(TOKEN), "token leaked into tracing: {logged}");
+}
+
+/// Test A of the `send_json` follow-up: the JSON body arrives intact on the first request and on the retried request after a 503.
+#[tokio::test]
+async fn json_body_is_resent_intact_on_retry() {
+    let stub = Stub::start(vec![Canned::new(503, &[], ""), Canned::new(200, &[], "{}")]).await;
+    let client = client_for(&stub, 10);
+    let value = serde_json::json!({ "merge_method": "squash", "commit_title": "title" });
+    let expected = serde_json::to_vec(&value).expect("serialize expected body");
+    let url = items_url(&stub);
+    client.send_json(Method::PUT, Endpoint::MergePull, url, Some(value)).await.expect("the retry succeeds");
+
+    assert_eq!(stub.request_count(), 2);
+    let bodies = stub.bodies();
+    assert_eq!(bodies[0], expected, "first request body");
+    assert_eq!(bodies[1], expected, "retried request body");
+    for head in stub.requests() {
+        assert!(head.to_ascii_lowercase().contains("content-type: application/json"), "head: {head}");
+    }
+}
+
+/// Test B of the `send_json` follow-up: without a body, no body is sent and no `Content-Type` header is set.
+#[tokio::test]
+async fn no_body_means_no_content_type() {
+    let stub = Stub::start(vec![Canned::new(200, &[], "[]")]).await;
+    let client = client_for(&stub, 10);
+    client
+        .send_json(Method::GET, Endpoint::ListIssues, items_url(&stub), None)
+        .await
+        .expect("200 is success");
+
+    assert_eq!(stub.request_count(), 1);
+    let head = stub.requests().remove(0).to_ascii_lowercase();
+    assert!(!head.contains("content-type"), "head: {head}");
+    assert_eq!(stub.bodies(), vec![Vec::<u8>::new()]);
+}
+
+/// Test C of the `send_json` follow-up: a body over the 64 KiB limit is refused as malformed before any connection is opened.
+#[tokio::test]
+async fn oversize_body_is_refused_before_connecting() {
+    let stub = Stub::start(vec![Canned::new(200, &[], "{}")]).await;
+    let client = client_for(&stub, 10);
+    let big = "x".repeat(MAX_REQUEST_BODY_BYTES);
+    let value = serde_json::json!({ "commit_message": big });
+    let result = client.send_json(Method::POST, Endpoint::CreateComment, items_url(&stub), Some(value)).await;
+    assert_eq!(result.err(), Some(ForgeError::Malformed { field: "body" }));
+    assert_eq!(stub.request_count(), 0, "no connection may be opened");
+}
+
+/// Test D of the `send_json` follow-up: the token is sent to the configured host only. A URL on another origin is refused before any request,
+/// so the token never leaves for it.
+#[tokio::test]
+async fn token_is_sent_only_to_the_configured_host() {
+    let stub = Stub::start(vec![Canned::new(200, &[], "{}")]).await;
+    let client = client_for(&stub, 10);
+    let value = serde_json::json!({ "body": "hello" });
+    client
+        .send_json(Method::POST, Endpoint::CreateComment, items_url(&stub), Some(value.clone()))
+        .await
+        .expect("configured host answers");
+    let head = stub.requests().remove(0).to_ascii_lowercase();
+    assert!(head.contains(&format!("authorization: bearer {TOKEN}")), "head: {head}");
+
+    let other = Url::parse("http://127.0.0.2:9/api/items").expect("valid url");
+    let result = client.send_json(Method::POST, Endpoint::CreateComment, other, Some(value)).await;
+    assert_eq!(result.err(), Some(ForgeError::Malformed { field: "url" }));
+    assert_eq!(stub.request_count(), 1, "no request may reach another origin");
 }

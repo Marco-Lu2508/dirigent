@@ -186,7 +186,8 @@ impl Store {
         Ok(SessionOrigin { parent: parent.map(SessionId::new), origin })
     }
 
-    /// Records who started a session. `origin` must be `user`, `agent` or `task`.
+    /// Records who started a session. `origin` must be `user`, `agent`, `task` or `imported` (a read-only session
+    /// written from an exported envelope).
     ///
     /// # Errors
     ///
@@ -198,7 +199,7 @@ impl Store {
         parent: Option<&SessionId>,
         origin: &str,
     ) -> Result<(), StoreError> {
-        if !matches!(origin, "user" | "agent" | "task") {
+        if !matches!(origin, "user" | "agent" | "task" | "imported") {
             return Err(StoreError::Rejected(format!("unknown session origin `{origin}`")));
         }
         let conn = self.conn()?;

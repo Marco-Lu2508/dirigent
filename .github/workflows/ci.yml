@@ -42,5 +42,7 @@ jobs:
         run: just clippy
       - name: Tests
         run: just test
+      - name: Catalogue coverage
+        run: cargo test -p dirigent-i18n
       - name: Browser UI build
         run: just ui-build

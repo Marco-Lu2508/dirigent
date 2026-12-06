@@ -1,6 +1,8 @@
 //! Script run routes: start a saved script, stop a run and read a run's output. The command always comes from the store,
 //! never from the request body.
 
+use std::path::Path;
+
 use axum::Json;
 use axum::extract::State;
 use axum::routing::post;
@@ -14,7 +16,8 @@ use crate::app::AppState;
 use crate::error::HttpError;
 use crate::projects::{load, store_error};
 
-/// Starts the saved script `script_id` of `project_id` and answers the run.
+/// Starts the saved script `script_id` of `project_id` and answers the run. When the project's sandbox is on, the run
+/// executes inside its container; otherwise it runs on the host.
 async fn run(
     State(state): State<AppState>,
     Json(req): Json<ScriptRef>,
@@ -24,7 +27,15 @@ async fn run(
         Some((owner, script)) if owner == req.project_id => script,
         _ => return Err(HttpError::new(ErrorCode::NotFound, "script not found")),
     };
-    let started = state.scripts.start(&project, &script)?;
+    let container = match &state.sandbox {
+        Some(hub) if hub.enabled() => {
+            let runtime = hub.runtime().map_err(|_| HttpError::internal())?;
+            let name = runtime.ensure(Path::new(&project.path)).await.map_err(|_| HttpError::internal())?;
+            Some(name)
+        }
+        _ => None,
+    };
+    let started = state.scripts.start(&project, &script, container.as_deref())?;
     Ok(Json(started))
 }
 

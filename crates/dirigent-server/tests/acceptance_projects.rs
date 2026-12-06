@@ -449,7 +449,8 @@ async fn t07c_stop_kills_a_script_that_ignores_sigterm() {
     .expect("test within the limit");
 }
 
-/// Test 8: a middle offset returns the tail; 300,000 bytes keep at most 262,144, and offsets stay absolute.
+/// Test 8: a middle offset returns the tail; 450,000 bytes (the PTY turns each `\n` into `\r\n`) keep at most 262,144,
+/// and offsets stay absolute.
 #[tokio::test]
 async fn t08_output_replay_and_retention() {
     tokio::time::timeout(LIMIT, async {
@@ -462,23 +463,23 @@ async fn t08_output_replay_and_retention() {
         let (_, run) = run_script(&client, &project, &small).await;
         let run_id = run["id"].as_str().expect("run id").to_owned();
         let (whole_run, _) = wait_ended(&client, &run_id).await;
-        assert_eq!(whole_run["output_len"], 7);
+        assert_eq!(whole_run["output_len"], 8);
         let (_, tail) =
             client.post_json(routes::SCRIPT_OUTPUT, &json!({ "run_id": run_id, "since": 3 })).await;
         assert_eq!(tail["offset"], 3);
-        assert_eq!(tail["text"], "def\n");
+        assert_eq!(tail["text"], "def\r\n");
 
         let big = save_script(&client, &project, "run", "big", "yes x | head -c 300000").await;
         let (_, run) = run_script(&client, &project, &big).await;
         let run_id = run["id"].as_str().expect("run id").to_owned();
         let (final_run, _) = wait_ended(&client, &run_id).await;
-        assert_eq!(final_run["output_len"], 300_000);
+        assert_eq!(final_run["output_len"], 450_000);
         let (_, out) =
             client.post_json(routes::SCRIPT_OUTPUT, &json!({ "run_id": run_id, "since": 0 })).await;
         let offset = out["offset"].as_u64().expect("offset");
         let len = out["text"].as_str().expect("text").len() as u64;
         assert!(len <= 262_144, "retained {len} bytes");
-        assert_eq!(offset + len, 300_000, "offsets are absolute");
+        assert_eq!(offset + len, 450_000, "offsets are absolute");
     })
     .await
     .expect("test within the limit");

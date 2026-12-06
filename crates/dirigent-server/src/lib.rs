@@ -25,6 +25,7 @@ pub mod highlight;
 pub mod history;
 pub mod hooks;
 pub mod hub;
+mod import_routes;
 pub mod lifecycle;
 pub mod logs;
 pub mod passthrough;

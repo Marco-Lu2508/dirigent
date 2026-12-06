@@ -1,0 +1,5 @@
+{
+  "provider": "local",
+  "local_model": "base.en",
+  "language": null
+}

@@ -326,11 +326,13 @@ impl AppState {
             GlobalEvent::Terminal(event) => self.terminals.apply_event(event),
             GlobalEvent::Logs(event) => self.logs.apply_event(event),
             GlobalEvent::Search { .. }
-            | GlobalEvent::Orch(_)
-            | GlobalEvent::Forge(_)
-            | GlobalEvent::Usage(_)
             | GlobalEvent::Browser(_)
-            | GlobalEvent::Canvas(_) => {}
+            | GlobalEvent::Canvas(_)
+            | GlobalEvent::Desktop(_)
+            | GlobalEvent::Forge(_)
+            | GlobalEvent::Orch(_)
+            | GlobalEvent::Usage(_)
+            | GlobalEvent::Voice(_) => {}
         }
         Action::None
     }

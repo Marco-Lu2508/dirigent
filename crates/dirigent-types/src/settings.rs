@@ -13,6 +13,7 @@ use crate::forge::ForgeSettings;
 use crate::git::GitSettings;
 use crate::ids::{AgentId, ProjectId};
 use crate::layout::LayoutState;
+use crate::media::{DesktopSettings, VoiceSettings};
 use crate::settings_agents::{CatalogSettings, SandboxSettings};
 use crate::shortcuts::ShortcutSettings;
 use crate::terminal::TerminalSettings;
@@ -54,6 +55,12 @@ pub struct Settings {
     /// Browser service: Chromium, tab and frame limits, host allow-list and download limit (P4 PB0).
     #[serde(default)]
     pub browser: BrowserSettings,
+    /// Computer use (P5 PFM0): off by default; the server's sandbox gate applies on top.
+    #[serde(default)]
+    pub desktop: DesktopSettings,
+    /// Dictation and the voice companion (P5 PFM0).
+    #[serde(default)]
+    pub voice: VoiceSettings,
 }
 
 /// Defaults for new sessions and allowed project roots.

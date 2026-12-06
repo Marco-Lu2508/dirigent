@@ -1,0 +1,8 @@
+{
+  "type": "tool_call",
+  "call_id": "call-1",
+  "name": "search_sessions",
+  "args": {
+    "query": "build"
+  }
+}

@@ -15,6 +15,7 @@ mod files;
 mod git;
 mod history;
 mod logs;
+mod media;
 mod orch;
 mod p4;
 mod term;
@@ -28,6 +29,7 @@ pub use files::*;
 pub use git::*;
 pub use history::*;
 pub use logs::*;
+pub use media::*;
 pub use orch::*;
 pub use p4::*;
 pub use term::*;
@@ -328,6 +330,14 @@ mod tests {
         SKILLS_PACK,
         SKILLS_ADOPT,
         SKILLS_PACK_BACKUP,
+        DESKTOP_STATUS,
+        DESKTOP_START,
+        DESKTOP_STOP,
+        DESKTOP_INPUT,
+        VOICE_TRANSCRIBE,
+        VOICE_REALTIME,
+        VOICE_STATUS,
+        VOICE_LOCAL_MODEL,
     ];
 
     /// Paths that serve two methods (list and create, get and close, query and clear, the chat collections, the
@@ -353,7 +363,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 221);
+        assert_eq!(ALL.len(), 229);
     }
 
     /// The forge, usage and CLI routes of P4 (PI0): each is versioned and listed in `ALL`.

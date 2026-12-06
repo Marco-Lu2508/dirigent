@@ -37,6 +37,7 @@ pub mod ids;
 pub mod layout;
 pub mod logs;
 pub mod mcp;
+pub mod media;
 pub mod merge;
 pub mod orch;
 pub mod project;
@@ -115,6 +116,10 @@ pub use ids::{
 pub use layout::{Axis, LayoutNode, LayoutState, PanelId};
 pub use logs::{LogEntry, LogEvent, LogLevel};
 pub use mcp::{McpError, McpScanHit, McpServer, McpTransport, RegistryHit, SecretRef};
+pub use media::{
+    DesktopEvent, DesktopSettings, RealtimeClientFrame, RealtimeServerFrame, TranscriptResult, VoiceEvent,
+    VoiceProvider, VoiceSettings,
+};
 pub use merge::{
     ChunkChoice, ChunkKind, Composed, ConflictFile, ConflictKind, ConflictList, ConflictModel, ConflictSide,
     MergeChunk, MergeModel, ResultSpan, WholeFileReason,

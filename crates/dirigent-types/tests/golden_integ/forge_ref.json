@@ -1,0 +1,16 @@
+[
+  {
+    "forge": "gitea-home",
+    "owner": "example-org",
+    "repo": "example-repo",
+    "kind": "issue",
+    "number": 12
+  },
+  {
+    "forge": "gitlab-main",
+    "owner": "example-group",
+    "repo": "example-project",
+    "kind": "pull",
+    "number": 7
+  }
+]

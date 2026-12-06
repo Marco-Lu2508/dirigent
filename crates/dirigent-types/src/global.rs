@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agent_event::AgentEvent;
 use crate::catalog::CatalogEvent;
+use crate::forge::ForgeEvent;
 use crate::git::GitEvent;
 use crate::ids::ProjectId;
 use crate::logs::LogEvent;
@@ -13,6 +14,7 @@ use crate::project::{ProjectInfo, ScriptRunEvent};
 use crate::search::SearchEvent;
 use crate::settings::Settings;
 use crate::terminal::TerminalEvent;
+use crate::usage::UsageEvent;
 
 /// An event outside any session. JSON: `{"type": "<snake_case name>", "data": <payload>}`. Payloads stay small
 /// (a few KiB); bulk state is announced with a refetch hint, never pushed.
@@ -54,4 +56,8 @@ pub enum GlobalEvent {
     },
     /// An orchestration event (delegation progress, task state, questions, halt); see [`OrchEvent`].
     Orch(OrchEvent),
+    /// A forge's data changed; see [`ForgeEvent`].
+    Forge(ForgeEvent),
+    /// Usage was recorded; see [`UsageEvent`].
+    Usage(UsageEvent),
 }

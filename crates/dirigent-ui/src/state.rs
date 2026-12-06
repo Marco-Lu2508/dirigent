@@ -325,7 +325,10 @@ impl AppState {
             GlobalEvent::Git(event) => return self.git.apply_event(event),
             GlobalEvent::Terminal(event) => self.terminals.apply_event(event),
             GlobalEvent::Logs(event) => self.logs.apply_event(event),
-            GlobalEvent::Search { .. } | GlobalEvent::Orch(_) => {}
+            GlobalEvent::Search { .. }
+            | GlobalEvent::Orch(_)
+            | GlobalEvent::Forge(_)
+            | GlobalEvent::Usage(_) => {}
         }
         Action::None
     }

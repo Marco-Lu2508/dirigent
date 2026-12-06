@@ -103,6 +103,7 @@ impl Settings {
                 "files.office_converter: an absolute path of at most 4096 characters".to_owned(),
             ));
         }
+        self.forge.validate()?;
         let shortcuts = [
             ("send", &self.shortcuts.send),
             ("newline", &self.shortcuts.newline),

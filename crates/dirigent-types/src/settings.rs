@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::files::FilesSettings;
+use crate::forge::ForgeSettings;
 use crate::git::GitSettings;
 use crate::ids::{AgentId, ProjectId};
 use crate::layout::LayoutState;
@@ -45,6 +46,9 @@ pub struct Settings {
     /// Files service: the Office converter (P2 decision D11).
     #[serde(default)]
     pub files: FilesSettings,
+    /// Forge integrations: configured forges and the poll interval (P4).
+    #[serde(default)]
+    pub forge: ForgeSettings,
 }
 
 /// Defaults for new sessions and allowed project roots.

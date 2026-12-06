@@ -16,6 +16,7 @@ pub mod attachment;
 mod automation;
 pub mod catalog;
 pub mod chat_extras;
+pub mod cli;
 pub mod context;
 pub mod controls;
 pub mod detail;
@@ -24,6 +25,8 @@ pub mod editor;
 pub mod event;
 pub mod extras;
 pub mod files;
+pub mod forge;
+pub mod forge_items;
 pub mod git;
 pub mod global;
 pub mod history;
@@ -44,6 +47,7 @@ pub mod shortcuts;
 pub mod subagent;
 pub mod terminal;
 pub mod transcript;
+pub mod usage;
 
 pub use admin::{
     AgentProfile, FactoryOverview, FactoryRun, MemoryEntry, MemoryLimit, MemoryScope, MemorySnapshot,
@@ -65,6 +69,7 @@ pub use chat_extras::{
     ImportError, Mention, QuickMessage, QuickMessageDraft, QuickMessagePatch, SessionTags, ShareCreated,
     ShareDraft, ShareDraftError, ShareSummary, Tag, TagCounts, TagError,
 };
+pub use cli::{AskRequest, AskResponse};
 pub use context::{
     AgentCommandInfo, COMPACTION_COMMANDS, ContextUsage, TokenUsage, UsageCost, compaction_command,
 };
@@ -78,6 +83,12 @@ pub use extras::{
     GoalCommand, GoalInfo, GoalStatus, HeartbeatCommand, RefinementInfo, RefinementStatus,
 };
 pub use files::{DirEntry, FileKind, FileVersion, FilesSettings, PathError, WorkspacePath};
+pub use forge::{
+    ForgeConfig, ForgeEvent, ForgeId, ForgeIdError, ForgeItemKind, ForgeKind, ForgeRef, ForgeSettings,
+};
+pub use forge_items::{
+    CheckRun, CheckState, IssueSummary, ItemState, MergeMethod, MergeOutcome, PullSummary,
+};
 pub use git::{
     BlobContent, BlobRev, BranchInfo, BranchList, CommitInfo, DiffScope, DiffViewMode, GitAuthor, GitEvent,
     GitSettings, HeadInfo, LogPage, OperationKind, RepoStatus, StashEntry, StashList, StatusEntry,
@@ -129,3 +140,4 @@ pub use transcript::{
     QuestionOption, QuestionRequest, QuestionResolution, TRANSCRIPT_RESYNC_NOTICE, ToolCall, ToolCallStatus,
     ToolContent, ToolKind, ToolLocation, Transcript, TranscriptItem,
 };
+pub use usage::{HeatmapCell, UsageBucket, UsageEvent, UsageGroup, UsageQuery, UsageSummary};

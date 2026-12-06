@@ -37,6 +37,7 @@ A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny`
 | `dirigent-history` | Session-store parsers per agent, unified transcript model, tantivy index | types |
 | `dirigent-diff` | Pure text algorithms: text diff, unified-patch parser, hunk patch builder, word spans, row layout, three-way merge, merge composer; builds for wasm32 | types, similar |
 | `dirigent-git` | Git operations through the git CLI, change watcher, fixture repositories; diff and merge algorithms live in `dirigent-diff` | types, dirigent-diff |
+| `dirigent-forge` | Forge clients (GitHub, GitLab, Gitea, Forgejo): base URL validation, tokens, paging, adapters to the forge item types | types |
 | `dirigent-term` | PTY management and VT emulation (alacritty_terminal), screen-diff streaming; depends on dirigent-types | types |
 | `dirigent-redact` | Secret redaction for logs and terminals; no dependencies | none |
 | `dirigent-browser` | Headless Chromium over CDP, screencast, annotations | types |
@@ -50,6 +51,8 @@ A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny`
 `dirigent-sched` modules: `delegation` (child sessions of a parent agent), `tasks` (kanban state machine, runner, review), `budget` (run limits), `halt` (global kill switch), `source` (task source seam), `error` (`OrchError`, `DelegationError`).
 
 `dirigent-sched` also holds the scheduling modules: `cron`, `zone`, `automation`, `store`, `runner`, `history` (CS0).
+
+Forge clients live in `dirigent-forge`; the server owns the polling tasks, the token secret scope and the routes.
 
 Rules: no source file above 2,500 lines; the UI never imports server crates; drivers never touch the store directly.
 

@@ -1,0 +1,27 @@
+[
+  {
+    "name": "build",
+    "state": "pending",
+    "url": null
+  },
+  {
+    "name": "unit",
+    "state": "success",
+    "url": "https://forge.example.test/example-org/example-repo/checks/1"
+  },
+  {
+    "name": "lint",
+    "state": "failure",
+    "url": "https://forge.example.test/example-org/example-repo/checks/2"
+  },
+  {
+    "name": "docs",
+    "state": "neutral",
+    "url": null
+  },
+  {
+    "name": "deploy",
+    "state": "cancelled",
+    "url": null
+  }
+]

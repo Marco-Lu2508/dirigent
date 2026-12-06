@@ -1,0 +1,31 @@
+{
+  "from_day": "2026-12-01",
+  "to_day": "2026-12-06",
+  "totals": {
+    "key": "total",
+    "label": "Total",
+    "input": 1200,
+    "output": 300,
+    "cache_read": 800,
+    "cache_write": 100,
+    "cost_micros": 4200,
+    "sessions": 3
+  },
+  "cache_hit_rate_permille": 400,
+  "price_list_as_of": "2026-12-01",
+  "unpriced_models": [
+    "example-model-x"
+  ],
+  "groups": [
+    {
+      "key": "example-agent",
+      "label": "Example agent",
+      "input": 1200,
+      "output": 300,
+      "cache_read": 800,
+      "cache_write": 100,
+      "cost_micros": null,
+      "sessions": 3
+    }
+  ]
+}

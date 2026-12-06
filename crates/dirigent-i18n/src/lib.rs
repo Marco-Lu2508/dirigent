@@ -4,9 +4,11 @@
 //! `include_str!`, so the crate compiles for `wasm32` and never touches the file system at run time.
 
 mod catalogue;
+mod direction;
 mod lookup;
 
 pub use catalogue::Catalogue;
+pub use direction::Direction;
 pub use lookup::{Locale, t};
 
 /// Errors of the locale catalogue.

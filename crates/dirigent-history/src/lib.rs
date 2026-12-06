@@ -28,6 +28,7 @@
 pub mod catalog;
 pub mod env;
 pub mod error;
+pub mod export;
 pub mod index;
 pub mod jsonl;
 pub mod meta;

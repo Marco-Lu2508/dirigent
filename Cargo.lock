@@ -1375,7 +1375,13 @@ dependencies = [
 name = "dirigent-browser"
 version = "0.0.1"
 dependencies = [
+ "dirigent-browser",
+ "dirigent-types",
+ "futures",
+ "serde_json",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
  "url",
 ]
 
@@ -1406,6 +1412,17 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "zip",
+]
+
+[[package]]
+name = "dirigent-cli"
+version = "0.0.1"
+dependencies = [
+ "clap",
+ "tempfile",
+ "thiserror 2.0.21",
+ "url",
+ "zeroize",
 ]
 
 [[package]]

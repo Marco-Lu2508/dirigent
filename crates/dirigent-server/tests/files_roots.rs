@@ -11,7 +11,7 @@ use dirigent_protocol::api::ErrorCode;
 use dirigent_protocol::routes;
 use dirigent_server::files::refuse;
 use dirigent_server::files::roots::resolve_root;
-use dirigent_types::{PathError, WorkspacePath};
+use dirigent_types::{FileVersion, PathError, WorkspacePath};
 use serde_json::json;
 use support::{Client, TestServer};
 
@@ -48,7 +48,7 @@ async fn identifier_is_validated_before_lookup() {
 }
 
 /// Names every `FilesError` variant. A new variant stops this match from compiling, which forces a row in the table.
-fn variant_name(err: FilesError) -> &'static str {
+fn variant_name(err: &FilesError) -> &'static str {
     match err {
         FilesError::PathEscapesRoot => "PathEscapesRoot",
         FilesError::NotFound => "NotFound",
@@ -56,23 +56,30 @@ fn variant_name(err: FilesError) -> &'static str {
         FilesError::NotAFile => "NotAFile",
         FilesError::Io(_) => "Io",
         FilesError::InvalidPath(_) => "InvalidPath",
+        FilesError::Conflict { .. } => "Conflict",
+        FilesError::TooLarge { .. } => "TooLarge",
+        FilesError::NotText => "NotText",
     }
 }
 
 /// Test 3: each `FilesError` variant maps to its status and code.
 #[test]
 fn each_files_error_maps_to_its_status_and_code() {
-    let rows: [(FilesError, u16, ErrorCode); 6] = [
+    let version = FileVersion { size: 1, modified_ms: 0, sha256_hex: "00".repeat(32) };
+    let rows: [(FilesError, u16, ErrorCode); 9] = [
         (FilesError::PathEscapesRoot, 400, ErrorCode::BadRequest),
         (FilesError::NotFound, 404, ErrorCode::NotFound),
         (FilesError::NotADirectory, 400, ErrorCode::BadRequest),
         (FilesError::NotAFile, 400, ErrorCode::BadRequest),
         (FilesError::Io(std::io::ErrorKind::PermissionDenied), 500, ErrorCode::Internal),
         (FilesError::InvalidPath(PathError::Empty), 400, ErrorCode::BadRequest),
+        (FilesError::Conflict { current: version }, 409, ErrorCode::Conflict),
+        (FilesError::TooLarge { size: 11 * 1024 * 1024 }, 400, ErrorCode::BadRequest),
+        (FilesError::NotText, 400, ErrorCode::BadRequest),
     ];
     for (err, status, code) in rows {
-        let name = variant_name(err);
-        let mapped = dirigent_server::files::http_error(err);
+        let name = variant_name(&err);
+        let mapped = dirigent_server::files::http_error(&err);
         assert_eq!((mapped.status().as_u16(), mapped.0.code), (status, code), "{name}");
         let body = serde_json::to_value(&mapped.0).unwrap();
         assert_eq!(body["code"], serde_json::to_value(code).unwrap(), "{name} body code");
@@ -110,7 +117,7 @@ fn io_failure_logs_relative_path_only() {
     let subscriber =
         tracing_subscriber::fmt().with_ansi(false).with_writer(move || Sink(Arc::clone(&writer))).finish();
     let http = tracing::subscriber::with_default(subscriber, || {
-        refuse("files.open", "proj-a", "file.txt/inner", err)
+        refuse("files.open", "proj-a", "file.txt/inner", &err)
     });
 
     assert_eq!(http.status().as_u16(), 500);

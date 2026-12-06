@@ -90,7 +90,7 @@ pub(crate) fn forget_project(state: &AppState, id: &ProjectId) {
 
 /// Maps a files error to the HTTP error of its category. The message never contains a path.
 #[must_use]
-pub fn http_error(err: FilesError) -> HttpError {
+pub fn http_error(err: &FilesError) -> HttpError {
     match err {
         FilesError::PathEscapesRoot => HttpError::new(ErrorCode::BadRequest, "path escapes the project root"),
         FilesError::NotFound => HttpError::new(ErrorCode::NotFound, "file not found"),
@@ -98,13 +98,15 @@ pub fn http_error(err: FilesError) -> HttpError {
         FilesError::NotAFile => HttpError::new(ErrorCode::BadRequest, "path is not a file"),
         FilesError::Io(kind) => HttpError::new(ErrorCode::Internal, format!("I/O error: {kind:?}")),
         FilesError::InvalidPath(_) => HttpError::new(ErrorCode::BadRequest, "invalid path"),
-        // ED9: `Conflict` (409, current FileVersion), `TooLarge` (413) and `NotText` (415) map here once ED9 adds them.
+        FilesError::Conflict { .. } => HttpError::new(ErrorCode::Conflict, "file changed on disk"),
+        FilesError::TooLarge { .. } => HttpError::new(ErrorCode::BadRequest, "file is too large to open"),
+        FilesError::NotText => HttpError::new(ErrorCode::BadRequest, "file is not text"),
     }
 }
 
 /// Logs a refused or failed file request (route, root identifier and relative path only, never contents) and maps
 /// the error with [`http_error`].
-pub fn refuse(route: &'static str, root: &str, path: &str, err: FilesError) -> HttpError {
+pub fn refuse(route: &'static str, root: &str, path: &str, err: &FilesError) -> HttpError {
     tracing::info!(target: "files", route, root, path, error = ?err, "file request refused");
     http_error(err)
 }

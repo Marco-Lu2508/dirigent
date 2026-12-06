@@ -13,15 +13,6 @@ pub struct Position {
     pub col: u32,
 }
 
-/// Line terminator the editor uses for lines it inserts. Mirrors `LineEnding` of P2-editor-2 section 2.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LineEnding {
-    /// `\n`.
-    Lf,
-    /// `\r\n`.
-    Crlf,
-}
-
 /// Characters that ropey counts as line breaks.
 #[must_use]
 pub fn is_line_break(c: char) -> bool {

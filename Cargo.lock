@@ -1384,6 +1384,7 @@ dependencies = [
 name = "dirigent-editor"
 version = "0.0.1"
 dependencies = [
+ "dirigent-types",
  "ropey",
  "thiserror 2.0.21",
 ]

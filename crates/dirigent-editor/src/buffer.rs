@@ -5,7 +5,9 @@ use std::ops::Range;
 use ropey::Rope;
 
 use crate::error::EditorError;
-use crate::lines::{self, LineEnding, Position};
+use crate::lines::{self, Position};
+use dirigent_types::editor::{EditorSnapshot, LineEnding};
+use dirigent_types::files::FileVersion;
 
 const BOM: char = '\u{feff}';
 
@@ -14,30 +16,6 @@ const BOM: char = '\u{feff}';
 pub struct Changed {
     /// Changed line indices (half-open).
     pub lines: Range<u32>,
-}
-
-/// Version of a file on disk. Placeholder mirroring ED2 (P2-editor-2 section 2); reconcile with `dirigent-types`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FileVersion {
-    /// Size in bytes.
-    pub size: u64,
-    /// Modification time in milliseconds since the Unix epoch.
-    pub modified_ms: i64,
-    /// SHA-256 over the file bytes, lowercase hex.
-    pub sha256_hex: String,
-}
-
-/// Snapshot of an open buffer. Placeholder mirroring ED2 (P2-editor-2 section 2); reconcile with `dirigent-types`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EditorSnapshot {
-    /// Number of lines, as the rope counts them.
-    pub text_lines: u32,
-    /// Version of the file the buffer was read from.
-    pub version: FileVersion,
-    /// Terminator used for inserted lines.
-    pub line_ending: LineEnding,
-    /// Whether the file starts with a byte order mark.
-    pub bom: bool,
 }
 
 /// An open text document: a rope plus the file's BOM and line-ending state.

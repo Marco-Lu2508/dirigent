@@ -4,7 +4,8 @@ use std::time::Instant;
 
 use dirigent_editor::buffer::Buffer;
 use dirigent_editor::error::EditorError;
-use dirigent_editor::lines::{LineEnding, Position};
+use dirigent_editor::lines::Position;
+use dirigent_types::editor::LineEnding;
 
 fn pos(line: u32, col: u32) -> Position {
     Position { line, col }

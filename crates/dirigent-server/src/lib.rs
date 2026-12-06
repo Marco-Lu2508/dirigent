@@ -40,6 +40,7 @@ pub mod security;
 pub mod sessions;
 pub mod settings;
 pub mod startup;
+mod tag_routes;
 pub mod terminals;
 pub mod titles;
 pub mod usage;

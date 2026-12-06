@@ -7,6 +7,7 @@
 pub mod attachments;
 mod auth;
 pub mod catalog;
+mod chat;
 mod error;
 mod events;
 mod migrations;

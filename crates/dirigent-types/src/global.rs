@@ -9,6 +9,7 @@ use crate::forge::ForgeEvent;
 use crate::git::GitEvent;
 use crate::ids::ProjectId;
 use crate::logs::LogEvent;
+use crate::media::{DesktopEvent, VoiceEvent};
 use crate::orch::OrchEvent;
 use crate::project::{ProjectInfo, ScriptRunEvent};
 use crate::search::SearchEvent;
@@ -60,4 +61,8 @@ pub enum GlobalEvent {
     Forge(ForgeEvent),
     /// Usage was recorded; see [`UsageEvent`].
     Usage(UsageEvent),
+    /// A desktop frame or stop; see [`DesktopEvent`] (P5 PFM0).
+    Desktop(DesktopEvent),
+    /// A voice event, the local model download progress; see [`VoiceEvent`] (P5 PFM0).
+    Voice(VoiceEvent),
 }

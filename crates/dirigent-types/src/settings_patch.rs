@@ -5,6 +5,9 @@
 use serde_json::{Map, Value};
 
 use crate::layout::LayoutNode;
+use crate::media::{
+    DESKTOP_FPS_MAX, DESKTOP_FPS_MIN, DESKTOP_QUALITY_MAX, DESKTOP_QUALITY_MIN, validate_voice,
+};
 use crate::settings::{Settings, SettingsError};
 use crate::shortcuts::Chord;
 
@@ -104,6 +107,9 @@ impl Settings {
             ));
         }
         self.forge.validate()?;
+        in_range("desktop.fps", &self.desktop.fps, &DESKTOP_FPS_MIN, &DESKTOP_FPS_MAX)?;
+        in_range("desktop.quality", &self.desktop.quality, &DESKTOP_QUALITY_MIN, &DESKTOP_QUALITY_MAX)?;
+        validate_voice(&self.voice)?;
         let shortcuts = [
             ("send", &self.shortcuts.send),
             ("newline", &self.shortcuts.newline),

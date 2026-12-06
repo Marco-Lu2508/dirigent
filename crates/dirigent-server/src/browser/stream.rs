@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use axum::extract::ws::{Message, WebSocket};
 use dirigent_browser::BrowserError;
-use dirigent_types::{BrowserFrame, SessionId, TabId};
+use dirigent_types::{BrowserAction, BrowserFrame, SessionId, TabId};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -107,8 +107,8 @@ pub fn session_of(owner: &str) -> SessionId {
     SessionId::new(format!("browser:{owner}"))
 }
 
-/// Handles `browser.subscribe` and `browser.unsubscribe` text messages. Returns `None` for any other message, so the
-/// caller parses it as an event-stream message; otherwise `Some(alive)`, `false` when the socket is gone.
+/// Handles `browser.subscribe`, `browser.unsubscribe` and `browser.input` text messages. Returns `None` for any other
+/// message, so the caller parses it as an event-stream message; otherwise `Some(alive)`, `false` when the socket is gone.
 pub async fn handle_message(
     socket: &mut WebSocket,
     state: &AppState,
@@ -118,6 +118,9 @@ pub async fn handle_message(
 ) -> Option<bool> {
     let value: Value = serde_json::from_str(text).ok()?;
     let kind = value.get("type")?.as_str()?;
+    if kind == "browser.input" {
+        return Some(handle_input(socket, state, owner, &value).await);
+    }
     if kind != "browser.subscribe" && kind != "browser.unsubscribe" {
         return None;
     }
@@ -132,6 +135,30 @@ pub async fn handle_message(
     match subs.subscribe(state, owner, &tab).await {
         Ok(()) => Some(true),
         Err(_) => Some(send(socket, &error_frame("forbidden", "no frames for this tab")).await),
+    }
+}
+
+/// Handles `browser.input` of the owner: `{type, tab, action}`, forwarded only while the browser is taken over.
+/// Returns `false` if the socket is gone.
+async fn handle_input(socket: &mut WebSocket, state: &AppState, owner: &str, value: &Value) -> bool {
+    let Some(tab) = value.get("tab").and_then(Value::as_str) else {
+        return send(socket, &error_frame("invalid", "tab is missing")).await;
+    };
+    let Some(action) =
+        value.get("action").cloned().and_then(|v| serde_json::from_value::<BrowserAction>(v).ok())
+    else {
+        return send(socket, &error_frame("invalid", "action is not valid")).await;
+    };
+    let Some(browser) = state.browser.clone() else {
+        return send(socket, &error_frame("unavailable", "browser is not available")).await;
+    };
+    match browser.input(&session_of(owner), &TabId(tab.to_owned()), action).await {
+        Ok(_) => true,
+        Err(BrowserError::Invalid(text)) => send(socket, &error_frame("invalid", &text)).await,
+        Err(BrowserError::NotTakenOver | BrowserError::UnknownTab(_)) => {
+            send(socket, &error_frame("forbidden", "input is not allowed for this tab")).await
+        }
+        Err(_) => send(socket, &error_frame("browser_error", "browser error")).await,
     }
 }
 

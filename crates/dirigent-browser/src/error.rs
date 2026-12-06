@@ -33,4 +33,10 @@ pub enum BrowserError {
     /// The session already holds the maximum number of pending annotations.
     #[error("annotation limit reached")]
     AnnotationLimit,
+    /// The user has taken over the session's browser, so the agent's action is refused.
+    #[error("browser is taken over by the user")]
+    TakenOver,
+    /// The user sent input while the session's browser is not taken over.
+    #[error("browser is not taken over")]
+    NotTakenOver,
 }

@@ -1,0 +1,11 @@
+[
+  {
+    "iid": 7,
+    "title": "Add CSV export",
+    "state": "opened",
+    "author": { "username": "sample-user-a", "name": "Sample User A" },
+    "updated_at": "2026-12-01T09:30:00.000Z",
+    "web_url": "https://gitlab.com/example-org/example-repo/-/issues/7",
+    "labels": ["enhancement"]
+  }
+]

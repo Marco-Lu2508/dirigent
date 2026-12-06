@@ -1,0 +1,10 @@
+[
+  { "id": 9001, "name": "job-build", "status": "success", "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9001" },
+  { "id": 9002, "name": "job-lint", "status": "skipped", "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9002" },
+  { "id": 9003, "name": "job-docs", "status": "canceled", "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9003" },
+  { "id": 9004, "name": "job-test", "status": "failed", "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9004" },
+  { "id": 9005, "name": "job-deploy", "status": "manual", "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9005" },
+  { "id": 9006, "name": "job-queued", "status": "pending", "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9006" },
+  { "id": 9007, "name": "job-running", "status": "running", "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9007" },
+  { "id": 9008, "name": "job-created", "status": "created", "web_url": "https://gitlab.com/example-org/example-repo/-/jobs/9008" }
+]

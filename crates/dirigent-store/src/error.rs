@@ -21,6 +21,9 @@ pub enum StoreError {
     /// The request clashes with stored state: a duplicate name or path, or a cap that is already reached.
     #[error("conflict: {0}")]
     Conflict(String),
+    /// The request is refused by a rule of the store, such as a forbidden key in an audit payload.
+    #[error("rejected: {0}")]
+    Rejected(String),
     /// The database was migrated by a newer build than this one.
     #[error("database schema version {found} is newer than this build supports ({supported})")]
     SchemaTooNew {

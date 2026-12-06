@@ -48,7 +48,7 @@ fn count(conn: &Connection, sql: &str) -> i64 {
     conn.query_row(sql, [], |row| row.get(0)).expect("count")
 }
 
-/// Test 1: a fresh database is version 4, has the four chat tables and the tag index.
+/// Test 1: a fresh database is version 5, has the four chat tables and the tag index.
 #[test]
 fn fresh_database_has_chat_tables_and_index() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -56,7 +56,7 @@ fn fresh_database_has_chat_tables_and_index() {
     let _store = Store::open(&path).expect("open");
     let conn = raw(&path);
 
-    assert_eq!(schema_version(&conn), 4);
+    assert_eq!(schema_version(&conn), 5);
     for table in ["quick_messages", "session_tags", "session_mentions", "share_links"] {
         assert!(object_exists(&conn, "table", table), "missing table {table}");
     }
@@ -81,7 +81,7 @@ fn version_three_database_upgrades_and_keeps_session() {
 
     let _store = Store::open(&path).expect("upgrade v3 database");
     let conn = raw(&path);
-    assert_eq!(schema_version(&conn), 4);
+    assert_eq!(schema_version(&conn), 5);
     let title: String = conn
         .query_row("SELECT title FROM sessions WHERE id = 'old-session'", [], |r| r.get(0))
         .expect("session row survives");
@@ -131,6 +131,6 @@ fn reopening_is_a_no_op() {
         let _store = Store::open(&path).expect("second open");
     }
     let conn = raw(&path);
-    assert_eq!(schema_version(&conn), 4);
-    assert_eq!(count(&conn, "SELECT COUNT(*) FROM schema_version"), 4, "each migration recorded once");
+    assert_eq!(schema_version(&conn), 5);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM schema_version"), 5, "each migration recorded once");
 }

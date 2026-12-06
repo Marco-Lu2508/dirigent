@@ -38,7 +38,7 @@ fn add_session(store: &Store, id: &str) -> SessionId {
 fn digest(label: &str) -> [u8; 32] {
     let mut out = [0_u8; 32];
     for (i, b) in label.bytes().enumerate() {
-        out[i % 32] ^= b.wrapping_add(i as u8);
+        out[i % 32] ^= b.wrapping_add(u8::try_from(i % 256).unwrap_or(0));
     }
     out
 }

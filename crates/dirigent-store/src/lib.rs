@@ -6,6 +6,7 @@
 
 pub mod attachments;
 mod auth;
+pub mod canvas;
 pub mod catalog;
 mod chat;
 mod error;
@@ -25,6 +26,7 @@ pub mod usage;
 
 pub use attachments::AttachmentRecord;
 pub use auth::AuthSession;
+pub use canvas::{CanvasError, CanvasStore};
 pub use catalog::AgentDefRow;
 pub use error::StoreError;
 pub use queue::QUEUE_CAP;

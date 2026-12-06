@@ -31,6 +31,8 @@ pub trait SandboxRuntime: Send + Sync {
         workspace: &'a Path,
         spec: ExecSpec,
     ) -> BoxFuture<'a, Result<AttachedStream, SandboxError>>;
+    /// Ensures the container of `workspace` is running and returns its name.
+    fn ensure<'a>(&'a self, workspace: &'a Path) -> BoxFuture<'a, Result<String, SandboxError>>;
     /// The containers this manager keeps.
     fn containers(&self) -> Vec<ContainerInfo>;
     /// The mount checks for `dir`.
@@ -52,6 +54,10 @@ impl<E: Engine, C: Clock> SandboxRuntime for Arc<SandboxManager<E, C>> {
         spec: ExecSpec,
     ) -> BoxFuture<'a, Result<AttachedStream, SandboxError>> {
         Box::pin(SandboxManager::exec(self, workspace, spec))
+    }
+
+    fn ensure<'a>(&'a self, workspace: &'a Path) -> BoxFuture<'a, Result<String, SandboxError>> {
+        Box::pin(SandboxManager::ensure(self, workspace, &[]))
     }
 
     fn containers(&self) -> Vec<ContainerInfo> {

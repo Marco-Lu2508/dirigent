@@ -258,16 +258,16 @@ async fn test7_since_last_seq_replays_exactly_one_frame_with_b() {
     let term = term_path(routes::TERM_INPUT, &id);
 
     let (status, _) =
-        post_raw_json(&client, &term, &json!({ "data_b64": STANDARD.encode(b"printf a\n") })).await;
+        post_raw_json(&client, &term, &json!({ "data_b64": STANDARD.encode(b"echo A$((1+1))\n") })).await;
     assert_eq!(status, 204);
-    // Wait until the screen shows `a`, then take the snapshot whose seq is the last one.
-    let snap = wait_snapshot_with(&client, &id, "a").await;
+    // Wait until the screen shows the output A2 (not the typed echo), then take the snapshot whose seq is the last one.
+    let snap = wait_snapshot_with(&client, &id, "A2").await;
     let since = snap["seq"].as_u64().unwrap();
 
     let (status, _) =
-        post_raw_json(&client, &term, &json!({ "data_b64": STANDARD.encode(b"printf b\n") })).await;
+        post_raw_json(&client, &term, &json!({ "data_b64": STANDARD.encode(b"echo B$((2+2))\n") })).await;
     assert_eq!(status, 204);
-    let _ = wait_snapshot_with(&client, &id, "b").await;
+    let _ = wait_snapshot_with(&client, &id, "B4").await;
 
     let url = format!("ws://{}{}?since={since}", server.addr, term_path(routes::TERM_STREAM, &id));
     let mut request = url.into_client_request().unwrap();
@@ -277,7 +277,7 @@ async fn test7_since_last_seq_replays_exactly_one_frame_with_b() {
     let Message::Text(body) = first else { panic!("expected text") };
     let value: Value = serde_json::from_str(body.as_str()).unwrap();
     assert_eq!(value["type"], "frame", "replay must start with a frame, got {value}");
-    assert!(message_text(&value).contains('b'), "the replayed frame must contain b: {value}");
+    assert!(message_text(&value).contains("B4"), "the replayed frame must contain B4: {value}");
 }
 
 /// Polls the snapshot until its text contains `needle`, then returns the snapshot message's data.

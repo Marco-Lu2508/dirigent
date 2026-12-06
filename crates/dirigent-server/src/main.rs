@@ -211,13 +211,41 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let listen = config.listen;
     let options = CatalogOptions { file_agents, ..CatalogOptions::default() };
     let state = AppState::new_with_logs(config, store, drivers, options, logs);
+    // Kept so the terminals can be stopped after the listener has stopped.
+    let terminals = Arc::clone(&state.terminals);
     let app = build_app(state);
     let listener =
         tokio::net::TcpListener::bind(listen).await.with_context(|| format!("cannot listen on {listen}"))?;
     tracing::info!(address = %listen, "dirigent listening");
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+    let served = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(stop_signal())
         .await
-        .context("server stopped")
+        .context("server stopped");
+    // Stop every terminal's process group, so no shell outlives the server.
+    terminals.shutdown_all().await;
+    served
+}
+
+/// Resolves when the server is asked to stop: Ctrl-C, or SIGTERM on Unix.
+async fn stop_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut sig) => {
+                sig.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {}
+        () = term => {}
+    }
 }
 
 /// The demo agent that sits next to the server binary, as a read-only command entry.

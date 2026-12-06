@@ -108,10 +108,9 @@ impl TerminalService {
     }
 
     /// Stops every terminal on server shutdown.
-    // TERM8: replaced by `TerminalManager::shutdown_all()` (SIGHUP, then SIGKILL). Until then this is a no-op.
-    // `async` is kept so the signature matches TERM8; the lint is allowed for that reason only.
-    #[allow(clippy::unused_async)]
-    pub async fn shutdown_all(&self) {}
+    pub async fn shutdown_all(&self) {
+        self.manager.shutdown_all().await;
+    }
 }
 
 /// Maps a terminal error to the HTTP error of the design: 404, 429 with the limit name, 400, 409 and 500 without the

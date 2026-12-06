@@ -24,6 +24,13 @@ pub enum Envelope {
     Session(SessionEvent),
     /// An event outside any session (projects, scripts, settings, history, catalog, agent services).
     Global(GlobalEvent),
+    /// An event that only the session `owner` (its token hash) may receive, such as a content search stream.
+    Scoped {
+        /// Token hash of the session that may receive the event.
+        owner: String,
+        /// The event.
+        event: GlobalEvent,
+    },
 }
 
 /// An envelope with its sequence number.
@@ -80,6 +87,12 @@ impl EventHub {
     /// It takes its number from the same counter as session events, so the client sees no gap.
     pub fn publish_global(&self, event: GlobalEvent) -> u64 {
         self.publish_envelope(Envelope::Global(event))
+    }
+
+    /// Assigns the next sequence number to an event that only `owner` (a token hash) may receive. Other connections
+    /// skip it, both in replay and live, and still see the sequence advance.
+    pub fn publish_for(&self, owner: &str, event: GlobalEvent) -> u64 {
+        self.publish_envelope(Envelope::Scoped { owner: owner.to_owned(), event })
     }
 
     fn publish_envelope(&self, event: Envelope) -> u64 {

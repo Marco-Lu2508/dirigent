@@ -33,6 +33,7 @@ pub mod prompt;
 pub mod queue;
 pub mod resume;
 pub mod scripts;
+pub mod search;
 pub mod security;
 pub mod sessions;
 pub mod settings;

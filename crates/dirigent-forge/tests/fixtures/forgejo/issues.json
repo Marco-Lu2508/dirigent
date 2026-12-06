@@ -1,0 +1,24 @@
+[
+  {
+    "number": 7,
+    "title": "Sample issue on Forgejo",
+    "state": "open",
+    "user": {
+      "login": "sample-user-a"
+    },
+    "updated_at": "2026-11-25T10:00:00Z",
+    "html_url": "https://forgejo.example.org/example-org/example-repo/issues/7",
+    "pull_request": null
+  },
+  {
+    "number": 8,
+    "title": "Closed sample issue",
+    "state": "closed",
+    "user": {
+      "login": "sample-user-b"
+    },
+    "updated_at": "2026-11-26T11:30:00Z",
+    "html_url": "https://forgejo.example.org/example-org/example-repo/issues/8",
+    "pull_request": null
+  }
+]

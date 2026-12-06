@@ -1,7 +1,8 @@
 //! The `dirigent` command-line client (PLAT-04). Operator commands stay on `dirigent-server` (D8).
 //!
-//! Only the shell lives here: flags, config resolution and exit codes. `ask` (PI16) and `attach` (PI18) come later.
-// The config, token and exit modules have no caller until `ask` and `attach` land (PI16, PI18).
+//! Only the shell lives here: flags, config resolution and exit codes. `ask` (PI16) and `attach` (PI18) are the
+//! streaming commands.
+// The token module has no caller outside the tests that path-include it.
 #![allow(dead_code)]
 
 use std::io::Write;
@@ -11,6 +12,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 
 mod ask;
+mod attach;
 mod client;
 mod config;
 mod exit;
@@ -34,11 +36,13 @@ struct Cli {
     command: Command,
 }
 
-/// Subcommands. `attach` is added by PI18.
+/// Subcommands.
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Ask one agent a question and print the answer.
     Ask(ask::AskArgs),
+    /// Replay a session's events from a sequence number, then follow them live until it is idle or Ctrl-C.
+    Attach(attach::AttachArgs),
     /// Print the client version.
     Version,
 }
@@ -59,6 +63,13 @@ fn main() -> ExitCode {
         }
         Command::Ask(args) => match tokio::runtime::Builder::new_current_thread().enable_all().build() {
             Ok(runtime) => runtime.block_on(ask::run(args, cli.url, cli.token_file)),
+            Err(err) => {
+                let _ = writeln!(std::io::stderr(), "dirigent: cannot start runtime: {err}");
+                Exit::Unreachable
+            }
+        },
+        Command::Attach(args) => match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+            Ok(runtime) => runtime.block_on(attach::run(args, cli.url, cli.token_file)),
             Err(err) => {
                 let _ = writeln!(std::io::stderr(), "dirigent: cannot start runtime: {err}");
                 Exit::Unreachable

@@ -19,13 +19,16 @@ url.workspace = true
 dirigent-types.workspace = true
 futures.workspace = true
 serde_json.workspace = true
-tokio = { workspace = true, features = ["net", "sync", "time", "rt", "macros"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
 tokio-tungstenite.workspace = true
 tracing.workspace = true
+rustix.workspace = true
 
 [dev-dependencies]
 # Self dev-dependency: the integration tests of this crate use the test kit.
 dirigent-browser = { workspace = true, features = ["testkit"] }
+# Temporary directories for the fake Chromium script and profile trees.
+tempfile.workspace = true
 
 [lints]
 workspace = true

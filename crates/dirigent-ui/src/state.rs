@@ -134,6 +134,8 @@ pub struct AppState {
     pub history: HistoryState,
     /// Git repository state of the Git panel.
     pub git: crate::git::state::GitState,
+    /// The Logs viewer: entries, filter and follow state.
+    pub logs: crate::logs::LogsState,
 }
 
 /// What the browser glue must do after a server message.
@@ -319,7 +321,8 @@ impl AppState {
             GlobalEvent::Catalog(catalog) => self.catalog.apply_catalog(catalog),
             GlobalEvent::Agent(agent) => self.catalog.apply_agent(agent),
             GlobalEvent::Git(event) => return self.git.apply_event(event),
-            GlobalEvent::Terminal(_) | GlobalEvent::Logs(_) | GlobalEvent::Search { .. } => {}
+            GlobalEvent::Logs(event) => self.logs.apply_event(event),
+            GlobalEvent::Terminal(_) | GlobalEvent::Search { .. } => {}
         }
         Action::None
     }

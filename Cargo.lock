@@ -1852,6 +1852,17 @@ name = "dirigent-redact"
 version = "0.0.1"
 
 [[package]]
+name = "dirigent-scaffold"
+version = "0.0.1"
+dependencies = [
+ "dirigent-types",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
 name = "dirigent-sched"
 version = "0.0.1"
 dependencies = [
@@ -1907,6 +1918,7 @@ dependencies = [
  "dirigent-prime",
  "dirigent-protocol",
  "dirigent-redact",
+ "dirigent-scaffold",
  "dirigent-search",
  "dirigent-store",
  "dirigent-term",

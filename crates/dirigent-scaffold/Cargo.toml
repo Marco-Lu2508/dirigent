@@ -1,0 +1,22 @@
+[package]
+name = "dirigent-scaffold"
+description = "Project scaffolding: bundled templates copied into a new project directory with the name substituted."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-types.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,3 @@
+id = "rust-bin"
+name = "Rust binary"
+description = "A Cargo binary crate that prints its name."

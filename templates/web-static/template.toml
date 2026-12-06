@@ -1,0 +1,3 @@
+id = "web-static"
+name = "Static web page"
+description = "A single HTML page with no build step."

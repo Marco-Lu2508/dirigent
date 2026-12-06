@@ -28,6 +28,7 @@ dirigent-files.workspace = true
 dirigent-git.workspace = true
 dirigent-prime.workspace = true
 dirigent-redact.workspace = true
+dirigent-scaffold.workspace = true
 dirigent-search.workspace = true
 dirigent-history.workspace = true
 dirigent-store.workspace = true

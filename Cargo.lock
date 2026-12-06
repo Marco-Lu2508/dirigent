@@ -1387,6 +1387,7 @@ version = "0.0.1"
 dependencies = [
  "dirigent-types",
  "ropey",
+ "syntect",
  "thiserror 2.0.21",
 ]
 

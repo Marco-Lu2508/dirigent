@@ -7,10 +7,10 @@
 pub mod cancel;
 pub mod content;
 pub mod files;
+pub mod index_map;
 pub mod stream;
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::Json;
@@ -23,6 +23,7 @@ use dirigent_search::IndexHandle;
 use dirigent_types::SearchOptions;
 
 use self::cancel::StreamTable;
+use self::index_map::IndexMap;
 use crate::app::AppState;
 use crate::error::HttpError;
 use crate::files::roots::resolve_root;
@@ -35,7 +36,8 @@ pub const MAX_QUERY_CHARS: usize = 512;
 pub const MAX_RESULTS_CAP: u32 = 100_000;
 /// Largest `max_file_bytes` a content search may ask for: the same 10 MiB as the open route.
 pub const MAX_FILE_BYTES_CAP: u64 = 10 * 1024 * 1024;
-/// Longest wait for a first index build before a search answers.
+/// Longest wait for a build that is running before a search answers. Registration starts the first build, so a
+/// search normally finds it nearly done; only a build that was never started by a registration starts here.
 const INDEX_WAIT: Duration = Duration::from_secs(60);
 
 /// Search state of the server: the content stream table and one path index per project root.
@@ -43,15 +45,14 @@ const INDEX_WAIT: Duration = Duration::from_secs(60);
 pub struct SearchState {
     /// Active content searches and open event streams per session.
     pub streams: Arc<StreamTable>,
-    /// Path index per project identifier, opened on first use.
-    indexes: Mutex<HashMap<String, IndexHandle>>,
+    /// Path index and change watcher per project identifier, capped at `MAX_LIVE_INDEXES`.
+    pub indexes: IndexMap,
 }
 
 impl SearchState {
-    /// The index of project `id`, opened on `root` the first time it is asked for. Builds nothing.
+    /// The index of project `id`, created on `root` (with its watcher) the first time it is asked for. Builds nothing.
     fn index_for(&self, id: &str, root: &WorkspaceRoot) -> IndexHandle {
-        let mut indexes = self.indexes.lock().unwrap_or_else(PoisonError::into_inner);
-        indexes.entry(id.to_owned()).or_insert_with(|| IndexHandle::open(root.clone())).clone()
+        self.indexes.get_or_create(id, root)
     }
 }
 

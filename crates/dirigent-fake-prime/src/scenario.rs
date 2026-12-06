@@ -67,6 +67,8 @@ pub struct Scenario {
     pub factory_runs: Vec<Value>,
     /// Providers that `set_model` refuses with `model_provider_unauthenticated`.
     pub unauthenticated_providers: Vec<String>,
+    /// Heartbeat jobs present at start, as bare job objects; `heartbeats_list` returns each wrapped as `{job}`.
+    pub heartbeats: Vec<Value>,
 }
 
 /// The recorded S1 turn (T1 fixture `s1-basics.jsonl`), bundled at compile time.
@@ -96,6 +98,7 @@ impl Default for Scenario {
             family: Vec::new(),
             factory_runs: Vec::new(),
             unauthenticated_providers: Vec::new(),
+            heartbeats: Vec::new(),
         }
     }
 }

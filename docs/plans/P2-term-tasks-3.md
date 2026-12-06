@@ -46,7 +46,7 @@ Behaviour:
 Acceptance tests:
 
 1. Setup: ring of 3 entries. Action: push 4 entries. Expect: `since(0, 10)` returns 3 entries, `seq` 2, 3, 4.
-2. Setup: `tracing::info!(token = "ghp_0123456789abcdefghijklmnopqrstuvwxyz0123", "started")`. Expect: the stored entry has
+2. Setup: `tracing::info!(token = "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "started")`. Expect: the stored entry has
    `fields["token"] == "[redacted]"` and the message contains no `ghp_`.
 3. Setup: `tracing::warn!("url https://user:pw@example.com/x")`. Expect: stored message is `url https://***@example.com/x`.
 4. Setup: 9,000 entries of 1 KiB each (8 MiB + overflow). Expect: total bytes of stored entries <= 8 MiB and the oldest dropped.

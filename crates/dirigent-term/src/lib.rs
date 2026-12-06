@@ -30,6 +30,7 @@ pub mod emulator;
 pub mod env;
 pub mod error;
 pub mod frame;
+pub mod limits;
 pub mod manager;
 pub mod scrub;
 pub mod session;

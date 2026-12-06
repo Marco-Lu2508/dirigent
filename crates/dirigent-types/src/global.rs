@@ -8,6 +8,7 @@ use crate::catalog::CatalogEvent;
 use crate::git::GitEvent;
 use crate::ids::ProjectId;
 use crate::logs::LogEvent;
+use crate::orch::OrchEvent;
 use crate::project::{ProjectInfo, ScriptRunEvent};
 use crate::search::SearchEvent;
 use crate::settings::Settings;
@@ -51,4 +52,6 @@ pub enum GlobalEvent {
         /// The event.
         event: SearchEvent,
     },
+    /// An orchestration event (delegation progress, task state, questions, halt); see [`OrchEvent`].
+    Orch(OrchEvent),
 }

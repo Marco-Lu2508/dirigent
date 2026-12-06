@@ -29,6 +29,7 @@ pub mod ids;
 pub mod layout;
 pub mod logs;
 pub mod merge;
+pub mod orch;
 pub mod project;
 pub mod queue;
 pub mod schedule;
@@ -86,6 +87,10 @@ pub use logs::{LogEntry, LogEvent, LogLevel};
 pub use merge::{
     ChunkChoice, ChunkKind, Composed, ConflictFile, ConflictKind, ConflictList, ConflictModel, ConflictSide,
     MergeChunk, MergeModel, ResultSpan, WholeFileReason,
+};
+pub use orch::{
+    Actor, AgentRef, AskPolicy, DelegationId, DelegationProgress, DelegationRequest, OrchEvent, Origin,
+    SandboxPolicy, TaskBudget, TaskDraft, TaskId, TaskRunId, TaskState, TaskSummary, UserId,
 };
 pub use project::{ProjectInfo, ProjectScript, ScriptKind, ScriptRun, ScriptRunEvent, ScriptRunStatus};
 pub use queue::{QueueState, QueuedMessage, SteerMode};

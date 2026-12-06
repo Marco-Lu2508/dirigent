@@ -1,0 +1,19 @@
+[package]
+name = "dirigent-sched"
+description = "Orchestration for Dirigent: delegations between sessions, tasks on the kanban board, and the global halt."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-drivers.workspace = true
+dirigent-store.workspace = true
+dirigent-types.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

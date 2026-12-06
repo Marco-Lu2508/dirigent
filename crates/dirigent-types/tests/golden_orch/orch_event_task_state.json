@@ -1,0 +1,7 @@
+{
+  "type": "task_state",
+  "data": {
+    "task": "t1",
+    "state": "running"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "project": "p1",
+  "title": "Fix login",
+  "prompt": "Fix it",
+  "base_branch": "main",
+  "budget": {
+    "max_runtime_secs": 1800,
+    "max_turns": 40,
+    "max_cost_micro": null
+  },
+  "ask": "fail_closed",
+  "sandbox": "required"
+}

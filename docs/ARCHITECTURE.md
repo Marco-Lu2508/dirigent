@@ -47,6 +47,8 @@ A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny`
 | `dirigent-cli` | Command-line client for scripts and CI | protocol |
 | `dirigent-bench` | Benchmarks and the performance gate | everything |
 
+`dirigent-sched` modules: `delegation` (child sessions of a parent agent), `tasks` (kanban state machine, runner, review), `budget` (run limits), `halt` (global kill switch), `source` (task source seam), `error` (`OrchError`, `DelegationError`).
+
 Rules: no source file above 2,500 lines; the UI never imports server crates; drivers never touch the store directly.
 
 ## 3. Protocols

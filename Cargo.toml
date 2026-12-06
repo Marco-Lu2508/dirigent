@@ -20,6 +20,7 @@ members = [
     "crates/dirigent-fake-llm",
     "crates/dirigent-diff",
     "crates/dirigent-git",
+    "crates/dirigent-i18n",
     "crates/dirigent-editor",
     "crates/dirigent-files",
     "crates/dirigent-forge",

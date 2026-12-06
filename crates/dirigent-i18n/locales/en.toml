@@ -1,0 +1,5 @@
+# English: the source of truth for every key (ADR 0005, D2). Non-English files must carry every key of this file.
+"app.title" = "Dirigent"
+"settings.docs.title" = "Documentation"
+"settings.backup.title" = "Backup"
+"settings.update.title" = "Updates"

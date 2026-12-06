@@ -1,0 +1,11 @@
+# Japanese. Machine draft (ADR 0005, D4): every key is marked "draft" until a native review.
+"app.title" = "Dirigent"
+"settings.docs.title" = "ドキュメント"
+"settings.backup.title" = "バックアップ"
+"settings.update.title" = "アップデート"
+
+[status]
+"app.title" = "draft"
+"settings.docs.title" = "draft"
+"settings.backup.title" = "draft"
+"settings.update.title" = "draft"

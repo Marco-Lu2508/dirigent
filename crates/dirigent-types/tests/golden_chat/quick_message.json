@@ -1,0 +1,8 @@
+{
+  "id": "qm1",
+  "title": "Greeting",
+  "body": "Hello",
+  "shortcut": "/hi",
+  "created_at_ms": 1,
+  "updated_at_ms": 2
+}

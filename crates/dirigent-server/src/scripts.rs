@@ -1,10 +1,10 @@
 //! Script runs of projects: the runner, its supervisor and output buffer, and the script routes.
 
-mod command;
 mod output;
 mod pump;
 mod routes;
 mod runner;
+mod terminal_bridge;
 
 pub use runner::ScriptRunner;
 

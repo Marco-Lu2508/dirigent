@@ -8,6 +8,8 @@ mod api;
 mod program;
 mod ws;
 
+pub(crate) use program::script_command;
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
@@ -32,7 +34,12 @@ use crate::hub::EventHub;
 /// Largest request body of the input route: 64 KiB of base64 is about 87 KiB, plus the JSON wrapper.
 const INPUT_BODY_LIMIT: usize = 128 * 1024;
 
-/// Who owns a terminal: the paired client's token digest and the chat session it was created for.
+/// Owner token of the terminals of script runs (P2 TERM13). A paired client's token is stored as its SHA-256 hex digest,
+/// which is 64 lowercase hex characters; this value is neither, so no client token can match it. The unit test in
+/// `scripts/terminal_bridge.rs` asserts that.
+pub(crate) const SCRIPT_OWNER: &str = "server:scripts";
+
+/// Who owns a terminal: the paired client's token digest (or [`SCRIPT_OWNER`]) and the chat session it was created for.
 #[derive(Debug, Clone)]
 struct Owner {
     token: String,
@@ -75,8 +82,13 @@ impl TerminalService {
         self.owners().insert(id, owner);
     }
 
+    /// Records a script run's terminal as owned by the server ([`SCRIPT_OWNER`]): no paired client can reach it.
+    pub(crate) fn register_script(&self, id: TerminalId, session: SessionId) {
+        self.remember(id, Owner { token: SCRIPT_OWNER.to_owned(), session });
+    }
+
     /// Forgets a terminal after it was closed.
-    fn forget(&self, id: &TerminalId) {
+    pub(crate) fn forget(&self, id: &TerminalId) {
         self.owners().remove(id);
     }
 
@@ -97,8 +109,8 @@ impl TerminalService {
             .collect()
     }
 
-    /// A fresh identifier for one stream connection.
-    fn next_client(&self) -> ClientId {
+    /// A fresh identifier for one attached client (a stream connection or a script run).
+    pub(crate) fn next_client(&self) -> ClientId {
         ClientId(self.next_client.fetch_add(1, Ordering::Relaxed))
     }
 

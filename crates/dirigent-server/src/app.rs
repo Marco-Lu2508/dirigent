@@ -147,7 +147,9 @@ impl AppState {
         // process) is ignored: the first hub keeps the slot.
         let _ = logs.hub.set(Arc::clone(&hub));
         let settings = Arc::new(SettingsService::new(Arc::clone(&store), Arc::clone(&hub)));
-        let scripts = Arc::new(ScriptRunner::new(Arc::clone(&store), Arc::clone(&hub)));
+        let terminals = crate::terminals::TerminalService::new(Arc::clone(&hub));
+        let scripts =
+            Arc::new(ScriptRunner::new(Arc::clone(&store), Arc::clone(&hub), Arc::clone(&terminals)));
         let history = HistoryHandle::spawn(&config, Arc::clone(&hub));
         let mut hooks = all_hooks();
         hooks.extend(extra_hooks);
@@ -181,7 +183,6 @@ impl AppState {
         let export_ttl = config.export_token_ttl;
         let git =
             crate::git::GitService::new(dirigent_git::GitRunner::new(config.git.clone()), Arc::clone(&hub));
-        let terminals = crate::terminals::TerminalService::new(Arc::clone(&hub));
         let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,

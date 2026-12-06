@@ -86,6 +86,26 @@ pub fn host_shell(settings_shell: Option<&str>) -> Result<(String, Vec<String>),
     Ok(wrap_closing_fds(shell, &[]))
 }
 
+/// Program and arguments of one script run: `/bin/sh -c <command>` on the host, or the same inside the sandbox
+/// container through `docker exec`. The command is one argv entry and is never joined into a shell string here.
+#[must_use]
+pub(crate) fn script_command(container: Option<&str>, command: &str) -> (String, Vec<String>) {
+    match container {
+        None => wrap_closing_fds(DEFAULT_SHELL, &["-c".to_owned(), command.to_owned()]),
+        Some(container) => {
+            let args = vec![
+                "exec".to_owned(),
+                "-it".to_owned(),
+                container.to_owned(),
+                DEFAULT_SHELL.to_owned(),
+                "-c".to_owned(),
+                command.to_owned(),
+            ];
+            wrap_closing_fds(DOCKER, &args)
+        }
+    }
+}
+
 /// Program and arguments of a shell inside the sandbox container `container`: `docker exec -it <container> <shell>`,
 /// with the `docker` client wrapped to close inherited descriptors.
 ///

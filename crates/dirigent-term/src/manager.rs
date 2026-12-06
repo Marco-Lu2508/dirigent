@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dirigent_types::{
@@ -30,6 +30,10 @@ use crate::spawn::{SpawnSpec, spawn_pty};
 
 /// Capacity of the broadcast channel of one terminal. A receiver that falls further behind gets `Lagged`.
 const EVENT_QUEUE: usize = 256;
+/// Raw output chunks queued per subscriber before it lags (one chunk is at most one PTY read, 16 KiB).
+const RAW_QUEUE: usize = 256;
+/// Receiver of the raw PTY output chunks of one terminal.
+pub type RawReceiver = broadcast::Receiver<Arc<[u8]>>;
 /// Size used when a request does not give one.
 const DEFAULT_SIZE: TermSize = TermSize { cols: 80, rows: 24 };
 /// Largest number of columns or rows of a terminal.
@@ -138,6 +142,21 @@ impl TerminalManager {
     /// - [`TermError::CwdOutsideRoot`] or [`TermError::CwdNotFound`] for a bad working directory.
     /// - [`TermError::Spawn`] when the program cannot be started.
     pub fn create(&self, req: CreateRequest) -> Result<TerminalInfo, TermError> {
+        self.create_tapped(req, &[]).map(|(info, _)| info)
+    }
+
+    /// Like [`Self::create`], and also returns a receiver of the raw output chunks of the child. The receiver is made
+    /// before the actor starts, so the first bytes of the child are not missed. Unlike [`Self::attach`] it does not
+    /// count as an attached client; a receiver that falls more than [`RAW_QUEUE`] chunks behind lags.
+    /// `extra_env` is added to the scrubbed environment (secret-looking keys are still dropped).
+    ///
+    /// # Errors
+    /// The same as [`Self::create`].
+    pub fn create_tapped(
+        &self,
+        req: CreateRequest,
+        extra_env: &[(String, String)],
+    ) -> Result<(TerminalInfo, RawReceiver), TermError> {
         let CreateRequest { session, project, root, cwd_rel, program, args, sandbox, title, size } = req;
         let size = clamp_size(size.unwrap_or(DEFAULT_SIZE));
         let cwd = resolve_cwd(&root, &cwd_rel)?;
@@ -149,7 +168,7 @@ impl TerminalManager {
             host.retain(|(key, _)| key != "HOME");
             host.push(("HOME".to_owned(), root.to_string_lossy().into_owned()));
         }
-        let env = self.scrub.scrub_env(&host, &[]);
+        let env = self.scrub.scrub_env(&host, extra_env);
 
         // Limits are checked and the slot is taken under one lock, so two creates cannot both pass the check.
         let mut map = self.lock_map();
@@ -165,8 +184,9 @@ impl TerminalManager {
         // P2 does not apply RLIMIT_NOFILE / RLIMIT_NPROC: it needs an unsafe pre_exec (design open question 3).
         tracing::warn!(terminal = %id.as_str(), reason = "rlimit not applied: unsafe pre_exec", "terminal limits");
         let (frames, _) = broadcast::channel(EVENT_QUEUE);
+        let (raw, tap) = broadcast::channel(RAW_QUEUE);
         let emulator = Emulator::new(size, self.cfg.scrollback);
-        let actor = TerminalActor::spawn(id.clone(), child, emulator, frames.clone());
+        let actor = TerminalActor::spawn(id.clone(), child, emulator, frames.clone(), raw);
         let info = TerminalInfo {
             id: id.clone(),
             session,
@@ -183,7 +203,7 @@ impl TerminalManager {
         let entry = Entry { info, clients: HashSet::new(), idle_since: Instant::now(), frames, actor, group };
         let created = live_info(&entry);
         map.insert(id, entry);
-        Ok(created)
+        Ok((created, tap))
     }
     /// Terminals of `session`, sorted by id. Terminals of other sessions are not listed.
     #[must_use]
@@ -285,6 +305,15 @@ impl TerminalManager {
             entry.clients.insert(client);
             entry.frames.subscribe()
         })
+    }
+
+    /// Sends `sig` to the process group of one terminal of `session`. The terminal stays open; the caller decides
+    /// when to close it. A group that is already gone is not an error.
+    ///
+    /// # Errors
+    /// [`TermError::NotFound`] for an unknown or foreign terminal.
+    pub fn send_signal(&self, session: &SessionId, id: &TerminalId, sig: Signal) -> Result<(), TermError> {
+        self.with_entry(session, id, |entry| signal_group(entry.group, sig))
     }
 
     /// Marks `client` as detached. Detaching never stops the terminal.

@@ -161,6 +161,8 @@ pub struct TerminalActor {
     child: PtyChild,
     emu: Emulator,
     events: broadcast::Sender<TerminalEvent>,
+    /// Raw PTY bytes, one chunk per read, sent before the frame of the same read (P2 TERM13 output tap).
+    raw: broadcast::Sender<Arc<[u8]>>,
     shared: Arc<Mutex<Shared>>,
     seq: u64,
     exited: bool,
@@ -176,6 +178,7 @@ impl TerminalActor {
         child: PtyChild,
         emulator: Emulator,
         frames: broadcast::Sender<TerminalEvent>,
+        raw: broadcast::Sender<Arc<[u8]>>,
     ) -> ActorHandle {
         let (cmd, cmd_rx) = mpsc::channel(COMMAND_QUEUE);
         let shared = Arc::new(Mutex::new(Shared {
@@ -189,6 +192,7 @@ impl TerminalActor {
             child,
             emu: emulator,
             events: frames,
+            raw,
             shared: Arc::clone(&shared),
             seq: 0,
             exited: false,
@@ -234,6 +238,8 @@ impl TerminalActor {
         if !pause.is_zero() {
             self.resume_at = Some(tokio::time::Instant::now() + pause);
         }
+        // Raw tap for consumers that keep the byte stream (script runs). No receiver is a normal state.
+        let _ = self.raw.send(Arc::from(bytes));
         self.emu.feed(bytes);
         self.seq += 1;
         let frame = build_frame(self.seq, &mut self.emu);

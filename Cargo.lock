@@ -2001,6 +2001,7 @@ version = "0.0.1"
 dependencies = [
  "dirigent-diff",
  "dirigent-editor",
+ "dirigent-i18n",
  "dirigent-protocol",
  "dirigent-types",
  "gloo-net 0.8.0",

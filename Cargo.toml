@@ -83,6 +83,8 @@ dirigent-update = { path = "crates/dirigent-update", version = "0.0.1" }
 dirigent-browser = { path = "crates/dirigent-browser", version = "0.0.1" }
 # P2-ED27 (editor): rope buffers, search and highlighting core; the bench scenarios measure it.
 dirigent-editor = { path = "crates/dirigent-editor", version = "0.0.1" }
+# P5-PFL3 (look): interface message catalogues and reading direction; the browser UI reads them for `lang` and `dir`.
+dirigent-i18n = { path = "crates/dirigent-i18n", version = "0.0.1" }
 # P2-TERM0b (term): VT emulator (grid, scrollback, colours, alternate screen). Pinned exactly: emulator.rs is the only user.
 # Apache-2.0, latest stable on crates.io checked 2026-12-06 (released 2026-04-06), rust-version 1.85.
 alacritty_terminal = "=0.26.0"

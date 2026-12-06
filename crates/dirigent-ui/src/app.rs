@@ -8,6 +8,8 @@ use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use dirigent_i18n::Locale;
+
 use crate::actions::{bootstrap, reload};
 use crate::admin::AdminPage;
 use crate::agents::view::AgentsPage;
@@ -16,6 +18,7 @@ use crate::composer::Composer;
 use crate::fork_banner::ForkBanner;
 use crate::git::GitPanel;
 use crate::history::view::HistoryPage;
+use crate::i18n::{apply_html, locale_from_tag};
 use crate::panel_activity::ActivityPanel;
 use crate::panel_projects::ProjectsPanel;
 use crate::panel_settings::SettingsPanel;
@@ -62,6 +65,14 @@ pub fn App() -> impl IntoView {
         error: RwSignal::new(None),
         socket_started: RwSignal::new(false),
     };
+    // The interface locale follows the server's appearance settings, and one effect mirrors it to `<html>`.
+    let locale = RwSignal::new(Locale::En);
+    provide_context(locale);
+    Effect::new(move |_| {
+        let tag = ctx.state.with(|s| s.settings.appearance.locale.clone());
+        locale.set(locale_from_tag(&tag));
+    });
+    Effect::new(move |_| apply_html(locale.get()));
     spawn_local(start(ctx));
     view! {
         <main class="app">

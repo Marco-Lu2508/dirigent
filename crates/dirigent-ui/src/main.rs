@@ -31,6 +31,7 @@ mod files;
 mod fork_banner;
 mod git;
 mod history;
+mod i18n;
 mod items;
 mod logs;
 mod markdown;

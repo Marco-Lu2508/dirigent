@@ -72,6 +72,11 @@ impl Screencast {
     pub fn set_cursor(&self, x: f64, y: f64) {
         *lock(&self.cursor) = Some((x, y));
     }
+
+    /// Clears the pointer position: the frames that follow carry no cursor until the next click or input.
+    pub fn clear_cursor(&self) {
+        *lock(&self.cursor) = None;
+    }
 }
 
 impl Drop for Screencast {

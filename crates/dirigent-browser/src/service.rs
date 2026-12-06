@@ -7,7 +7,9 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use dirigent_types::{ActionResult, Annotation, BrowserAction, BrowserFrame, Rect, SessionId, TabId};
+use dirigent_types::{
+    ActionResult, Annotation, BrowserAction, BrowserEvent, BrowserFrame, Rect, SessionId, TabId,
+};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, broadcast};
 use url::Url;
@@ -15,6 +17,7 @@ use url::Url;
 use crate::actions;
 use crate::annotate::{self, Pending};
 use crate::cdp::{CdpClient, SessionHandle};
+use crate::control::{self, Takeovers};
 use crate::error::BrowserError;
 use crate::launch::{BrowserConfig, Launched, launch};
 use crate::screencast::Screencast;
@@ -23,6 +26,8 @@ use crate::tabs::{Registry, Tab};
 
 /// Frame rate of the screencasts when the caller sets none: the `frame_fps` default of the settings.
 const DEFAULT_FRAME_FPS: u32 = 10;
+/// Browser events a slow subscriber can queue before it skips the oldest.
+const EVENT_BUFFER: usize = 64;
 
 /// The browser of one profile: the Chromium process, its `DevTools` connection and the tabs of every session.
 pub struct BrowserService {
@@ -38,6 +43,10 @@ pub struct BrowserService {
     frame_fps: u32,
     /// Annotations drawn by the user and not yet sent with a prompt, per browser session.
     pending: Mutex<Pending>,
+    /// The sessions whose browser the user has taken over.
+    takeovers: Mutex<Takeovers>,
+    /// Browser events; takeover changes for now.
+    events: broadcast::Sender<BrowserEvent>,
 }
 
 impl BrowserService {
@@ -85,6 +94,8 @@ impl BrowserService {
             screencasts: Mutex::new(HashMap::new()),
             frame_fps: DEFAULT_FRAME_FPS,
             pending: Mutex::new(Pending::default()),
+            takeovers: Mutex::new(Takeovers::default()),
+            events: broadcast::channel(EVENT_BUFFER).0,
         }
     }
 
@@ -125,6 +136,70 @@ impl BrowserService {
     /// accepted; annotations added meanwhile and any not sent stay pending.
     pub async fn clear_agent_annotations(&self, agent: &SessionId, sent: &[u64]) {
         self.pending.lock().await.clear_agent(agent, sent);
+    }
+
+    /// Subscribes to the browser events. Takeover changes are the only events so far.
+    #[must_use]
+    pub fn events(&self) -> broadcast::Receiver<BrowserEvent> {
+        self.events.subscribe()
+    }
+
+    /// Starts or ends the user's takeover of the browser of `session`. A change emits one `Takeover` event and clears
+    /// the pointer of the session's screencasts; a repeated call changes nothing. The caller checks the owner.
+    pub async fn takeover(&self, session: &SessionId, on: bool) {
+        let changed = self.takeovers.lock().await.set(session, on);
+        if !changed {
+            return;
+        }
+        for (owner, cast) in self.screencasts.lock().await.values() {
+            if owner == session {
+                cast.clear_cursor();
+            }
+        }
+        // A send error only means no subscriber is listening; the state change holds either way.
+        let _ = self.events.send(BrowserEvent::Takeover { session: session.clone(), on });
+    }
+
+    /// Runs one action the user made by hand on a tab of `session` while that browser is taken over. Clicks are
+    /// checked against the viewport and move the cursor.
+    ///
+    /// # Errors
+    ///
+    /// [`BrowserError::NotTakenOver`] when the takeover is off, [`BrowserError::Invalid`] for a bad action or a point
+    /// outside the viewport (nothing is sent), [`BrowserError::UnknownTab`] for a tab of another session.
+    pub async fn input(
+        &self,
+        session: &SessionId,
+        tab: &TabId,
+        action: BrowserAction,
+    ) -> Result<ActionResult, BrowserError> {
+        if !self.takeovers.lock().await.is_on(session) {
+            return Err(BrowserError::NotTakenOver);
+        }
+        actions::validate(&action)?;
+        let owned = self.tabs.lock().await.owned(session, tab)?;
+        if let BrowserAction::Click { x, y } = &action {
+            let viewport = annotate::read_viewport(&owned.cdp).await?;
+            control::validate_cursor(*x, *y, viewport)?;
+        }
+        actions::run(&owned.cdp, &action).await?;
+        if let BrowserAction::Click { x, y } = &action {
+            self.set_cursor(tab, *x, *y).await;
+        }
+        actions::read_state(&owned.cdp).await
+    }
+
+    /// Closes one tab of `session`. The tab is forgotten and its target closed; another session's tab is refused.
+    ///
+    /// # Errors
+    ///
+    /// [`BrowserError::UnknownTab`] when the tab is missing or belongs to another session.
+    pub async fn close_tab(&self, session: &SessionId, tab: &TabId) -> Result<(), BrowserError> {
+        let target = self.tabs.lock().await.remove(session, tab)?;
+        // Removing the screencast stops its pump and closes its frame subscriptions.
+        self.screencasts.lock().await.remove(tab);
+        self.close_target(&target).await;
+        Ok(())
     }
 
     /// Sets the frame rate of the screencasts started after this call. The default is 10 frames per second.
@@ -198,6 +273,9 @@ impl BrowserService {
     ) -> Result<ActionResult, BrowserError> {
         actions::validate(&action)?;
         let owned = self.tabs.lock().await.owned(session, tab)?;
+        if self.takeovers.lock().await.is_on(session) {
+            return Err(BrowserError::TakenOver);
+        }
         if let BrowserAction::Navigate { url } = &action {
             let url = Url::parse(url).map_err(|_| BrowserError::Invalid("URL does not parse".to_owned()))?;
             self.check_target(&url).await?;
@@ -213,6 +291,10 @@ impl BrowserService {
 
     /// Closes every tab of `session`. Each target is closed once; a second call finds no tabs and does nothing.
     pub async fn close_session(&self, session: &SessionId) {
+        // A session that ends releases its takeover, and the UI hears about it.
+        if self.takeovers.lock().await.set(session, false) {
+            let _ = self.events.send(BrowserEvent::Takeover { session: session.clone(), on: false });
+        }
         let targets = self.tabs.lock().await.take_session(session);
         // Dropping a screencast stops its pump and closes its frame subscriptions.
         self.screencasts.lock().await.retain(|_, (owner, _)| owner != session);

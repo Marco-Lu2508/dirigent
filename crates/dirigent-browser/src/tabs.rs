@@ -74,6 +74,24 @@ impl Registry {
         }
     }
 
+    /// Removes one tab of `session` from the table and returns its target id.
+    ///
+    /// # Errors
+    ///
+    /// [`BrowserError::UnknownTab`] when the tab is missing or owned by another session.
+    pub fn remove(&mut self, session: &SessionId, tab: &TabId) -> Result<String, BrowserError> {
+        let target = self.owned(session, tab)?.target_id;
+        self.tabs.remove(tab);
+        let emptied = self.sessions.get_mut(session).is_some_and(|ids| {
+            ids.retain(|id| id != tab);
+            ids.is_empty()
+        });
+        if emptied {
+            self.sessions.remove(session);
+        }
+        Ok(target)
+    }
+
     /// Removes every tab of `session` from the table and returns their target ids. A second call returns nothing.
     pub fn take_session(&mut self, session: &SessionId) -> Vec<String> {
         let ids = self.sessions.remove(session).unwrap_or_default();

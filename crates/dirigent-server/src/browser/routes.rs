@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use dirigent_browser::{BrowserError, BrowserService};
-use dirigent_protocol::api::{OpenTabRequest, OpenTabResponse, TakeoverRequest};
+use dirigent_protocol::api::{Ack, OpenTabRequest, OpenTabResponse, TakeoverRequest};
 use dirigent_protocol::routes;
 use dirigent_store::AuthSession;
 use dirigent_types::{ActionResult, BrowserAction, TabId};
@@ -73,6 +73,12 @@ pub(super) fn from_browser(err: BrowserError) -> BrowserHttpError {
             "the browser did not answer in time",
         ),
         BrowserError::Invalid(text) => BrowserHttpError::new(StatusCode::BAD_REQUEST, "invalid", text),
+        BrowserError::TakenOver => {
+            BrowserHttpError::new(StatusCode::CONFLICT, "taken_over", "the browser is taken over by the user")
+        }
+        BrowserError::NotTakenOver => {
+            BrowserHttpError::new(StatusCode::FORBIDDEN, "forbidden", "the browser is not taken over")
+        }
         other => {
             let kind = match other {
                 BrowserError::Cdp(_) => "cdp",
@@ -140,41 +146,39 @@ async fn act(
     Ok(Json(result))
 }
 
-/// `POST browser/tabs/{tab}/close`. Closing one tab is not in the service yet, so the route answers 501 after its
-/// checks instead of closing every tab of the client.
+/// `POST browser/tabs/{tab}/close`: closes one tab the paired client owns. One `browser.tab.close` audit row per success.
 async fn close_tab(
     State(state): State<AppState>,
     Extension(auth): Extension<AuthSession>,
     headers: HeaderMap,
-    Path(_tab): Path<String>,
-) -> Response {
-    match gate(&state, &auth, &headers) {
-        Ok(_) => BrowserHttpError::new(
-            StatusCode::NOT_IMPLEMENTED,
-            "not_implemented",
-            "closing one tab is not available yet",
-        )
-        .into_response(),
-        Err(err) => err.into_response(),
-    }
+    Path(tab): Path<String>,
+) -> Result<Json<Ack>, BrowserHttpError> {
+    let browser = gate(&state, &auth, &headers)?;
+    browser.close_tab(&browser_session(&auth), &TabId(tab.clone())).await.map_err(from_browser)?;
+    tracing::info!(target: "audit", op = "browser.tab.close", client = %client_prefix(&auth), tab = %tab, "browser tab closed");
+    Ok(Json(Ack { ok: true }))
 }
 
-/// `POST browser/takeover`. The takeover state is not in the service yet, so the route answers 501 after its checks.
+/// `POST browser/takeover`: starts or ends the takeover of the paired client's own browser session. The body's
+/// `session` must be that session; any other is refused, so only its owner can take over or hand back.
 async fn takeover(
     State(state): State<AppState>,
     Extension(auth): Extension<AuthSession>,
     headers: HeaderMap,
-    Json(_body): Json<TakeoverRequest>,
-) -> Response {
-    match gate(&state, &auth, &headers) {
-        Ok(_) => BrowserHttpError::new(
-            StatusCode::NOT_IMPLEMENTED,
-            "not_implemented",
-            "takeover is not available yet",
-        )
-        .into_response(),
-        Err(err) => err.into_response(),
+    Json(body): Json<TakeoverRequest>,
+) -> Result<Json<Ack>, BrowserHttpError> {
+    let browser = gate(&state, &auth, &headers)?;
+    let owner = browser_session(&auth);
+    if body.session != owner {
+        return Err(BrowserHttpError::new(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "only the owner of the browser session can take it over",
+        ));
     }
+    browser.takeover(&owner, body.on).await;
+    tracing::info!(target: "audit", op = "browser.takeover", client = %client_prefix(&auth), on = body.on, "browser takeover changed");
+    Ok(Json(Ack { ok: true }))
 }
 
 /// The browser routes. Merged into the guarded router by `routes::browser`.

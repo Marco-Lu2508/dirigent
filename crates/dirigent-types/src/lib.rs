@@ -13,6 +13,7 @@ pub mod admin;
 pub mod agent;
 pub mod agent_event;
 pub mod attachment;
+mod automation;
 pub mod catalog;
 pub mod chat_extras;
 pub mod context;
@@ -51,6 +52,7 @@ pub use admin::{
 pub use agent::{AgentCapabilities, AgentFeature, AgentInfo, AgentProtocol, AgentRuntimeStatus};
 pub use agent_event::{AgentEvent, AgentEventKind, RosterEntry, RosterStatus};
 pub use attachment::{AttachmentKind, AttachmentMeta, PromptAttachment, PromptInput};
+pub use automation::{Automation, AutomationDraft, RunState, ScheduleRow, ScheduleSource};
 pub use catalog::{
     AgentSource, AgentSpec, AgentState, AgentStatus, ArchiveFormat, AuthHints, AuthInfo, AuthMethodView,
     AuthState, Availability, BinarySpec, BinaryTarget, CatalogEntry, CatalogEvent, CheckItem, CheckStatus,

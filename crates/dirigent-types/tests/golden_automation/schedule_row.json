@@ -1,0 +1,8 @@
+{
+  "source": "automation",
+  "id": "auto-1",
+  "label": "Nightly tests",
+  "schedule": "30 2 * * *",
+  "nextRunUtc": "2027-01-01T01:30:00Z",
+  "paused": false
+}

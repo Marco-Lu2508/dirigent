@@ -1,11 +1,43 @@
-//! Orchestration service of Dirigent: delegations (a parent agent starts a child session), tasks (kanban cards that
-//! run in their own worktree and merge only after approval), the ask-user policy and the global halt. The crate
-//! depends on drivers and store only (see `docs/ARCHITECTURE.md`); session creation and stop are injected through a
-//! trait that the server implements.
+//! Orchestration and scheduling for Dirigent.
+//!
+//! Orchestration: delegations (a parent agent starts a child session), tasks (kanban cards that run in their own
+//! worktree and merge only after approval), the ask-user policy and the global halt. Session creation and stop are
+//! injected through a trait that the server implements.
+//!
+//! Scheduling: cron parsing, time zones, automations, their store of claims and runs, the runner that fires them and
+//! run history.
+//!
+//! The crate depends on `dirigent-drivers`, `dirigent-store` and `dirigent-types`; never on the protocol or the UI.
 
+pub mod automation;
 pub mod budget;
+pub mod cron;
 pub mod delegation;
 pub mod error;
 pub mod halt;
+pub mod history;
+pub mod runner;
 pub mod source;
+pub mod store;
 pub mod tasks;
+pub mod zone;
+
+/// Errors of the scheduler.
+#[derive(Debug, thiserror::Error)]
+pub enum SchedError {
+    /// The cron expression is malformed, has a seconds field, or is not supported.
+    #[error("invalid cron expression: {0}")]
+    InvalidCron(String),
+    /// The time zone is not an IANA name.
+    #[error("invalid time zone: {0}")]
+    InvalidZone(String),
+    /// No automation or run has the given id.
+    #[error("not found: {0}")]
+    NotFound(String),
+    /// The store failed.
+    #[error(transparent)]
+    Store(#[from] dirigent_store::StoreError),
+    /// The agent driver failed.
+    #[error(transparent)]
+    Driver(#[from] dirigent_drivers::DriverError),
+}

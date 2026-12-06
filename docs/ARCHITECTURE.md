@@ -49,6 +49,8 @@ A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny`
 
 `dirigent-sched` modules: `delegation` (child sessions of a parent agent), `tasks` (kanban state machine, runner, review), `budget` (run limits), `halt` (global kill switch), `source` (task source seam), `error` (`OrchError`, `DelegationError`).
 
+`dirigent-sched` also holds the scheduling modules: `cron`, `zone`, `automation`, `store`, `runner`, `history` (CS0).
+
 Rules: no source file above 2,500 lines; the UI never imports server crates; drivers never touch the store directly.
 
 ## 3. Protocols

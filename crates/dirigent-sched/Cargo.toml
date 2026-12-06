@@ -1,6 +1,6 @@
 [package]
 name = "dirigent-sched"
-description = "Orchestration for Dirigent: delegations between sessions, tasks on the kanban board, and the global halt."
+description = "Orchestration and scheduling for Dirigent: delegations, tasks, the global halt, cron automations, their runs and history."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,9 @@ homepage.workspace = true
 authors.workspace = true
 
 [dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+croner.workspace = true
 dirigent-drivers.workspace = true
 dirigent-store.workspace = true
 dirigent-types.workspace = true

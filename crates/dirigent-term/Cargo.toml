@@ -10,6 +10,7 @@ homepage.workspace = true
 authors.workspace = true
 
 [dependencies]
+dirigent-redact.workspace = true
 dirigent-types.workspace = true
 alacritty_terminal.workspace = true
 pty-process.workspace = true

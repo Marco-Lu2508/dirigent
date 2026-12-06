@@ -1615,6 +1615,7 @@ name = "dirigent-term"
 version = "0.0.1"
 dependencies = [
  "alacritty_terminal",
+ "dirigent-redact",
  "dirigent-types",
  "pty-process",
  "rustix",

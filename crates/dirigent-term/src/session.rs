@@ -36,12 +36,9 @@ use tokio::task::JoinHandle;
 use crate::emulator::{Emulator, GridPoint};
 use crate::error::TermError;
 use crate::frame::{build_frame, build_snapshot};
-use crate::spawn::{OUTPUT_CHUNK, PtyChild};
+use crate::limits::{OUTPUT_CAP_BYTES_PER_SEC, READ_BUF, RING_BYTES, RING_FRAMES, Throttle};
+use crate::spawn::PtyChild;
 
-/// Newest frames kept per terminal for resume.
-pub const RING_FRAMES: usize = 256;
-/// Estimated serialised size of the frames kept per terminal for resume.
-pub const RING_BYTES: usize = 1 << 20;
 /// Largest text returned by one extraction.
 pub const MAX_EXTRACT_BYTES: usize = 64 * 1024;
 /// Capacity of the command channel of one terminal.
@@ -167,6 +164,9 @@ pub struct TerminalActor {
     shared: Arc<Mutex<Shared>>,
     seq: u64,
     exited: bool,
+    throttle: Throttle,
+    /// While set, the PTY is not read before this instant (output throttle).
+    resume_at: Option<tokio::time::Instant>,
 }
 
 impl TerminalActor {
@@ -192,17 +192,20 @@ impl TerminalActor {
             shared: Arc::clone(&shared),
             seq: 0,
             exited: false,
+            throttle: Throttle::new(OUTPUT_CAP_BYTES_PER_SEC, Instant::now()),
+            resume_at: None,
         };
         let join = tokio::spawn(actor.run(cmd_rx));
         ActorHandle { cmd, join, shared }
     }
 
     async fn run(mut self, mut cmd_rx: mpsc::Receiver<Command>) {
-        let mut buf = vec![0_u8; OUTPUT_CHUNK];
+        let mut buf = vec![0_u8; READ_BUF];
         let mut reading = true;
         let mut tick = tokio::time::interval(EXIT_POLL);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
+            let gate = self.resume_at.unwrap_or_else(tokio::time::Instant::now);
             tokio::select! {
                 biased;
                 cmd = cmd_rx.recv() => {
@@ -212,7 +215,10 @@ impl TerminalActor {
                     };
                     self.handle(command).await;
                 }
-                read = self.child.read(&mut buf), if reading => match read {
+                () = tokio::time::sleep_until(gate), if self.resume_at.is_some() => {
+                    self.resume_at = None;
+                }
+                read = self.child.read(&mut buf), if reading && self.resume_at.is_none() => match read {
                     Ok(n) if n > 0 => self.on_output(&buf[..n]),
                     // End of file or a read error: no more output. The child may still be running.
                     _ => reading = false,
@@ -222,8 +228,12 @@ impl TerminalActor {
         }
     }
 
-    /// Feeds one read into the emulator and publishes the frame it produced.
+    /// Feeds one read into the emulator, publishes the frame it produced, and sets the output pause the throttle asks for.
     fn on_output(&mut self, bytes: &[u8]) {
+        let pause = self.throttle.take(bytes.len(), Instant::now());
+        if !pause.is_zero() {
+            self.resume_at = Some(tokio::time::Instant::now() + pause);
+        }
         self.emu.feed(bytes);
         self.seq += 1;
         let frame = build_frame(self.seq, &mut self.emu);

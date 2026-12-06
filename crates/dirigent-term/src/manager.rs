@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use dirigent_types::{
     ProjectId, SessionId, TermFrame, TermSize, TermSnapshot, TerminalEvent, TerminalId, TerminalInfo,
@@ -21,6 +21,7 @@ use tokio::sync::{broadcast, mpsc, oneshot};
 use crate::cwd::resolve_cwd;
 use crate::emulator::{Emulator, GridPoint};
 use crate::error::TermError;
+use crate::limits::{IDLE_GRACE, MAX_LIVE_NO_CLIENT, MAX_PER_SESSION, MAX_TOTAL, check_create_with};
 use crate::scrub::ScrubRegistry;
 use crate::session::{ActorHandle, Command, TerminalActor, lock};
 use crate::spawn::{SpawnSpec, spawn_pty};
@@ -55,10 +56,10 @@ impl Default for ManagerConfig {
     fn default() -> Self {
         Self {
             scrollback: 10_000,
-            max_per_session: 8,
-            max_total: 64,
-            idle_grace: Duration::from_mins(30),
-            max_live_without_client: Duration::from_hours(24),
+            max_per_session: MAX_PER_SESSION,
+            max_total: MAX_TOTAL,
+            idle_grace: IDLE_GRACE,
+            max_live_without_client: MAX_LIVE_NO_CLIENT,
         }
     }
 }
@@ -92,6 +93,8 @@ struct Entry {
     info: TerminalInfo,
     /// Clients attached to the terminal.
     clients: HashSet<ClientId>,
+    /// When the terminal last had no client attached (creation counts). Used by [`TerminalManager::reap`].
+    idle_since: Instant,
     /// Sender of the broadcast channel; the actor holds a clone.
     frames: broadcast::Sender<TerminalEvent>,
     /// Command channel, join handle and shared state of the actor.
@@ -135,15 +138,13 @@ impl TerminalManager {
 
         // Limits are checked and the slot is taken under one lock, so two creates cannot both pass the check.
         let mut map = self.lock_map();
-        if map.values().filter(|entry| entry.info.session == session).count() >= self.cfg.max_per_session {
-            return Err(TermError::Limit("per session"));
-        }
-        if map.len() >= self.cfg.max_total {
-            return Err(TermError::Limit("total"));
-        }
+        let in_session = map.values().filter(|entry| entry.info.session == session).count();
+        check_create_with(in_session, map.len(), self.cfg.max_per_session, self.cfg.max_total)?;
         let child = spawn_pty(&SpawnSpec { program, args, cwd, env, size })?;
 
         let id = TerminalId::new(format!("t{:016x}", self.next_id.fetch_add(1, Ordering::Relaxed)));
+        // P2 does not apply RLIMIT_NOFILE / RLIMIT_NPROC: it needs an unsafe pre_exec (design open question 3).
+        tracing::warn!(terminal = %id.as_str(), reason = "rlimit not applied: unsafe pre_exec", "terminal limits");
         let (frames, _) = broadcast::channel(EVENT_QUEUE);
         let emulator = Emulator::new(size, self.cfg.scrollback);
         let actor = TerminalActor::spawn(id.clone(), child, emulator, frames.clone());
@@ -160,7 +161,7 @@ impl TerminalManager {
             sandbox,
             created_at_ms: now_ms(),
         };
-        let entry = Entry { info, clients: HashSet::new(), frames, actor };
+        let entry = Entry { info, clients: HashSet::new(), idle_since: Instant::now(), frames, actor };
         let created = live_info(&entry);
         map.insert(id, entry);
         Ok(created)
@@ -274,7 +275,52 @@ impl TerminalManager {
     pub fn detach(&self, session: &SessionId, id: &TerminalId, client: ClientId) -> Result<(), TermError> {
         self.with_entry_mut(session, id, |entry| {
             entry.clients.remove(&client);
+            if entry.clients.is_empty() {
+                entry.idle_since = Instant::now();
+            }
         })
+    }
+
+    /// Reaps terminals as of `now` (a clock the caller supplies, so tests can move it).
+    ///
+    /// An exited terminal with no client attached for [`ManagerConfig::idle_grace`] is closed. A live terminal with no
+    /// client for [`ManagerConfig::max_live_without_client`] is closed with a `tracing` line stating the reason; its
+    /// subscribers get `Closed`. Returns the ids closed.
+    pub async fn reap(&self, now: Instant) -> Vec<TerminalId> {
+        let mut doomed: Vec<(TerminalId, Entry, &'static str)> = Vec::new();
+        {
+            let mut map = self.lock_map();
+            let ids: Vec<(TerminalId, &'static str)> = map
+                .iter()
+                .filter(|(_, entry)| entry.clients.is_empty())
+                .filter_map(|(id, entry)| {
+                    let idle = now.saturating_duration_since(entry.idle_since);
+                    match lock(&entry.actor.shared).state {
+                        TerminalState::Exited if idle >= self.cfg.idle_grace => {
+                            Some((id.clone(), "exited and idle"))
+                        }
+                        TerminalState::Running if idle >= self.cfg.max_live_without_client => {
+                            Some((id.clone(), "no client for 24 h"))
+                        }
+                        _ => None,
+                    }
+                })
+                .collect();
+            for (id, reason) in ids {
+                if let Some(entry) = map.remove(&id) {
+                    doomed.push((id, entry, reason));
+                }
+            }
+        }
+        let mut closed = Vec::with_capacity(doomed.len());
+        for (id, entry, reason) in doomed {
+            tracing::info!(terminal = %id.as_str(), reason, "terminal reaped");
+            let ActorHandle { cmd, join, .. } = entry.actor;
+            drop(cmd);
+            let _ = join.await;
+            closed.push(id);
+        }
+        closed
     }
 
     /// Closes the terminal: removes it, drops the command channel so the actor runs its teardown (SIGHUP, then

@@ -5,6 +5,7 @@ pub mod browser;
 pub mod canvas;
 pub mod capabilities;
 pub mod mcp;
+pub mod scaffold;
 pub mod skills;
 
 use axum::Router;
@@ -18,5 +19,6 @@ pub(crate) fn router() -> Router<AppState> {
         .merge(canvas::router())
         .merge(capabilities::router())
         .merge(mcp::router())
+        .merge(scaffold::router())
         .merge(skills::router())
 }

@@ -16,6 +16,7 @@ members = [
     "crates/dirigent-sched",
     "crates/dirigent-fake-prime",
     "crates/dirigent-backup",
+    "crates/dirigent-scaffold",
     "crates/dirigent-catalog",
     "crates/dirigent-cli",
     "crates/dirigent-fake-hermes",
@@ -60,6 +61,8 @@ dirigent-prime = { path = "crates/dirigent-prime", version = "0.0.1" }
 dirigent-history = { path = "crates/dirigent-history", version = "0.0.1" }
 dirigent-store = { path = "crates/dirigent-store", version = "0.0.1" }
 dirigent-backup = { path = "crates/dirigent-backup", version = "0.0.1" }
+# PFP5 (scaffold): project template copy with name substitution only, pure std plus dirigent-types.
+dirigent-scaffold = { path = "crates/dirigent-scaffold", version = "0.0.1" }
 dirigent-catalog = { path = "crates/dirigent-catalog", version = "0.0.1" }
 dirigent-hermes = { path = "crates/dirigent-hermes", version = "0.0.1" }
 # P2-GIT0b (git): pure text algorithms, builds for wasm32 so the UI can use it.

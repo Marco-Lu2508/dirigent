@@ -1,0 +1,20 @@
+[
+  {
+    "number": 7,
+    "title": "Add example feature",
+    "state": "open",
+    "author": "example-user",
+    "updated_at_ms": 1767225600000,
+    "url": "https://forge.example.test/example-org/example-repo/pulls/7",
+    "draft": false
+  },
+  {
+    "number": 8,
+    "title": "Draft example",
+    "state": "closed",
+    "author": "example-user",
+    "updated_at_ms": 1767312000000,
+    "url": "https://forge.example.test/example-org/example-repo/pulls/8",
+    "draft": true
+  }
+]

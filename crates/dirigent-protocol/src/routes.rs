@@ -57,6 +57,37 @@ pub const CLOSE_SESSION: &str = "/api/v1/sessions/close";
 pub const HIGHLIGHT: &str = "/api/v1/highlight";
 /// `GET`, upgrades to the event WebSocket.
 pub const EVENTS: &str = "/api/v1/events";
+/// Configured forges. Body: empty object. Response: [`crate::api::ForgeListResponse`].
+pub const FORGE_LIST: &str = "/api/v1/forge/list";
+/// Add a forge, or replace the one with the same `id`. Body: [`crate::api::ForgeAddRequest`]. Response: [`crate::api::Ack`].
+pub const FORGE_ADD: &str = "/api/v1/forge/add";
+/// Remove a forge and its stored token. Body: [`crate::api::ForgeRemoveRequest`]. Response: [`crate::api::Ack`].
+pub const FORGE_REMOVE: &str = "/api/v1/forge/remove";
+/// Store or remove a forge's token (write-only). Body: [`crate::api::ForgeTokenSetRequest`]. Response:
+/// [`crate::api::ForgeTokenResponse`].
+pub const FORGE_TOKEN_SET: &str = "/api/v1/forge/token/set";
+/// Open issues of a repository. Body: [`crate::api::ForgeRepoRequest`]. Response: [`crate::api::ForgeIssuesResponse`].
+pub const FORGE_ISSUES: &str = "/api/v1/forge/issues/list";
+/// Open pull requests of a repository. Body: [`crate::api::ForgeRepoRequest`]. Response: [`crate::api::ForgePullsResponse`].
+pub const FORGE_PULLS: &str = "/api/v1/forge/pulls/list";
+/// Check runs of a pull request. Body: [`crate::api::ForgeChecksRequest`]. Response: [`crate::api::ForgeChecksResponse`].
+pub const FORGE_CHECKS: &str = "/api/v1/forge/checks/list";
+/// Merge a pull request. Body: [`crate::api::ForgeMergeRequest`]. Response: [`dirigent_types::MergeOutcome`].
+pub const FORGE_MERGE: &str = "/api/v1/forge/pulls/merge";
+/// Make a task of an issue or pull request. Body: [`crate::api::ForgeToTaskRequest`]. Response: [`crate::api::Ack`].
+pub const FORGE_TO_TASK: &str = "/api/v1/forge/to-task";
+/// Totals, cache hit rate and cost of a day range. Body: [`dirigent_types::UsageQuery`]. Response:
+/// [`dirigent_types::UsageSummary`].
+pub const USAGE_SUMMARY: &str = "/api/v1/usage/summary";
+/// Tokens per calendar day of a range. Body: [`dirigent_types::UsageQuery`]. Response:
+/// [`crate::api::UsageHeatmapResponse`].
+pub const USAGE_HEATMAP: &str = "/api/v1/usage/heatmap";
+/// Totals per group; `group` must be set. Body: [`dirigent_types::UsageQuery`]. Response:
+/// [`crate::api::UsageBreakdownResponse`].
+pub const USAGE_BREAKDOWN: &str = "/api/v1/usage/breakdown";
+/// `POST` with a JSON body: one prompt to one agent. Body: [`dirigent_types::AskRequest`]. Response:
+/// [`dirigent_types::AskResponse`].
+pub const CLI_ASK: &str = "/api/v1/cli/ask";
 
 #[cfg(test)]
 mod tests {
@@ -228,6 +259,19 @@ mod tests {
         SEARCH_CONTENT_CANCEL,
         SEARCH_INDEX_STATUS,
         SEARCH_INDEX_REBUILD,
+        FORGE_LIST,
+        FORGE_ADD,
+        FORGE_REMOVE,
+        FORGE_TOKEN_SET,
+        FORGE_ISSUES,
+        FORGE_PULLS,
+        FORGE_CHECKS,
+        FORGE_MERGE,
+        FORGE_TO_TASK,
+        USAGE_SUMMARY,
+        USAGE_HEATMAP,
+        USAGE_BREAKDOWN,
+        CLI_ASK,
     ];
 
     /// Paths that serve two methods (list and create, get and close, query and clear). The method tells them apart,
@@ -244,7 +288,32 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 164);
+        assert_eq!(ALL.len(), 177);
+    }
+
+    /// The forge, usage and CLI routes of P4 (PI0): each is versioned and listed in `ALL`.
+    #[test]
+    fn forge_usage_and_cli_routes_are_listed() {
+        let added = [
+            FORGE_LIST,
+            FORGE_ADD,
+            FORGE_REMOVE,
+            FORGE_TOKEN_SET,
+            FORGE_ISSUES,
+            FORGE_PULLS,
+            FORGE_CHECKS,
+            FORGE_MERGE,
+            FORGE_TO_TASK,
+            USAGE_SUMMARY,
+            USAGE_HEATMAP,
+            USAGE_BREAKDOWN,
+            CLI_ASK,
+        ];
+        assert_eq!(added.len(), 13);
+        for route in added {
+            assert!(route.starts_with("/api/v1/"), "unversioned route {route}");
+            assert!(ALL.contains(&route), "route missing from ALL: {route}");
+        }
     }
 
     #[test]

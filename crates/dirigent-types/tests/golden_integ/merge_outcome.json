@@ -1,0 +1,10 @@
+[
+  {
+    "merged": true,
+    "message": "Merged the pull request."
+  },
+  {
+    "merged": false,
+    "message": "Merge refused: checks are still pending."
+  }
+]

@@ -1,0 +1,12 @@
+[
+  {
+    "agent": "example-agent",
+    "prompt": "Summarise the diff",
+    "session": "sess-1",
+    "model": "example-model"
+  },
+  {
+    "agent": "example-agent",
+    "prompt": "Hello"
+  }
+]

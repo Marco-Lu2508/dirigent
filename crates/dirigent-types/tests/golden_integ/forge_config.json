@@ -1,0 +1,40 @@
+[
+  {
+    "id": "gh-example",
+    "kind": "git_hub",
+    "base_url": "https://forge.example.test",
+    "allow_private_hosts": [
+      "ci.example.test"
+    ],
+    "allow_insecure_loopback": false,
+    "max_pages": 10,
+    "has_token": true
+  },
+  {
+    "id": "gl-example",
+    "kind": "git_lab",
+    "base_url": "https://gitlab.example.test",
+    "allow_private_hosts": [],
+    "allow_insecure_loopback": false,
+    "max_pages": 10,
+    "has_token": false
+  },
+  {
+    "id": "gitea-home",
+    "kind": "gitea",
+    "base_url": "http://127.0.0.1:3000",
+    "allow_private_hosts": [],
+    "allow_insecure_loopback": true,
+    "max_pages": 20,
+    "has_token": true
+  },
+  {
+    "id": "forgejo-lab",
+    "kind": "forgejo",
+    "base_url": "http://127.0.0.1:3001",
+    "allow_private_hosts": [],
+    "allow_insecure_loopback": true,
+    "max_pages": 50,
+    "has_token": false
+  }
+]

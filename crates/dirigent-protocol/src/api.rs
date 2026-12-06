@@ -8,6 +8,7 @@ mod catalog;
 mod conversation;
 mod error;
 mod files;
+mod forge;
 mod git;
 mod git_merge;
 mod git_ops;
@@ -18,12 +19,14 @@ mod search;
 mod term;
 #[cfg(test)]
 mod tests;
+mod usage;
 
 pub use admin::*;
 pub use catalog::*;
 pub use conversation::*;
 pub use error::{ApiError, ErrorCode};
 pub use files::*;
+pub use forge::*;
 pub use git::*;
 pub use git_merge::*;
 pub use git_ops::*;
@@ -32,6 +35,7 @@ pub use history::*;
 pub use logs::*;
 pub use search::*;
 pub use term::*;
+pub use usage::*;
 
 use dirigent_types::{
     AgentBinding, AgentId, AgentInfo, AttachmentId, PermissionRequestId, ProjectId, ProjectInfo, ScriptRun,

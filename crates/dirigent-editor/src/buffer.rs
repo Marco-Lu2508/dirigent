@@ -4,6 +4,7 @@ use std::ops::Range;
 
 use ropey::Rope;
 
+use crate::edit::{self, EditCommand};
 use crate::error::EditorError;
 use crate::lines::{self, Position};
 use dirigent_types::editor::{EditorSnapshot, LineEnding};
@@ -35,6 +36,11 @@ fn detect_line_ending(text: &str) -> LineEnding {
         Some(i) if text[i..].starts_with("\r\n") => LineEnding::Crlf,
         _ => LineEnding::Lf,
     }
+}
+
+/// Smallest line range covering both inputs.
+pub(crate) fn union_lines(a: Range<u32>, b: Range<u32>) -> Range<u32> {
+    a.start.min(b.start)..a.end.max(b.end)
 }
 
 impl Buffer {
@@ -107,38 +113,84 @@ impl Buffer {
         self.saved_revision = self.revision;
     }
 
-    /// Inserts `text` at `at`. The text is stored verbatim.
+    /// Inserts `text` at `at`. The text is stored verbatim. Same as `apply(EditCommand::Insert { .. })`.
     ///
     /// # Errors
     ///
     /// Returns `EditorError::OutOfRange` if `at` is outside the buffer; the buffer is then unchanged.
     pub fn insert(&mut self, at: Position, text: &str) -> Result<Changed, EditorError> {
-        let idx = lines::char_index(&self.rope, at)?;
-        self.rope.insert(idx, text);
-        // Line breaks in `text` as ropey counts them; the inserted text spans this many extra lines.
-        let breaks = u32::try_from(Rope::from_str(text).len_lines() - 1).unwrap_or(u32::MAX);
-        Ok(self.bump(at.line..at.line.saturating_add(breaks).saturating_add(1)))
+        self.apply(EditCommand::Insert { at, text: text.to_owned() })
     }
 
-    /// Deletes the text between `range.start` and `range.end` (exclusive).
+    /// Deletes the text between `range.start` and `range.end` (exclusive). Same as `apply(EditCommand::Delete { .. })`.
     ///
     /// # Errors
     ///
     /// Returns `EditorError::OutOfRange` if either end is outside the buffer or `start` is after `end`;
     /// the buffer is then unchanged.
     pub fn delete(&mut self, range: Range<Position>) -> Result<Changed, EditorError> {
+        self.apply(EditCommand::Delete { range })
+    }
+
+    /// Applies one edit command. A successful command bumps the revision exactly once; a failed one leaves the buffer unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns `EditorError::OutOfRange` if a position of `cmd` is outside the buffer or a range is reversed.
+    pub fn apply(&mut self, cmd: EditCommand) -> Result<Changed, EditorError> {
+        self.apply_with_inverse(cmd).map(|(changed, _)| changed)
+    }
+
+    /// Applies `cmd` and returns the commands that revert it, in the order they must be applied.
+    /// Used by `History`; the revision is bumped once.
+    pub(crate) fn apply_with_inverse(
+        &mut self,
+        cmd: EditCommand,
+    ) -> Result<(Changed, Vec<EditCommand>), EditorError> {
+        let (changed_lines, undo) = match cmd {
+            EditCommand::Insert { at, text } => {
+                let changed_lines = self.raw_insert(at, &text)?;
+                (changed_lines, vec![EditCommand::Delete { range: at..edit::end_of(at, &text) }])
+            }
+            EditCommand::Delete { range } => {
+                let (changed_lines, removed) = self.raw_remove(&range)?;
+                (changed_lines, vec![EditCommand::Insert { at: range.start, text: removed }])
+            }
+            EditCommand::Replace { range, text } => {
+                // `raw_remove` validates the range first; `range.start` stays valid after the removal,
+                // so the insert below cannot fail.
+                let (removed_lines, removed) = self.raw_remove(&range)?;
+                let inserted_lines = self.raw_insert(range.start, &text)?;
+                let undo = vec![
+                    EditCommand::Delete { range: range.start..edit::end_of(range.start, &text) },
+                    EditCommand::Insert { at: range.start, text: removed },
+                ];
+                (union_lines(removed_lines, inserted_lines), undo)
+            }
+        };
+        self.revision += 1;
+        Ok((Changed { lines: changed_lines }, undo))
+    }
+
+    /// Inserts without bumping the revision. Returns the changed lines.
+    fn raw_insert(&mut self, at: Position, text: &str) -> Result<Range<u32>, EditorError> {
+        let idx = lines::char_index(&self.rope, at)?;
+        self.rope.insert(idx, text);
+        // The inserted text spans this many extra lines as ropey counts line breaks.
+        let breaks = u32::try_from(Rope::from_str(text).len_lines().saturating_sub(1)).unwrap_or(u32::MAX);
+        Ok(at.line..at.line.saturating_add(breaks).saturating_add(1))
+    }
+
+    /// Removes without bumping the revision. Returns the changed lines and the removed text.
+    fn raw_remove(&mut self, range: &Range<Position>) -> Result<(Range<u32>, String), EditorError> {
         let start = lines::char_index(&self.rope, range.start)?;
         let end = lines::char_index(&self.rope, range.end)?;
         if start > end {
             return Err(EditorError::OutOfRange { pos: range.end });
         }
+        let removed = self.rope.slice(start..end).to_string();
         self.rope.remove(start..end);
-        Ok(self.bump(range.start.line..range.end.line.saturating_add(1)))
-    }
-
-    fn bump(&mut self, lines: Range<u32>) -> Changed {
-        self.revision += 1;
-        Changed { lines }
+        Ok((range.start.line..range.end.line.saturating_add(1), removed))
     }
 
     /// Snapshot for the protocol: line count, file version, line ending and BOM.

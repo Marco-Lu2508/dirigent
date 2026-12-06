@@ -5,5 +5,7 @@
 //! It never spawns processes and never touches the file system.
 
 pub mod buffer;
+pub mod edit;
 pub mod error;
+pub mod history;
 pub mod lines;

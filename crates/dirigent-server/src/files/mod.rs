@@ -6,9 +6,12 @@
 //! no message repeats a path.
 
 pub mod converter;
+pub mod download;
+pub mod headers;
 pub mod list;
 pub mod office;
 pub mod open;
+pub mod preview;
 pub mod roots;
 pub mod save;
 
@@ -33,12 +36,14 @@ const BODY_LIMIT: usize = 12 * 1024 * 1024;
 /// The files routes that act on a body: list, stat, open and save. All are POST and go through the session guard.
 pub(crate) fn router() -> axum::Router<AppState> {
     use axum::extract::DefaultBodyLimit;
-    use axum::routing::post;
+    use axum::routing::{get, post};
     use dirigent_protocol::routes;
     axum::Router::new()
         .route(routes::FILES_LIST, post(list::handle))
         .route(routes::FILES_STAT, post(open::stat))
         .route(routes::FILES_OPEN, post(open::handle))
+        .route(routes::FILES_DOWNLOAD, get(download::handle))
+        .route(routes::FILES_PREVIEW, get(preview::handle))
         .route(routes::FILES_SAVE, post(save::handle))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }

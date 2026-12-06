@@ -1,6 +1,6 @@
 [package]
 name = "dirigent-cli"
-description = "The `dirigent` command-line client: asks agents and attaches to sessions of a running Dirigent server."
+description = "The `dirigent-cli` command-line client: asks agents and attaches to sessions of a running Dirigent server."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

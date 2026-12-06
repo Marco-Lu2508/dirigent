@@ -37,5 +37,5 @@ fn version_prints_and_completes() {
     let out = Command::new(env!("CARGO_BIN_EXE_dirigent-cli")).arg("version").output().unwrap();
     assert_eq!(out.status.code(), Some(Exit::Completed as i32));
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.starts_with("dirigent "), "stdout: {stdout}");
+    assert!(stdout.starts_with("dirigent-cli "), "stdout: {stdout}");
 }

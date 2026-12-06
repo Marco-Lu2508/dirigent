@@ -50,6 +50,9 @@ A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny`
 | `dirigent-cli` | Command-line client for scripts and CI | protocol |
 | `dirigent-bench` | Benchmarks and the performance gate | everything |
 
+`dirigent-cli` builds the binary `dirigent-cli`, not `dirigent`: the server crate `dirigent-server` owns the `dirigent`
+name (D8). Operator commands (token, agents) stay on the server binary; the client has none. See [cli.md](cli.md).
+
 `dirigent-sched` modules: `delegation` (child sessions of a parent agent), `tasks` (kanban state machine, runner, review), `budget` (run limits), `halt` (global kill switch), `source` (task source seam), `error` (`OrchError`, `DelegationError`).
 
 `dirigent-sched` also holds the scheduling modules: `cron`, `zone`, `automation`, `store`, `runner`, `history` (CS0).

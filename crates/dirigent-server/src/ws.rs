@@ -14,14 +14,21 @@ use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::app::AppState;
+use crate::auth::constant_time_eq;
 use crate::hub::Envelope;
+use axum::Extension;
+use dirigent_store::AuthSession;
 
 /// How long the server waits for an optional `resume` after `hello`.
 pub const RESUME_WAIT: Duration = Duration::from_secs(2);
 
 /// `GET /api/v1/events`: upgrades to the event WebSocket. The cookie and Origin checks ran in the guard.
-pub async fn upgrade(State(state): State<AppState>, ws: WebSocketUpgrade) -> Response {
-    ws.on_upgrade(move |socket| run(state, socket))
+pub async fn upgrade(
+    State(state): State<AppState>,
+    Extension(auth): Extension<AuthSession>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    ws.on_upgrade(move |socket| run(state, auth.token_hash, socket))
 }
 
 /// Serialises one server message and sends it as a text frame. Returns `false` if the socket is gone.
@@ -55,8 +62,10 @@ async fn wait_for_resume(socket: &mut WebSocket) -> Result<Option<u64>, ()> {
 }
 
 /// Runs one connection to completion: subscribe, hello, optional resume, then the live loop.
-async fn run(state: AppState, mut socket: WebSocket) {
-    // Subscribe before `hello`: nothing published from here on can be missed.
+async fn run(state: AppState, owner: String, mut socket: WebSocket) {
+    // Subscribe before `hello`: nothing published from here on can be missed. The guard counts this stream for its
+    // session; when the last stream of a session closes, its content searches are cancelled.
+    let _stream = state.search.streams.open_socket(&owner);
     let subscription = state.hub.subscribe(None);
     let hello =
         ServerMessage::Hello { protocol_version: PROTOCOL_VERSION, server_seq: subscription.server_seq };
@@ -70,7 +79,7 @@ async fn run(state: AppState, mut socket: WebSocket) {
     if let Some(since) = since {
         if let Some(events) = state.hub.replay_since(since) {
             for (seq, event) in events {
-                if !send_envelope(&mut socket, seq, event).await {
+                if !send_envelope(&mut socket, seq, event, &owner).await {
                     return;
                 }
                 last_sent = last_sent.max(seq);
@@ -83,7 +92,7 @@ async fn run(state: AppState, mut socket: WebSocket) {
             last_sent = last_sent.max(current);
         }
     }
-    stream_live(&mut socket, &state, subscription.live, subscription.server_seq, last_sent).await;
+    stream_live(&mut socket, &state, subscription.live, subscription.server_seq, last_sent, &owner).await;
 }
 
 /// Answers a `resume` that arrives after the initial window, on a connection that is already streaming.
@@ -98,6 +107,7 @@ async fn answer_late_resume(
     since: u64,
     base: u64,
     last_sent: &mut u64,
+    owner: &str,
 ) -> bool {
     let replay = if since < base { None } else { state.hub.replay_since(since) };
     let Some(events) = replay else {
@@ -112,7 +122,7 @@ async fn answer_late_resume(
         if seq <= *last_sent {
             continue;
         }
-        if !send_envelope(socket, seq, event).await {
+        if !send_envelope(socket, seq, event, owner).await {
             return false;
         }
         *last_sent = seq;
@@ -120,11 +130,18 @@ async fn answer_late_resume(
     true
 }
 
-/// Sends one sequenced frame: a session event as `Event`, a global event as `Global`.
-async fn send_envelope(socket: &mut WebSocket, seq: u64, event: Envelope) -> bool {
+/// Sends one sequenced frame: a session event as `Event`, a global event as `Global`. A scoped event goes out only to
+/// its owner; for other connections nothing is sent and the call still reports the socket as alive.
+async fn send_envelope(socket: &mut WebSocket, seq: u64, event: Envelope, owner: &str) -> bool {
     let msg = match event {
         Envelope::Session(event) => ServerMessage::Event { seq, event },
         Envelope::Global(event) => ServerMessage::Global { seq, event },
+        Envelope::Scoped { owner: target, event } => {
+            if !constant_time_eq(&target, owner) {
+                return true;
+            }
+            ServerMessage::Global { seq, event }
+        }
     };
     send_msg(socket, &msg).await
 }
@@ -137,6 +154,7 @@ async fn stream_live(
     mut live: broadcast::Receiver<crate::hub::Stamped>,
     base: u64,
     mut last_sent: u64,
+    owner: &str,
 ) {
     loop {
         tokio::select! {
@@ -148,7 +166,7 @@ async fn stream_live(
                         }
                     }
                     Ok(ClientMessage::Resume { since }) => {
-                        if !answer_late_resume(socket, state, since, base, &mut last_sent).await {
+                        if !answer_late_resume(socket, state, since, base, &mut last_sent, owner).await {
                             return;
                         }
                     }
@@ -162,7 +180,7 @@ async fn stream_live(
                     if seq <= last_sent {
                         continue;
                     }
-                    if !send_envelope(socket, seq, event).await {
+                    if !send_envelope(socket, seq, event, owner).await {
                         return;
                     }
                     last_sent = seq;

@@ -69,6 +69,8 @@ pub struct AppParts {
     pub logs: crate::logs::LogHandles,
     /// The terminal service: PTY sessions, their owners and the stream hub.
     pub terminals: Arc<crate::terminals::TerminalService>,
+    /// Workspace search: the content stream table and the path index of each project root.
+    pub search: crate::search::SearchState,
 }
 
 impl AppState {
@@ -196,6 +198,7 @@ impl AppState {
             files,
             logs,
             terminals,
+            search: crate::search::SearchState::default(),
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -252,6 +255,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::queue::router())
         .merge(crate::resume::router())
         .merge(crate::scripts::router())
+        .merge(crate::search::router())
         .merge(crate::settings::router())
         .merge(crate::terminals::router())
         .merge(crate::titles::router())

@@ -1624,6 +1624,7 @@ dependencies = [
  "dirigent-prime",
  "dirigent-protocol",
  "dirigent-redact",
+ "dirigent-search",
  "dirigent-store",
  "dirigent-term",
  "dirigent-types",

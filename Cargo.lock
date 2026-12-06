@@ -1375,7 +1375,12 @@ dependencies = [
 name = "dirigent-browser"
 version = "0.0.1"
 dependencies = [
+ "dirigent-browser",
  "dirigent-types",
+ "futures",
+ "serde_json",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
 ]
 
 [[package]]

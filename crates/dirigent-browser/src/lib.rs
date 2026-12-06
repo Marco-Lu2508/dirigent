@@ -11,4 +11,5 @@ pub mod screencast;
 pub mod share;
 pub mod ssrf;
 pub mod tabs;
+#[cfg(feature = "testkit")]
 pub mod testkit;

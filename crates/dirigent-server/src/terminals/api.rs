@@ -9,12 +9,15 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use dirigent_protocol::api::{ApiError, ErrorCode, TermInput, TerminalCreate};
+use dirigent_protocol::api::{ApiError, ErrorCode, TermExtract, TermInput, TerminalCreate};
 use dirigent_store::AuthSession;
+use dirigent_term::emulator::GridPoint;
 use dirigent_term::limits::MAX_INPUT_BYTES;
-use dirigent_types::{ProjectId, TermSize, TermSnapshot, TerminalEvent, TerminalId, TerminalInfo};
+use dirigent_types::{
+    AttachExcerpt, ProjectId, SessionId, TermSize, TermSnapshot, TerminalEvent, TerminalId, TerminalInfo,
+};
 
-use super::{Owner, check_csrf, map_err, program, spawn_forwarder};
+use super::{Owner, PendingAttachment, build_excerpt, check_csrf, map_err, program, spawn_forwarder};
 use crate::app::AppState;
 use crate::error::HttpError;
 use crate::sessions::blocking;
@@ -167,6 +170,46 @@ pub(crate) async fn snapshot(
 ) -> Result<Json<TermSnapshot>, HttpError> {
     let (id, session) = owned(&state, &auth, &id)?;
     state.terminals.manager().snapshot(&session, &id).await.map(Json).map_err(map_err)
+}
+
+/// `POST /api/v1/terminals/{id}/extract`: takes the text of a range of the screen and stores it as the pending
+/// attachment of the terminal's session. The text is redacted and capped at 64 KiB by [`build_excerpt`].
+pub(crate) async fn extract(
+    State(state): State<AppState>,
+    axum::Extension(auth): axum::Extension<AuthSession>,
+    Path(id): Path<String>,
+    Json(body): Json<TermExtract>,
+) -> Result<Json<AttachExcerpt>, HttpError> {
+    let (id, session) = owned(&state, &auth, &id)?;
+    let from = GridPoint { row: body.from.row, col: body.from.col };
+    // The protocol's `to` is inclusive; `text_range` takes an exclusive end column.
+    let to = GridPoint { row: body.to.row, col: body.to.col.saturating_add(1) };
+    let manager = state.terminals.manager();
+    let title = manager.info(&session, &id).map_err(map_err)?.title;
+    let raw = manager.extract_text(&session, &id, from, to).await.map_err(map_err)?;
+    let excerpt = build_excerpt(id.clone(), &raw);
+    state.terminals.set_pending(
+        session,
+        PendingAttachment { token: auth.token_hash.clone(), title, excerpt: excerpt.clone() },
+    );
+    Ok(Json(excerpt))
+}
+
+/// `DELETE /api/v1/sessions/{session}/pending-attachments`: clears the pending attachment of a session. Only the
+/// client that stored it may clear it; another client gets 404. Needs the CSRF header.
+pub(crate) async fn clear_attachment(
+    State(state): State<AppState>,
+    axum::Extension(auth): axum::Extension<AuthSession>,
+    headers: HeaderMap,
+    Path(session): Path<String>,
+) -> Result<Response, HttpError> {
+    check_csrf(&headers, &auth)?;
+    let session = SessionId::new(session);
+    state
+        .terminals
+        .clear_for(&auth.token_hash, &session)
+        .map_err(|_| HttpError::new(ErrorCode::NotFound, "session not found"))?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 /// Parses the path id and checks the caller owns it. Returns the id and the chat session of the terminal.

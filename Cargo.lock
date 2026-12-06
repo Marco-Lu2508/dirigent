@@ -1375,7 +1375,8 @@ dependencies = [
 name = "dirigent-browser"
 version = "0.0.1"
 dependencies = [
- "dirigent-types",
+ "thiserror 2.0.21",
+ "url",
 ]
 
 [[package]]

@@ -1,4 +1,9 @@
 //! Editor core for Dirigent: rope text buffers, search and syntax highlighting.
 //!
-//! This is the ED0 stub. It depends on `dirigent-types` only and compiles for the server and for
-//! WebAssembly alike. It never spawns processes and never touches the file system.
+//! ED1 provides the rope buffer ([`buffer`]), the line model ([`lines`]) and the error type ([`error`]).
+//! The crate depends on `dirigent-types` only and compiles for the server and for WebAssembly alike.
+//! It never spawns processes and never touches the file system.
+
+pub mod buffer;
+pub mod error;
+pub mod lines;

@@ -10,8 +10,8 @@ homepage.workspace = true
 authors.workspace = true
 
 [dependencies]
-dirigent-types.workspace = true
 ropey.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

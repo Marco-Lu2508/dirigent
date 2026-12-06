@@ -1,7 +1,7 @@
 //! Theme for the settings page: the pure `attrs` mapping, the picker, and the application of the attributes to
 //! `<html>`. The light palette lives in `style/theme.css`; the dark tokens are the defaults of `style/main.css`.
 
-use dirigent_types::{AppearanceSettings, TextSize, ThemeMode};
+use dirigent_types::{AppearanceSettings, TEXT_PERCENT_MAX, TEXT_PERCENT_MIN};
 use leptos::prelude::*;
 use serde_json::json;
 
@@ -12,61 +12,60 @@ use crate::panel_settings::{field_error, patch_for};
 /// What `<html>` carries for the chosen appearance.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThemeAttrs {
-    /// Value of `data-theme`: `light` or `dark`.
-    pub data_theme: &'static str,
-    /// Root font size in percent of the browser default: 90, 100 or 115.
+    /// Value of `data-theme`: `light`, `dark`, or the name of a catalogue theme.
+    pub data_theme: String,
+    /// Root font size in percent of the browser default, clamped to the accepted range.
     pub font_size_percent: u32,
 }
 
-/// The `<html>` attributes for `appearance`. `System` follows `prefers_dark`, the browser's colour scheme.
+/// The `<html>` attributes for `appearance`. `system` follows `prefers_dark`, the browser's colour scheme; any other
+/// name (`light`, `dark`, or a theme of the catalogue) is used as it is.
 #[must_use]
 pub fn attrs(appearance: &AppearanceSettings, prefers_dark: bool) -> ThemeAttrs {
-    let dark = match appearance.theme {
-        ThemeMode::Light => false,
-        ThemeMode::Dark => true,
-        ThemeMode::System => prefers_dark,
+    let data_theme = match appearance.theme.as_str() {
+        "system" => (if prefers_dark { "dark" } else { "light" }).to_owned(),
+        other => other.to_owned(),
     };
-    let data_theme = if dark { "dark" } else { "light" };
-    let font_size_percent = match appearance.text_size {
-        TextSize::Small => 90,
-        TextSize::Medium => 100,
-        TextSize::Large => 115,
-    };
-    ThemeAttrs { data_theme, font_size_percent }
+    let percent = appearance.text_percent.clamp(TEXT_PERCENT_MIN, TEXT_PERCENT_MAX);
+    ThemeAttrs { data_theme, font_size_percent: u32::from(percent) }
 }
 
 #[cfg(test)]
 mod tests {
-    use dirigent_types::{AppearanceSettings, TextSize, ThemeMode};
+    use dirigent_types::AppearanceSettings;
 
     use super::attrs;
 
-    fn appearance(theme: ThemeMode, text_size: TextSize) -> AppearanceSettings {
-        AppearanceSettings { theme, text_size }
+    fn appearance(theme: &str, text_percent: u8) -> AppearanceSettings {
+        AppearanceSettings { theme: theme.to_owned(), text_percent, ..AppearanceSettings::default() }
     }
 
     #[test]
     fn attrs_table_maps_each_theme_and_size() {
         let cases = [
-            (ThemeMode::Light, TextSize::Small, "light", 90),
-            (ThemeMode::Light, TextSize::Medium, "light", 100),
-            (ThemeMode::Dark, TextSize::Large, "dark", 115),
-            (ThemeMode::System, TextSize::Medium, "light", 100),
+            ("light", 90, "light", 90),
+            ("light", 100, "light", 100),
+            ("dark", 115, "dark", 115),
+            ("system", 100, "light", 100),
+            ("solarized", 100, "solarized", 100),
+            // Out-of-range sizes are clamped to the accepted range rather than applied as they are.
+            ("dark", 10, "dark", 85),
+            ("dark", 250, "dark", 130),
         ];
         for (theme, size, data_theme, percent) in cases {
             let got = attrs(&appearance(theme, size), false);
-            assert_eq!(got.data_theme, data_theme, "theme {theme:?}");
-            assert_eq!(got.font_size_percent, percent, "size {size:?}");
+            assert_eq!(got.data_theme, data_theme, "theme {theme}");
+            assert_eq!(got.font_size_percent, percent, "size {size}");
         }
     }
 
     #[test]
     fn system_follows_the_browser_preference() {
-        let system = appearance(ThemeMode::System, TextSize::Medium);
+        let system = appearance("system", 100);
         assert_eq!(attrs(&system, true).data_theme, "dark");
         assert_eq!(attrs(&system, false).data_theme, "light");
         // An explicit choice ignores the preference.
-        assert_eq!(attrs(&appearance(ThemeMode::Light, TextSize::Medium), true).data_theme, "light");
+        assert_eq!(attrs(&appearance("light", 100), true).data_theme, "light");
     }
 
     /// Relative luminance of an sRGB colour given as `#rrggbb`, per WCAG 2.x.
@@ -129,7 +128,7 @@ fn system_prefers_dark() -> bool {
 fn apply(attrs: &ThemeAttrs) {
     if let Some(html) = document().document_element() {
         // A failed write only happens on a node that is not an element, and `<html>` always is one.
-        let _ = html.set_attribute("data-theme", attrs.data_theme);
+        let _ = html.set_attribute("data-theme", &attrs.data_theme);
         let _ = html.set_attribute("style", &format!("font-size: {}%", attrs.font_size_percent));
     }
 }
@@ -142,8 +141,7 @@ pub fn ThemePicker(ctx: Ctx, errors: SettingErrors) -> impl IntoView {
         let appearance = ctx.state.with(|s| s.settings.appearance.clone());
         apply(&attrs(&appearance, prefers_dark.get()));
     });
-    let themes =
-        [(ThemeMode::System, "Follow the browser"), (ThemeMode::Light, "Light"), (ThemeMode::Dark, "Dark")];
+    let themes = [("system", "Follow the browser"), ("light", "Light"), ("dark", "Dark")];
     view! {
         <section class="theme-picker" aria-labelledby="theme-picker-title">
             <h3 id="theme-picker-title">"Appearance"</h3>
@@ -151,18 +149,18 @@ pub fn ThemePicker(ctx: Ctx, errors: SettingErrors) -> impl IntoView {
                 <legend>"Colour theme"</legend>
                 {themes
                     .into_iter()
-                    .map(|(mode, label)| {
+                    .map(|(name, label)| {
                         view! {
                             <label>
                                 <input
                                     type="radio"
                                     name="theme"
-                                    prop:checked=move || ctx.state.with(|s| s.settings.appearance.theme == mode)
+                                    prop:checked=move || ctx.state.with(|s| s.settings.appearance.theme == name)
                                     on:change=move |_| act_settings::update(
                                         ctx,
                                         errors,
                                         "appearance.theme".to_owned(),
-                                        patch_for(&["appearance", "theme"], json!(mode)),
+                                        patch_for(&["appearance", "theme"], json!(name)),
                                     )
                                 />
                                 " "
@@ -174,27 +172,26 @@ pub fn ThemePicker(ctx: Ctx, errors: SettingErrors) -> impl IntoView {
             </fieldset>
             {field_error(errors, "appearance.theme".to_owned())}
             <div class="settings-field">
-                <label for="appearance-text_size">"Text size"</label>
+                <label for="appearance-text_percent">"Text size"</label>
                 <select
-                    id="appearance-text_size"
-                    prop:value=move || ctx.state.with(|s| json!(s.settings.appearance.text_size).as_str().unwrap_or("medium").to_owned())
+                    id="appearance-text_percent"
+                    prop:value=move || ctx.state.with(|s| s.settings.appearance.text_percent.to_string())
                     on:change=move |ev| {
-                        let text = event_target_value(&ev);
-                        if let Ok(size) = serde_json::from_value::<TextSize>(json!(text)) {
+                        if let Ok(percent) = event_target_value(&ev).parse::<u8>() {
                             act_settings::update(
                                 ctx,
                                 errors,
-                                "appearance.text_size".to_owned(),
-                                patch_for(&["appearance", "text_size"], json!(size)),
+                                "appearance.text_percent".to_owned(),
+                                patch_for(&["appearance", "text_percent"], json!(percent)),
                             );
                         }
                     }
                 >
-                    <option value="small">"Small"</option>
-                    <option value="medium">"Medium"</option>
-                    <option value="large">"Large"</option>
+                    <option value="90">"Small"</option>
+                    <option value="100">"Medium"</option>
+                    <option value="115">"Large"</option>
                 </select>
-                {field_error(errors, "appearance.text_size".to_owned())}
+                {field_error(errors, "appearance.text_percent".to_owned())}
             </div>
         </section>
     }

@@ -33,6 +33,7 @@ pub async fn export(
     let ext = match format {
         ExportFormat::Html => "html",
         ExportFormat::Jsonl => "jsonl",
+        ExportFormat::Markdown => "md",
     };
     let token = state.exports.store(session_id.as_str(), ext, now_ms(), &bytes).map_err(export_error)?;
     Ok(Json(ExportResponse { url: dirigent_protocol::routes::export_path(&token) }))

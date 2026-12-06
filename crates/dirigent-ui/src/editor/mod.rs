@@ -10,6 +10,8 @@
 pub mod cursors;
 pub mod gutter;
 pub mod input;
+#[cfg(any(test, feature = "perf"))]
+pub mod perf;
 pub mod selection;
 mod view;
 pub mod viewport;

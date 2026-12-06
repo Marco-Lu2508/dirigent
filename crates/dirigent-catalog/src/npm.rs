@@ -204,8 +204,24 @@ async fn run_npm(
     if let Some(home) = &env.home {
         command.env("HOME", home);
     }
-    let output = command.output().await.map_err(|e| e.to_string())?;
+    let output = output_retrying(&mut command).await.map_err(|e| e.to_string())?;
     if output.status.success() { Ok(()) } else { Err(tail(&String::from_utf8_lossy(&output.stderr))) }
+}
+
+/// Runs the command, trying again a few times when the kernel reports the program as busy (`ETXTBSY`): the npm
+/// that the runtime install just unpacked can still be open for writing in a process that another thread forked.
+/// The same retry exists for uv (`uv.rs`) and for the version probe (`script.rs`); npm was the one spawn without it.
+async fn output_retrying(command: &mut Command) -> std::io::Result<std::process::Output> {
+    let mut attempt = 0;
+    loop {
+        match command.output().await {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 10 => {
+                attempt += 1;
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            other => return other,
+        }
+    }
 }
 
 /// Maps a failed `npm install` to its error. A tampered tarball fails npm's own integrity check, which removes `dest`.

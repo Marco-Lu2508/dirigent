@@ -4,9 +4,11 @@ use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::Context;
 use clap::{Args, Parser, Subcommand};
+use dirigent_redact::SecretSet;
 use dirigent_server::agents_config::{
     FAKE_AGENT_BINARY, build_hermes_drivers, build_prime_drivers, catalog_spec, load_agents,
     load_hermes_agents, load_prime_agents,
@@ -16,8 +18,10 @@ use dirigent_server::catalog::CatalogOptions;
 use dirigent_server::cli::agents::{AgentsArgs, run_cli};
 use dirigent_server::cli::{healthcheck, rotate_token};
 use dirigent_server::config::ServerConfig;
+use dirigent_server::logs::{LogLayer, LogRing};
 use dirigent_server::startup::ensure_access_token;
 use dirigent_store::Store;
+use tracing_subscriber::prelude::*;
 
 /// Command-line options. Without a subcommand the server runs with these options.
 #[derive(Debug, Parser)]
@@ -146,7 +150,13 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
             filter = filter.add_directive(directive);
         }
     }
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+    // The log layer keeps the redacted entries of the ring; the fmt layer still prints to stdout.
+    let log_layer = LogLayer::new(
+        Arc::new(LogRing::with_defaults()),
+        Arc::new(OnceLock::new()),
+        Arc::new(Mutex::new(SecretSet::new())),
+    );
+    tracing_subscriber::registry().with(filter).with(tracing_subscriber::fmt::layer()).with(log_layer).init();
     std::fs::create_dir_all(&args.data_dir)
         .with_context(|| format!("cannot create data directory {}", args.data_dir.display()))?;
 

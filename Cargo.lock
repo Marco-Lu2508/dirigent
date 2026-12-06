@@ -1576,6 +1576,7 @@ dependencies = [
  "dirigent-history",
  "dirigent-prime",
  "dirigent-protocol",
+ "dirigent-redact",
  "dirigent-store",
  "dirigent-types",
  "futures",

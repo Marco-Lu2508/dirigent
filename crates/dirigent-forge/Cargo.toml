@@ -11,7 +11,9 @@ authors.workspace = true
 
 [dependencies]
 dirigent-types.workspace = true
-reqwest.workspace = true
+# rustls with the default aws-lc-rs provider: the same provider the catalog crate already enables, so the feature set of
+# the workspace does not change for other crates. The workspace key has no TLS feature, so https needs it here.
+reqwest = { workspace = true, features = ["rustls"] }
 tokio = { workspace = true, features = ["net", "time", "sync", "rt", "macros"] }
 thiserror.workspace = true
 tracing.workspace = true

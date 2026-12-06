@@ -48,6 +48,7 @@ impl Canned {
 pub struct Stub {
     addr: SocketAddr,
     heads: Arc<Mutex<Vec<String>>>,
+    bodies: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
 impl Stub {
@@ -56,12 +57,15 @@ impl Stub {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind loopback");
         let addr = listener.local_addr().expect("local address");
         let heads = Arc::new(Mutex::new(Vec::new()));
+        let bodies = Arc::new(Mutex::new(Vec::new()));
         let recorded = Arc::clone(&heads);
+        let recorded_bodies = Arc::clone(&bodies);
         tokio::spawn(async move {
             let mut index = 0;
             while let Ok((mut socket, _)) = listener.accept().await {
-                let head = read_head(&mut socket).await;
+                let (head, body) = read_request(&mut socket).await;
                 recorded.lock().expect("stub lock").push(head);
+                recorded_bodies.lock().expect("stub lock").push(body);
                 let Some(answer) = script.get(index).or(script.last()) else {
                     return;
                 };
@@ -70,7 +74,13 @@ impl Stub {
                 let _ = socket.shutdown().await;
             }
         });
-        Self { addr, heads }
+        Self { addr, heads, bodies }
+    }
+
+    /// The body of every request seen so far, in order. A request without a body records an empty vector.
+    #[must_use]
+    pub fn bodies(&self) -> Vec<Vec<u8>> {
+        self.bodies.lock().expect("stub lock").clone()
     }
 
     /// The address the stub listens on.
@@ -92,15 +102,35 @@ impl Stub {
     }
 }
 
-/// Reads one request head, up to the blank line. GET requests have no body, so nothing else is read.
-async fn read_head(socket: &mut TcpStream) -> String {
+/// Reads one request: its head up to the blank line, then `Content-Length` bytes of body (none when the header is
+/// absent). Bytes past the body are not read, because the client sends one request per connection.
+async fn read_request(socket: &mut TcpStream) -> (String, Vec<u8>) {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 512];
-    while !buf.ends_with(b"\r\n\r\n") {
+    let head_end = loop {
+        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break pos + 4;
+        }
         match socket.read(&mut chunk).await {
-            Ok(0) | Err(_) => break,
+            Ok(0) | Err(_) => break buf.len(),
             Ok(n) => buf.extend_from_slice(&chunk[..n]),
         }
+    };
+    let head = String::from_utf8_lossy(&buf[..head_end]).into_owned();
+    let length = head
+        .lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.trim().eq_ignore_ascii_case("content-length").then(|| value.trim().parse::<usize>().ok())?
+        })
+        .unwrap_or(0);
+    let mut body = buf[head_end..].to_vec();
+    while body.len() < length {
+        match socket.read(&mut chunk).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => body.extend_from_slice(&chunk[..n]),
+        }
     }
-    String::from_utf8_lossy(&buf).into_owned()
+    body.truncate(length);
+    (head, body)
 }

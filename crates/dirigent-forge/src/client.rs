@@ -4,7 +4,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use dirigent_types::{ForgeConfig, ForgeId, ForgeKind};
-use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, RETRY_AFTER};
+use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, RETRY_AFTER};
 use reqwest::redirect::Policy;
 use reqwest::{Method, Response};
 use tracing::Instrument;
@@ -27,6 +27,8 @@ const MAX_RATE_RETRIES: u32 = 2;
 const SERVER_ERROR_DELAY: Duration = Duration::from_secs(1);
 /// Largest response body the client reads.
 pub const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+/// Largest JSON request body the client sends. A larger body is refused before any connection is made.
+pub const MAX_REQUEST_BODY_BYTES: usize = 64 * 1024;
 /// Header of GitHub-style rate limit reset: a Unix time in seconds.
 const RATE_RESET_HEADER: &str = "x-ratelimit-reset";
 
@@ -141,24 +143,56 @@ impl ForgeClient {
     /// asks for a wait over 60 seconds or the retries ran out; the mapped status otherwise; [`ForgeError::Transport`]
     /// when the connection fails.
     pub async fn send(&self, method: Method, endpoint: Endpoint, url: Url) -> Result<Response, ForgeError> {
+        self.send_json(method, endpoint, url, None).await
+    }
+
+    /// Like [`ForgeClient::send`], with an optional JSON request body. The body is serialized once and re-sent
+    /// unchanged on every retry; `Content-Type: application/json` is set only when a body is present.
+    ///
+    /// # Errors
+    /// [`ForgeError::Malformed`] when `url` is not on the base URL's origin, or when the body cannot be serialized or
+    /// is larger than [`MAX_REQUEST_BODY_BYTES`] (refused before any connection); otherwise as [`ForgeClient::send`].
+    pub async fn send_json(
+        &self,
+        method: Method,
+        endpoint: Endpoint,
+        url: Url,
+        body: Option<serde_json::Value>,
+    ) -> Result<Response, ForgeError> {
         if !same_origin(&self.base, &url) {
             return Err(ForgeError::Malformed { field: "url" });
         }
+        let payload = match body {
+            None => None,
+            Some(value) => {
+                let bytes =
+                    serde_json::to_vec(&value).map_err(|_| ForgeError::Malformed { field: "body" })?;
+                if bytes.len() > MAX_REQUEST_BODY_BYTES {
+                    return Err(ForgeError::Malformed { field: "body" });
+                }
+                Some(bytes)
+            }
+        };
         let span = tracing::info_span!(
             "forge_request",
             forge = %self.forge.as_str(),
             endpoint = endpoint.name(),
         );
-        self.send_with_retry(method, url).instrument(span).await
+        self.send_with_retry(method, url, payload).instrument(span).await
     }
 
     /// The retry loop: at most two waits of up to 60 seconds for rate limits, one 1-second retry for a 5xx answer.
-    async fn send_with_retry(&self, method: Method, url: Url) -> Result<Response, ForgeError> {
+    async fn send_with_retry(
+        &self,
+        method: Method,
+        url: Url,
+        body: Option<Vec<u8>>,
+    ) -> Result<Response, ForgeError> {
         let mut rate_retries = 0;
         let mut server_retried = false;
         loop {
             self.bucket.take().await;
-            let response = self.attempt(method.clone(), url.clone()).await?;
+            let response = self.attempt(method.clone(), url.clone(), body.clone()).await?;
             let status = response.status().as_u16();
             tracing::info!(status, "forge answered");
             if response.status().is_success() {
@@ -187,13 +221,16 @@ impl ForgeClient {
     }
 
     /// One request on the wire. The `Authorization` header is marked sensitive and built only in this function.
-    async fn attempt(&self, method: Method, url: Url) -> Result<Response, ForgeError> {
+    async fn attempt(&self, method: Method, url: Url, body: Option<Vec<u8>>) -> Result<Response, ForgeError> {
         let mut request = self.http.request(method, url);
         if let Some(token) = &self.token {
             let mut value = HeaderValue::from_str(&format!("Bearer {}", token.expose()))
                 .map_err(|_| ForgeError::Malformed { field: "token" })?;
             value.set_sensitive(true);
             request = request.header(AUTHORIZATION, value);
+        }
+        if let Some(bytes) = body {
+            request = request.header(CONTENT_TYPE, HeaderValue::from_static("application/json")).body(bytes);
         }
         request.send().await.map_err(|_| ForgeError::Transport)
     }

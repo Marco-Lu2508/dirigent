@@ -15,6 +15,7 @@ pub mod cron;
 pub mod delegation;
 pub mod error;
 pub mod halt;
+pub mod heartbeat;
 pub mod history;
 pub mod runner;
 pub mod source;

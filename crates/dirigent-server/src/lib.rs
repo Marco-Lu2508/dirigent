@@ -37,6 +37,7 @@ pub mod security;
 pub mod sessions;
 pub mod settings;
 pub mod startup;
+pub mod terminals;
 pub mod titles;
 pub mod usage;
 pub mod ws;

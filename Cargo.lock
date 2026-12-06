@@ -1623,6 +1623,7 @@ dependencies = [
  "dirigent-protocol",
  "dirigent-redact",
  "dirigent-store",
+ "dirigent-term",
  "dirigent-types",
  "futures",
  "http-body-util",

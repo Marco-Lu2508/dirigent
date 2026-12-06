@@ -18,8 +18,10 @@ pub mod context;
 pub mod controls;
 pub mod detail;
 pub mod diff;
+pub mod editor;
 pub mod event;
 pub mod extras;
+pub mod files;
 pub mod git;
 pub mod global;
 pub mod history;
@@ -30,6 +32,7 @@ pub mod merge;
 pub mod project;
 pub mod queue;
 pub mod schedule;
+pub mod search;
 pub mod session;
 pub mod settings;
 pub mod settings_agents;
@@ -60,11 +63,13 @@ pub use context::{
 pub use controls::{ControlChoice, ControlKind, ControlOption, ControlSource, ControlValue, SessionControls};
 pub use detail::SessionDetail;
 pub use diff::{DiffFileEntry, DiffFiles, DiffLine, FileDiff, FileStatus, Hunk, LineKind, Span};
+pub use editor::{EditorSnapshot, HighlightClass, HighlightSpan, LineEnding};
 pub use event::{SessionEvent, SessionEventKind, ToolCallUpdate};
 pub use extras::{
     AutonomyCommand, AutonomyInfo, AutonomyLimits, ExportFormat, ExtensionCommand, ExtensionResult,
     GoalCommand, GoalInfo, GoalStatus, HeartbeatCommand, RefinementInfo, RefinementStatus,
 };
+pub use files::{DirEntry, FileKind, FileVersion, FilesSettings, PathError, WorkspacePath};
 pub use git::{
     BlobContent, BlobRev, BranchInfo, BranchList, CommitInfo, DiffScope, DiffViewMode, GitAuthor, GitEvent,
     GitSettings, HeadInfo, LogPage, OperationKind, RepoStatus, StashEntry, StashList, StatusEntry,
@@ -88,6 +93,7 @@ pub use schedule::{
     ScheduleAction, ScheduleDelivery, ScheduleDraft, ScheduleRun, ScheduleRunStatus, ScheduleStatus,
     ScheduledJob,
 };
+pub use search::{ContentMatch, FileMatch, SearchEvent, SearchOptions};
 pub use session::{
     ActivityMark, ActivityOutcome, AgentBinding, ForkKind, ForkOrigin, SessionInfo, SessionState, StopReason,
     TitleSource,

@@ -1,0 +1,12 @@
+{
+  "path": "a.rs",
+  "line": 4,
+  "col": 3,
+  "preview": "fn main() {}",
+  "ranges": [
+    [
+      3,
+      7
+    ]
+  ]
+}

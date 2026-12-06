@@ -1,0 +1,10 @@
+[
+  "keyword",
+  "string",
+  "comment",
+  "number",
+  "type",
+  "function",
+  "punct",
+  "plain"
+]

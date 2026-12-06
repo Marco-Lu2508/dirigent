@@ -1,0 +1,10 @@
+{
+  "text_lines": 3,
+  "version": {
+    "size": 12,
+    "modified_ms": 1700000000000,
+    "sha256_hex": "abc123"
+  },
+  "line_ending": "crlf",
+  "bom": true
+}

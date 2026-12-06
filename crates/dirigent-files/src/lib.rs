@@ -18,7 +18,7 @@ pub use dirigent_types::WorkspacePath;
 pub use error::FilesError;
 pub use kind::kind_of;
 pub use list::{Listing, list_dir, list_dir_counted};
-pub use read::{MAX_RANGE_LEN, OpenedText, read_range, read_text};
 pub use markdown::render_markdown;
+pub use read::{MAX_RANGE_LEN, OpenedText, read_bounded, read_range, read_text};
 pub use root::WorkspaceRoot;
 pub use save::save_text;

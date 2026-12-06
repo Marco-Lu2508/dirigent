@@ -126,3 +126,21 @@ fn read_range_returns_bytes_capped_and_bounded() {
     assert_eq!(read_range(&root, &path, 0, 5 * MIB as u64).unwrap().len(), MIB);
     assert_eq!(read_range(&root, &path, 10 * MIB as u64, 4).unwrap(), Vec::<u8>::new());
 }
+
+/// The bounded read (the memory guard behind the metadata fast path): a file larger than the limit is refused after
+/// reading at most `limit + 1` bytes, so a file that grew between the size check and the read cannot exhaust memory.
+#[test]
+fn bounded_read_refuses_a_file_that_is_larger_than_its_limit_without_reading_it_all() {
+    let (_tmp, dir, _root) = fixture();
+    let path = dir.join("grown.txt");
+    fs::write(&path, vec![b'a'; 4096]).unwrap();
+    // Within the limit: the whole content comes back.
+    assert_eq!(dirigent_files::read_bounded(&path, 4096).unwrap().len(), 4096);
+    // One byte over: refused, and the reported size is the number of bytes read (limit + 1), not the file size.
+    let err = dirigent_files::read_bounded(&path, 4095).unwrap_err();
+    assert_eq!(err, FilesError::TooLarge { size: 4096 });
+    // A file far above the limit reports only limit + 1: it was not read to the end.
+    fs::write(&path, vec![b'a'; 1_000_000]).unwrap();
+    let err = dirigent_files::read_bounded(&path, 1000).unwrap_err();
+    assert_eq!(err, FilesError::TooLarge { size: 1001 }, "the read must stop at limit + 1 bytes");
+}

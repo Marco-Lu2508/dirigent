@@ -54,15 +54,29 @@ pub fn read_text(root: &WorkspaceRoot, path: &WorkspacePath) -> Result<OpenedTex
     if meta.len() > TOO_LARGE_BYTES {
         return Err(FilesError::TooLarge { size: meta.len() });
     }
-    let bytes = fs::read(&full).map_err(|e| FilesError::from_io(&e))?;
-    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > TOO_LARGE_BYTES {
-        return Err(FilesError::TooLarge { size: u64::try_from(bytes.len()).unwrap_or(u64::MAX) });
-    }
+    let bytes = read_bounded(&full, TOO_LARGE_BYTES)?;
     let kind = kind_of(&full, &bytes[..bytes.len().min(SNIFF_LEN)], meta.len(), extension(&full));
     if !matches!(kind, FileKind::Text | FileKind::Markdown) {
         return Err(FilesError::NotText);
     }
     decode(&bytes, &meta)
+}
+
+/// Reads at most `limit` bytes of the file at `full`, and refuses with [`FilesError::TooLarge`] when there is more.
+///
+/// The size check on the metadata is only a fast path: the file may have grown since it was taken (an agent writes to it, a
+/// link is swapped), and an unbounded `fs::read` would pull an arbitrarily large file into memory before any check could
+/// refuse it. This function reads `limit + 1` bytes at most, so memory use is bounded whatever the file does.
+pub fn read_bounded(full: &Path, limit: u64) -> Result<Vec<u8>, FilesError> {
+    let mut bytes = Vec::new();
+    fs::File::open(full)
+        .and_then(|file| file.take(limit.saturating_add(1)).read_to_end(&mut bytes))
+        .map_err(|e| FilesError::from_io(&e))?;
+    let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if len > limit {
+        return Err(FilesError::TooLarge { size: len });
+    }
+    Ok(bytes)
 }
 
 /// Turns the bytes of a text file into an [`OpenedText`].

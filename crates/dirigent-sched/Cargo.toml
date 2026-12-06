@@ -16,7 +16,12 @@ croner.workspace = true
 dirigent-drivers.workspace = true
 dirigent-store.workspace = true
 dirigent-types.workspace = true
+rusqlite.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

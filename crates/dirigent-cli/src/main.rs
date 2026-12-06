@@ -10,8 +10,11 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+mod ask;
+mod client;
 mod config;
 mod exit;
+mod output;
 mod token;
 
 use exit::Exit;
@@ -31,9 +34,11 @@ struct Cli {
     command: Command,
 }
 
-/// Subcommands. `ask` and `attach` are added by later tasks.
+/// Subcommands. `attach` is added by PI18.
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Ask one agent a question and print the answer.
+    Ask(ask::AskArgs),
     /// Print the client version.
     Version,
 }
@@ -52,6 +57,13 @@ fn main() -> ExitCode {
             let _ = writeln!(std::io::stdout(), "dirigent {}", env!("CARGO_PKG_VERSION"));
             Exit::Completed
         }
+        Command::Ask(args) => match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+            Ok(runtime) => runtime.block_on(ask::run(args, cli.url, cli.token_file)),
+            Err(err) => {
+                let _ = writeln!(std::io::stderr(), "dirigent: cannot start runtime: {err}");
+                Exit::Unreachable
+            }
+        },
     };
     code.into()
 }

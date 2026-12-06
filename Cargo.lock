@@ -1581,8 +1581,15 @@ name = "dirigent-cli"
 version = "0.0.1"
 dependencies = [
  "clap",
+ "dirigent-protocol",
+ "dirigent-types",
+ "futures",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
  "url",
  "zeroize",
 ]

@@ -6,6 +6,7 @@
 
 pub mod envelope;
 pub mod html;
+pub mod import;
 pub mod markdown;
 
 pub use envelope::{Envelope, read_envelope, write_envelope};

@@ -253,6 +253,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::fork::router())
         .merge(crate::git::router())
         .merge(crate::history::router())
+        .merge(crate::import_routes::router())
         .merge(crate::lifecycle::router())
         .merge(crate::logs::routes::router())
         .merge(crate::passthrough::router())

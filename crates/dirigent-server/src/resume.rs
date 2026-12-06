@@ -39,6 +39,13 @@ const POLL_STEP: Duration = Duration::from_millis(50);
 /// another start is in progress; `AgentUnavailable` when the agent is no longer configured or the driver fails to
 /// start or does not reach `Idle` in time (the message names the agent or the driver's reason).
 pub async fn ensure_live(state: &AppState, id: &SessionId) -> Result<(), HttpError> {
+    // An imported session is read-only: no driver is started for it, so no prompt, command or resume reaches one.
+    let store = Arc::clone(&state.store);
+    let target = id.clone();
+    let origin = blocking(move || store.session_origin(&target)).await?;
+    if origin.origin == "imported" {
+        return Err(HttpError::new(ErrorCode::Conflict, "This session was imported and is read-only."));
+    }
     // Archived is checked first: archiving closes the driver, and the live entry can outlive that close for a moment.
     let info = stored_info(state, id).await?;
     if info.archived_at_ms.is_some() {

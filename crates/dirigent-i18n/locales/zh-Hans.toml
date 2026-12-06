@@ -1,0 +1,11 @@
+# Simplified Chinese. Machine draft (ADR 0005, D4): every key is marked "draft" until a native review.
+"app.title" = "Dirigent"
+"settings.docs.title" = "文档"
+"settings.backup.title" = "备份"
+"settings.update.title" = "更新"
+
+[status]
+"app.title" = "draft"
+"settings.docs.title" = "draft"
+"settings.backup.title" = "draft"
+"settings.update.title" = "draft"

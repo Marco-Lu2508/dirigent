@@ -1,0 +1,11 @@
+# French. Machine draft (ADR 0005, D4): every key is marked "draft" until a native review.
+"app.title" = "Dirigent"
+"settings.docs.title" = "Documentation"
+"settings.backup.title" = "Sauvegarde"
+"settings.update.title" = "Mises à jour"
+
+[status]
+"app.title" = "draft"
+"settings.docs.title" = "draft"
+"settings.backup.title" = "draft"
+"settings.update.title" = "draft"

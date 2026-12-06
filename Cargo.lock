@@ -1586,6 +1586,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirigent-i18n"
+version = "0.0.1"
+dependencies = [
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "dirigent-prime"
 version = "0.0.1"
 dependencies = [

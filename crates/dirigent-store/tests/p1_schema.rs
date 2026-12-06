@@ -229,13 +229,13 @@ fn reopen_is_idempotent_and_newer_schema_is_refused() {
     }
     let conn = raw(&path);
     let rows: i64 = conn.query_row("SELECT COUNT(*) FROM schema_version", [], |r| r.get(0)).expect("rows");
-    assert_eq!(rows, 4, "each migration recorded once");
+    assert_eq!(rows, 5, "each migration recorded once");
     conn.execute("INSERT INTO schema_version (version) VALUES (6)", []).expect("simulate v6");
     drop(conn);
 
     match Store::open(&path) {
         Err(StoreError::SchemaTooNew { found: 6, supported: 5 }) => {}
         Err(other) => panic!("expected SchemaTooNew, got {other:?}"),
-        Ok(_) => panic!("database at version 5 must not open"),
+        Ok(_) => panic!("database at version 6 must not open"),
     }
 }

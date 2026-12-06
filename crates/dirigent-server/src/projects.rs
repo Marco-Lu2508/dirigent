@@ -63,6 +63,7 @@ async fn add(
     let new = NewProject { path: folder.path, name, color: None, default_agent: None, sort_order: 0 };
     let project = state.store.add_project(&new, now_ms()).map_err(store_error)?;
     let project = load(&state, &project.id)?;
+    crate::files::register_project(&state, &project.id, &project.path);
     publish_upserted(&state, project.clone());
     Ok(Json(project))
 }
@@ -93,6 +94,7 @@ async fn remove(State(state): State<AppState>, Json(req): Json<ProjectRef>) -> R
     state.scripts.stop_project(&req.project_id);
     state.store.clear_project_links(&req.project_id).map_err(store_error)?;
     state.store.remove_project(&req.project_id).map_err(store_error)?;
+    crate::files::forget_project(&state, &req.project_id);
     state.hub.publish_global(GlobalEvent::ProjectRemoved { id: req.project_id });
     Ok(Json(Ack::OK))
 }

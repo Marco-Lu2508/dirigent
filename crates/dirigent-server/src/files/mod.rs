@@ -1,0 +1,110 @@
+//! Server-side file access (P2): the registry of project roots that the files API resolves its `root` against.
+//!
+//! A project's folder is registered when the project is added and dropped when it is removed, and registered again
+//! at start-up for every stored project. The registry holds only canonical roots of projects, so a files request
+//! cannot reach a folder that is not a project folder. Errors of `dirigent-files` map to the existing error codes;
+//! no message repeats a path.
+
+pub mod roots;
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use dirigent_files::{FilesError, WorkspaceRoot};
+use dirigent_protocol::api::ErrorCode;
+use dirigent_store::Store;
+use dirigent_types::ProjectId;
+
+use crate::app::AppState;
+use crate::error::HttpError;
+
+/// The project roots of the files service, keyed by project identifier.
+#[derive(Default)]
+pub struct FilesState {
+    roots: RwLock<HashMap<String, Arc<WorkspaceRoot>>>,
+}
+
+impl FilesState {
+    /// Registers every stored project. A project whose folder can no longer be opened is logged and left out.
+    #[must_use]
+    pub fn from_store(store: &Store) -> Self {
+        let state = Self::default();
+        match store.list_projects() {
+            Ok(projects) => {
+                for project in projects {
+                    if let Err(err) = state.register(project.id.as_str(), Path::new(&project.path)) {
+                        tracing::error!(target: "files", root = project.id.as_str(), error = ?err, "project root not registered");
+                    }
+                }
+            }
+            Err(err) => {
+                tracing::error!(target: "files", error = %err, "could not list projects for the files service");
+            }
+        }
+        state
+    }
+
+    /// Registers the folder `path` as the root of project `id`, replacing an earlier registration.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`WorkspaceRoot::register`]: the folder must exist and be a directory.
+    pub fn register(&self, id: &str, path: &Path) -> Result<(), FilesError> {
+        let root = WorkspaceRoot::register(path)?;
+        self.write().insert(id.to_owned(), Arc::new(root));
+        Ok(())
+    }
+
+    /// Drops the root of project `id`. An unknown identifier is ignored.
+    pub fn forget(&self, id: &str) {
+        self.write().remove(id);
+    }
+
+    /// The root registered for project `id`, if any.
+    #[must_use]
+    pub fn get(&self, id: &str) -> Option<Arc<WorkspaceRoot>> {
+        self.read().get(id).cloned()
+    }
+
+    fn read(&self) -> RwLockReadGuard<'_, HashMap<String, Arc<WorkspaceRoot>>> {
+        self.roots.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn write(&self) -> RwLockWriteGuard<'_, HashMap<String, Arc<WorkspaceRoot>>> {
+        self.roots.write().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Registers a project's folder when the project is added. A folder that cannot be opened is logged, not fatal.
+pub(crate) fn register_project(state: &AppState, id: &ProjectId, path: &str) {
+    if let Err(err) = state.files.register(id.as_str(), Path::new(path)) {
+        tracing::error!(target: "files", root = id.as_str(), error = ?err, "project root not registered");
+    }
+}
+
+/// Drops a project's root when the project is removed.
+pub(crate) fn forget_project(state: &AppState, id: &ProjectId) {
+    state.files.forget(id.as_str());
+}
+
+/// Maps a files error to the HTTP error of its category. The message never contains a path.
+#[must_use]
+pub fn http_error(err: FilesError) -> HttpError {
+    match err {
+        FilesError::PathEscapesRoot => HttpError::new(ErrorCode::BadRequest, "path escapes the project root"),
+        FilesError::NotFound => HttpError::new(ErrorCode::NotFound, "file not found"),
+        FilesError::NotADirectory => HttpError::new(ErrorCode::BadRequest, "path is not a directory"),
+        FilesError::NotAFile => HttpError::new(ErrorCode::BadRequest, "path is not a file"),
+        FilesError::Io(kind) => HttpError::new(ErrorCode::Internal, format!("I/O error: {kind:?}")),
+        FilesError::InvalidPath(_) => HttpError::new(ErrorCode::BadRequest, "invalid path"),
+        // ED9: `Conflict` (409, current FileVersion), `TooLarge` (413) and `NotText` (415) map here once ED9 adds them.
+    }
+}
+
+/// Logs a refused or failed file request (route, root identifier and relative path only, never contents) and maps
+/// the error with [`http_error`].
+pub fn refuse(route: &'static str, root: &str, path: &str, err: FilesError) -> HttpError {
+    tracing::info!(target: "files", route, root, path, error = ?err, "file request refused");
+    http_error(err)
+}

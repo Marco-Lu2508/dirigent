@@ -1572,6 +1572,7 @@ dependencies = [
  "dirigent-diff",
  "dirigent-drivers",
  "dirigent-fake-prime",
+ "dirigent-files",
  "dirigent-git",
  "dirigent-history",
  "dirigent-prime",

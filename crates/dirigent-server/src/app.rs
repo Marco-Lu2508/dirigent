@@ -62,6 +62,8 @@ pub struct AppParts {
     pub sandbox: Option<Arc<crate::catalog::SandboxHub>>,
     /// The git service: repository resolution, change events and the trusted roots.
     pub git: Arc<crate::git::GitService>,
+    /// The project roots of the files service, keyed by project identifier.
+    pub files: crate::files::FilesState,
 }
 
 impl AppState {
@@ -117,6 +119,7 @@ impl AppState {
         if let Err(err) = crate::startup::recover_sessions(&store, &reattachable_agents(&agents)) {
             tracing::error!(error = %err, "could not recover sessions after restart");
         }
+        let files = crate::files::FilesState::from_store(&store);
         let store = Arc::new(store);
         let hub = Arc::new(EventHub::new());
         let settings = Arc::new(SettingsService::new(Arc::clone(&store), Arc::clone(&hub)));
@@ -167,6 +170,7 @@ impl AppState {
             catalog,
             sandbox,
             git,
+            files,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));

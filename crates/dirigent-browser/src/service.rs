@@ -3,20 +3,25 @@
 //! Every method checks policy and ownership before it sends anything. The tab table mutex is held only for map
 //! updates; no CDP call is made while it is held.
 
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use dirigent_types::{ActionResult, BrowserAction, SessionId, TabId};
+use dirigent_types::{ActionResult, BrowserAction, BrowserFrame, SessionId, TabId};
 use serde_json::{Value, json};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, broadcast};
 use url::Url;
 
 use crate::actions;
 use crate::cdp::{CdpClient, SessionHandle};
 use crate::error::BrowserError;
 use crate::launch::{BrowserConfig, Launched, launch};
+use crate::screencast::Screencast;
 use crate::ssrf::{BlockReason, UrlPolicy, check_url};
 use crate::tabs::{Registry, Tab};
+
+/// Frame rate of the screencasts when the caller sets none: the `frame_fps` default of the settings.
+const DEFAULT_FRAME_FPS: u32 = 10;
 
 /// The browser of one profile: the Chromium process, its `DevTools` connection and the tabs of every session.
 pub struct BrowserService {
@@ -27,6 +32,9 @@ pub struct BrowserService {
     max_tabs: u32,
     tabs: Mutex<Registry>,
     next_tab: AtomicU64,
+    /// The screencast of each tab that has a frame subscriber, with the session that owns the tab.
+    screencasts: Mutex<HashMap<TabId, (SessionId, Screencast)>>,
+    frame_fps: u32,
 }
 
 impl BrowserService {
@@ -71,6 +79,43 @@ impl BrowserService {
             max_tabs,
             tabs: Mutex::new(Registry::default()),
             next_tab: AtomicU64::new(1),
+            screencasts: Mutex::new(HashMap::new()),
+            frame_fps: DEFAULT_FRAME_FPS,
+        }
+    }
+
+    /// Sets the frame rate of the screencasts started after this call. The default is 10 frames per second.
+    #[must_use]
+    pub fn with_frame_fps(mut self, frame_fps: u32) -> Self {
+        self.frame_fps = frame_fps;
+        self
+    }
+
+    /// Subscribes `session` to the screencast frames of `tab`. The first subscriber starts the screencast; later ones
+    /// share it. Frames end when the session closes.
+    ///
+    /// # Errors
+    ///
+    /// [`BrowserError::UnknownTab`] when the tab is missing or belongs to another session; CDP errors from the start.
+    pub async fn subscribe_frames(
+        &self,
+        session: &SessionId,
+        tab: &TabId,
+    ) -> Result<broadcast::Receiver<BrowserFrame>, BrowserError> {
+        let owned = self.tabs.lock().await.owned(session, tab)?;
+        if let Some((_, existing)) = self.screencasts.lock().await.get(tab) {
+            return Ok(existing.subscribe());
+        }
+        let started = Screencast::start(owned.cdp, tab.clone(), self.frame_fps).await?;
+        let mut casts = self.screencasts.lock().await;
+        let (_, entry) = casts.entry(tab.clone()).or_insert_with(|| (session.clone(), started));
+        Ok(entry.subscribe())
+    }
+
+    /// Records the pointer position of a click on `tab` for the frames that follow.
+    async fn set_cursor(&self, tab: &TabId, x: f64, y: f64) {
+        if let Some((_, screencast)) = self.screencasts.lock().await.get(tab) {
+            screencast.set_cursor(x, y);
         }
     }
 
@@ -116,6 +161,9 @@ impl BrowserService {
             navigate_on(&owned.cdp, &url).await?;
         } else {
             actions::run(&owned.cdp, &action).await?;
+            if let BrowserAction::Click { x, y } = &action {
+                self.set_cursor(tab, *x, *y).await;
+            }
         }
         actions::read_state(&owned.cdp).await
     }
@@ -123,6 +171,8 @@ impl BrowserService {
     /// Closes every tab of `session`. Each target is closed once; a second call finds no tabs and does nothing.
     pub async fn close_session(&self, session: &SessionId) {
         let targets = self.tabs.lock().await.take_session(session);
+        // Dropping a screencast stops its pump and closes its frame subscriptions.
+        self.screencasts.lock().await.retain(|_, (owner, _)| owner != session);
         for target in &targets {
             self.close_target(target).await;
         }

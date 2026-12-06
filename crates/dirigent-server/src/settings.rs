@@ -64,6 +64,7 @@ impl SettingsService {
     #[must_use]
     pub fn new(store: Arc<Store>, hub: Arc<EventHub>) -> Self {
         let loaded = load(&store);
+        crate::files::converter::warn_if_unusable(&loaded.files);
         Self { store, hub, current: StdMutex::new(Arc::new(loaded)), writer: StdMutex::new(()) }
     }
 

@@ -241,6 +241,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::attachments::router())
         .merge(crate::catalog::router())
         .merge(crate::files::router())
+        .merge(crate::files::office::router())
         .merge(crate::fork::router())
         .merge(crate::git::router())
         .merge(crate::history::router())

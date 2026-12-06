@@ -1606,6 +1606,7 @@ dependencies = [
 name = "dirigent-server"
 version = "0.0.1"
 dependencies = [
+ "ammonia",
  "anyhow",
  "argon2",
  "axum",

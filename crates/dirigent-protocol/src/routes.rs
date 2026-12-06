@@ -57,6 +57,10 @@ pub const CLOSE_SESSION: &str = "/api/v1/sessions/close";
 pub const HIGHLIGHT: &str = "/api/v1/highlight";
 /// `GET`, upgrades to the event WebSocket.
 pub const EVENTS: &str = "/api/v1/events";
+/// `GET` and `PUT`: the appearance settings (P5 PFL7). Body of `PUT`: the appearance patch.
+pub const APPEARANCE: &str = "/api/v1/appearance";
+/// `POST`: upload a wallpaper image (P5 PFL8). Response: the stored wallpaper id.
+pub const WALLPAPERS: &str = "/api/v1/wallpapers";
 
 #[cfg(test)]
 mod tests {
@@ -228,6 +232,8 @@ mod tests {
         SEARCH_CONTENT_CANCEL,
         SEARCH_INDEX_STATUS,
         SEARCH_INDEX_REBUILD,
+        APPEARANCE,
+        WALLPAPERS,
     ];
 
     /// Paths that serve two methods (list and create, get and close, query and clear). The method tells them apart,
@@ -244,7 +250,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 164);
+        assert_eq!(ALL.len(), 166);
     }
 
     #[test]

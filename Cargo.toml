@@ -20,6 +20,7 @@ members = [
     "crates/dirigent-diff",
     "crates/dirigent-git",
     "crates/dirigent-editor",
+    "crates/dirigent-files",
     "crates/dirigent-redact",
     "crates/dirigent-term",
 ]
@@ -154,6 +155,9 @@ ignore = "=0.4.34"
 globset = "=0.4.21"
 # P2-ED0 (editor): HTML sanitiser for rendered Markdown previews (D6); MIT OR Apache-2.0.
 ammonia = "=4.2.6"
+
+# P2-ED6 (editor): server-side path safety and workspace root resolution, pure std and dirigent-types.
+dirigent-files = { path = "crates/dirigent-files", version = "0.0.1" }
 
 # Browser side
 leptos = { version = "0.8.23", features = ["csr"] }

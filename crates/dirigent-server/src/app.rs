@@ -21,6 +21,7 @@ use crate::logs::LogHandles;
 use crate::scripts::ScriptRunner;
 use crate::sessions::SessionManager;
 use crate::settings::SettingsService;
+use crate::share_limiter::ShareLimiter;
 
 /// Shared state of the server, cloned into every handler and middleware: a cheap handle to [`AppParts`].
 #[derive(Clone)]
@@ -49,6 +50,8 @@ pub struct AppParts {
     pub sessions: Arc<SessionManager>,
     /// Pairing rate limiter.
     pub pair_limiter: Arc<PairLimiter>,
+    /// Rate limiter of the public shared view, per client address and per link.
+    pub share_limiter: Arc<ShareLimiter>,
     /// The settings document.
     pub settings: Arc<SettingsService>,
     /// Runner of project scripts.
@@ -189,6 +192,7 @@ impl AppState {
             hub,
             sessions: Arc::clone(&sessions),
             pair_limiter: Arc::new(PairLimiter::default()),
+            share_limiter: Arc::new(ShareLimiter::default()),
             settings,
             scripts,
             history,
@@ -260,6 +264,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::scripts::router())
         .merge(crate::search::router())
         .merge(crate::settings::router())
+        .merge(crate::share_routes::router())
         .merge(crate::tag_routes::router())
         .merge(crate::terminals::router())
         .merge(crate::titles::router())
@@ -270,6 +275,7 @@ pub fn build_app(state: AppState) -> Router {
     let router = Router::new()
         .route(routes::HEALTH, get(|| async { "ok" }))
         .route(routes::PAIR, post(crate::api::pair))
+        .merge(crate::share_routes::public_router())
         .merge(guarded)
         .fallback(crate::assets::serve_ui)
         .with_state(state);

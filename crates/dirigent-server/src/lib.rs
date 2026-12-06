@@ -39,6 +39,8 @@ pub mod search;
 pub mod security;
 pub mod sessions;
 pub mod settings;
+mod share_limiter;
+mod share_routes;
 pub mod startup;
 mod tag_routes;
 pub mod terminals;

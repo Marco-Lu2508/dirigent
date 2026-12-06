@@ -4,7 +4,9 @@
 //! The crate depends on `dirigent-types` only and compiles for the server and for WebAssembly alike.
 //! It never spawns processes and never touches the file system.
 
+pub mod actions;
 pub mod buffer;
+pub mod cursor;
 pub mod edit;
 pub mod error;
 pub mod history;

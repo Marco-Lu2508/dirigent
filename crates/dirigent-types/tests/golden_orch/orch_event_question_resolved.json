@@ -1,0 +1,10 @@
+{
+  "type": "question_resolved",
+  "data": {
+    "session": "s1",
+    "request": "q1",
+    "resolution": {
+      "outcome": "declined"
+    }
+  }
+}

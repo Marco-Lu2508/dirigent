@@ -1592,6 +1592,16 @@ name = "dirigent-redact"
 version = "0.0.1"
 
 [[package]]
+name = "dirigent-sched"
+version = "0.0.1"
+dependencies = [
+ "dirigent-drivers",
+ "dirigent-store",
+ "dirigent-types",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "dirigent-search"
 version = "0.0.1"
 dependencies = [

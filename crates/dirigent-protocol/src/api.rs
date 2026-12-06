@@ -15,6 +15,7 @@ mod git_ops;
 mod git_stash;
 mod history;
 mod logs;
+mod orch;
 mod search;
 mod term;
 #[cfg(test)]
@@ -32,6 +33,7 @@ pub use git_ops::*;
 pub use git_stash::*;
 pub use history::*;
 pub use logs::*;
+pub use orch::*;
 pub use search::*;
 pub use term::*;
 

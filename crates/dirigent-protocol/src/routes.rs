@@ -14,6 +14,7 @@ mod files;
 mod git;
 mod history;
 mod logs;
+mod orch;
 mod term;
 
 pub use admin::*;
@@ -24,6 +25,7 @@ pub use files::*;
 pub use git::*;
 pub use history::*;
 pub use logs::*;
+pub use orch::*;
 pub use term::*;
 
 /// `GET`: liveness probe, no authentication. Returns `ok`.
@@ -244,10 +246,21 @@ mod tests {
         SHARE_REVOKE,
         SHARED_VIEW,
         SESSION_IMPORT,
+        DELEGATION_START,
+        DELEGATION_STOP,
+        TASKS_LIST,
+        TASK_CREATE,
+        TASK_RUN,
+        TASK_DIFF,
+        TASK_APPROVE,
+        TASK_REJECT,
+        TASK_ANSWER,
+        ORCH_HALT,
     ];
 
-    /// Paths that serve two methods (list and create, get and close, query and clear, and the chat collections).
-    /// The method tells them apart, so the path alone is not unique for these; every other path must appear once.
+    /// Paths that serve two methods (list and create, get and close, query and clear, the chat collections, the
+    /// orchestration task list and create). The method tells them apart, so the path alone is not unique for these;
+    /// every other path must appear once.
     const SHARED_PATHS: &[&str] = &[
         "/api/v1/terminals",
         "/api/v1/terminals/{id}",
@@ -255,6 +268,7 @@ mod tests {
         "/api/v1/quick-messages",
         "/api/v1/quick-messages/{id}",
         "/api/v1/sessions/{id}/shares",
+        "/api/v1/tasks",
     ];
 
     #[test]
@@ -267,7 +281,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 178);
+        assert_eq!(ALL.len(), 188);
     }
 
     #[test]

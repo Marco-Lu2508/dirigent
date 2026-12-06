@@ -13,6 +13,7 @@ members = [
     "crates/dirigent-fake-agent",
     "crates/dirigent-bench",
     "crates/dirigent-prime",
+    "crates/dirigent-sched",
     "crates/dirigent-fake-prime",
     "crates/dirigent-catalog",
     "crates/dirigent-fake-hermes",

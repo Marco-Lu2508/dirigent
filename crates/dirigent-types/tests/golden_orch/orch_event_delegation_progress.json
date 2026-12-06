@@ -1,0 +1,14 @@
+{
+  "type": "delegation_progress",
+  "data": {
+    "delegation": "d1",
+    "progress": {
+      "status": {
+        "state": "running"
+      },
+      "turns": 3,
+      "last_message_excerpt": "reading",
+      "updated_at_ms": 1700000000000
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "type": "question_asked",
+  "data": {
+    "session": "s1",
+    "request": {
+      "id": "q1",
+      "message": "Which?",
+      "kind": {
+        "type": "text"
+      }
+    }
+  }
+}

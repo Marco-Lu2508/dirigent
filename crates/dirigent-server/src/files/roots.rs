@@ -24,6 +24,19 @@ pub fn resolve_root(state: &AppState, id: &str) -> Result<Arc<WorkspaceRoot>, Ht
     state.files.get(id).ok_or_else(|| HttpError::new(ErrorCode::NotFound, "unknown project root"))
 }
 
+/// Creates the path index of project `id` on its registered root, with its change watcher, and starts the build in
+/// the background. A project that has no registered root gets no index.
+pub(crate) fn index_project(state: &AppState, id: &str) {
+    if let Some(root) = state.files.get(id) {
+        state.search.indexes.replace(id, &root);
+    }
+}
+
+/// Drops the path index of project `id` and its watcher.
+pub(crate) fn unindex_project(state: &AppState, id: &str) {
+    state.search.indexes.remove(id);
+}
+
 /// Checks the shape of a project identifier: non-empty, at most [`MAX_ROOT_ID`] bytes, `[A-Za-z0-9_-]` only.
 fn validate_id(id: &str) -> Result<(), HttpError> {
     let well_formed = !id.is_empty()

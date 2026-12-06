@@ -211,6 +211,13 @@ impl IndexHandle {
         Ok(())
     }
 
+    /// Stops the change watcher, if one runs, and drops it. Returns `true` when a watcher was stopped.
+    #[must_use]
+    pub fn stop_watch(&self) -> bool {
+        let taken = self.shared.watcher.lock().ok().and_then(|mut slot| slot.take());
+        taken.is_some()
+    }
+
     /// Test hook: the next rebuild waits on `gate` after its walk and before the swap.
     #[cfg(feature = "testkit")]
     #[doc(hidden)]

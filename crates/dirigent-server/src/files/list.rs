@@ -29,7 +29,10 @@ pub async fn handle(
     // An empty path would name the project root itself, which `WorkspacePath` cannot represent (see the report).
     let dir = client_path(ROUTE, &req.root, &req.path)?;
     let (root_id, raw) = (req.root.clone(), req.path.clone());
-    let entries = blocking(move || list_dir(&root, &dir, &|_: &WorkspacePath| false))
+    // Entries the index skipped (ignore rules, hidden names) are marked. Without an index nothing is marked.
+    // The index is created lazily if the registration hook did not run; creating it starts no build.
+    let index = state.search.indexes.get_or_create(&req.root, &root);
+    let entries = blocking(move || list_dir(&root, &dir, &|p: &WorkspacePath| index.ignored(p)))
         .await?
         .map_err(|e| refuse(ROUTE, &root_id, &raw, &e))?;
     Ok(Json(FilesListResponse { entries }))

@@ -239,11 +239,15 @@ async fn export(
     active_session_id: String,
     format: ExportFormat,
 ) -> Result<Vec<u8>, DriverError> {
-    let dir = tempfile_dir()?;
     let (ext, html) = match format {
         ExportFormat::Html => ("html", true),
         ExportFormat::Jsonl => ("jsonl", false),
+        // Markdown export is built by the server from the transcript (CX11), not by the agent.
+        ExportFormat::Markdown => {
+            return Err(DriverError::Unsupported("markdown export is not served by the agent driver".into()));
+        }
     };
+    let dir = tempfile_dir()?;
     let target = dir.join(format!("export.{ext}"));
     let output_path = Some(target.display().to_string());
     let command = if html {

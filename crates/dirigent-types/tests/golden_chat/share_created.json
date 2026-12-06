@@ -1,0 +1,6 @@
+{
+  "id": "sh1",
+  "url": "https://dirigent.example/share/synthetic-path",
+  "token_once": "synthetic-token-0001",
+  "expires_at_ms": 1700000000000
+}

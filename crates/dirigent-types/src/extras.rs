@@ -223,4 +223,6 @@ pub enum ExportFormat {
     Html,
     /// The agent's JSON Lines record.
     Jsonl,
+    /// A Markdown document of the transcript (P2 SES-05).
+    Markdown,
 }

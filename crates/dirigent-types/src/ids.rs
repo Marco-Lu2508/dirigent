@@ -54,6 +54,8 @@ id_type!(QueueItemId, "Identifier of a message waiting in a session's queue.");
 id_type!(AttachmentId, "Identifier of an uploaded attachment.");
 id_type!(ScriptId, "Identifier of a saved project script.");
 id_type!(ScriptRunId, "Identifier of one run of a project script.");
+id_type!(QuickMessageId, "Identifier of a saved quick message.");
+id_type!(ShareId, "Identifier of a share link of a session.");
 
 #[cfg(test)]
 mod tests {

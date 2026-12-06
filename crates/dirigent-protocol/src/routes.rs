@@ -8,6 +8,7 @@
 
 mod admin;
 mod catalog;
+mod chat;
 mod conversation;
 mod files;
 mod git;
@@ -17,6 +18,7 @@ mod term;
 
 pub use admin::*;
 pub use catalog::*;
+pub use chat::*;
 pub use conversation::*;
 pub use files::*;
 pub use git::*;
@@ -228,11 +230,32 @@ mod tests {
         SEARCH_CONTENT_CANCEL,
         SEARCH_INDEX_STATUS,
         SEARCH_INDEX_REBUILD,
+        QUICK_MESSAGES,
+        QUICK_MESSAGE_CREATE,
+        QUICK_MESSAGE_UPDATE,
+        QUICK_MESSAGE_DELETE,
+        SESSION_TAGS,
+        TAGS_LIST,
+        SESSIONS_BY_TAG,
+        SESSION_MENTIONS,
+        MENTION_CANDIDATES,
+        SHARE_CREATE,
+        SHARE_LIST,
+        SHARE_REVOKE,
+        SHARED_VIEW,
+        SESSION_IMPORT,
     ];
 
-    /// Paths that serve two methods (list and create, get and close, query and clear). The method tells them apart,
-    /// so the path alone is not unique for these three; every other path must appear once.
-    const SHARED_PATHS: &[&str] = &["/api/v1/terminals", "/api/v1/terminals/{id}", "/api/v1/logs"];
+    /// Paths that serve two methods (list and create, get and close, query and clear, and the chat collections).
+    /// The method tells them apart, so the path alone is not unique for these; every other path must appear once.
+    const SHARED_PATHS: &[&str] = &[
+        "/api/v1/terminals",
+        "/api/v1/terminals/{id}",
+        "/api/v1/logs",
+        "/api/v1/quick-messages",
+        "/api/v1/quick-messages/{id}",
+        "/api/v1/sessions/{id}/shares",
+    ];
 
     #[test]
     fn routes_are_unique_and_versioned() {
@@ -244,7 +267,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 164);
+        assert_eq!(ALL.len(), 178);
     }
 
     #[test]

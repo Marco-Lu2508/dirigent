@@ -5,6 +5,7 @@
 
 mod admin;
 mod catalog;
+mod chat;
 mod conversation;
 mod error;
 mod files;
@@ -21,6 +22,7 @@ mod tests;
 
 pub use admin::*;
 pub use catalog::*;
+pub use chat::*;
 pub use conversation::*;
 pub use error::{ApiError, ErrorCode};
 pub use files::*;

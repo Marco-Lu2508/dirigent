@@ -14,6 +14,7 @@ pub mod agent;
 pub mod agent_event;
 pub mod attachment;
 pub mod catalog;
+pub mod chat_extras;
 pub mod context;
 pub mod controls;
 pub mod detail;
@@ -57,6 +58,10 @@ pub use catalog::{
     NativeRequirement, NpmCompanion, NpmSpec, PathMap, PreflightLevel, Quirks, RegistryAgentView,
     RegistryInfo, ScriptSpec, SourcePreference, SystemSpec, Trust, UpdateOffer, UvSpec,
 };
+pub use chat_extras::{
+    ImportError, Mention, QuickMessage, QuickMessageDraft, QuickMessagePatch, SessionTags, ShareCreated,
+    ShareDraft, ShareDraftError, ShareSummary, Tag, TagCounts, TagError,
+};
 pub use context::{
     AgentCommandInfo, COMPACTION_COMMANDS, ContextUsage, TokenUsage, UsageCost, compaction_command,
 };
@@ -79,7 +84,7 @@ pub use global::GlobalEvent;
 pub use history::{HistoryFilter, HistoryHit, HistorySession, HistorySnippet, HistorySourceStatus};
 pub use ids::{
     AgentId, AttachmentId, CompactionId, MessageId, PermissionRequestId, ProjectId, QuestionId, QueueItemId,
-    ScriptId, ScriptRunId, SessionId, ToolCallId,
+    QuickMessageId, ScriptId, ScriptRunId, SessionId, ShareId, ToolCallId,
 };
 pub use layout::{Axis, LayoutNode, LayoutState, PanelId};
 pub use logs::{LogEntry, LogEvent, LogLevel};

@@ -3,16 +3,38 @@
 //! Entries arrive from the `tracing` layer in [`layer`], which redacts each event before it calls [`LogRing::push_with`].
 //! The ring therefore never holds unredacted text.
 
+mod file;
 mod format;
 mod layer;
+pub mod routes;
 
 use std::collections::VecDeque;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use dirigent_types::LogEntry;
 
+pub use file::{DEFAULT_ROTATE_BYTES, FileSink, ROTATED_FILES};
 pub use format::event_to_entry;
 pub use layer::{HubSlot, LogLayer, SecretsSlot};
+
+/// The stores a server state keeps its logs in: the ring the log routes read, the optional file sink that receives the
+/// same redacted entries, and the hub slot that the state fills when its hub is created.
+#[derive(Debug, Clone)]
+pub struct LogHandles {
+    /// The ring that the log routes read and the tracing layer writes into.
+    pub ring: Arc<LogRing>,
+    /// The file sink, when logs are also written to disk.
+    pub file: Option<Arc<FileSink>>,
+    /// The hub that warnings and errors are published on. Filled by [`crate::app::AppState`] at assembly.
+    pub hub: HubSlot,
+}
+
+impl Default for LogHandles {
+    /// A fresh ring with the default bounds, no file sink and an empty hub slot.
+    fn default() -> Self {
+        Self { ring: Arc::new(LogRing::with_defaults()), file: None, hub: Arc::new(OnceLock::new()) }
+    }
+}
 
 /// Entries kept by default (D11).
 pub const DEFAULT_MAX_ENTRIES: usize = 10_000;
@@ -82,9 +104,22 @@ impl LogRing {
     /// Up to `limit` entries with a sequence number greater than `seq`, oldest first.
     #[must_use]
     pub fn since(&self, seq: u64, limit: usize) -> Vec<LogEntry> {
+        self.scan_after(seq, limit, |_| true)
+    }
+
+    /// Up to `limit` entries with a sequence number greater than `seq` that `keep` accepts, oldest first.
+    #[must_use]
+    pub fn scan_after(&self, seq: u64, limit: usize, keep: impl Fn(&LogEntry) -> bool) -> Vec<LogEntry> {
         let inner = self.lock();
         let start = inner.entries.partition_point(|entry| entry.seq <= seq);
-        inner.entries.iter().skip(start).take(limit).cloned().collect()
+        inner.entries.iter().skip(start).filter(|entry| keep(entry)).take(limit).cloned().collect()
+    }
+
+    /// Empties the ring. Sequence numbers keep counting, so an entry stored later never reuses a number.
+    pub fn clear(&self) {
+        let mut inner = self.lock();
+        inner.entries.clear();
+        inner.bytes = 0;
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {

@@ -4,7 +4,7 @@ use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use anyhow::Context;
 use clap::{Args, Parser, Subcommand};
@@ -18,7 +18,7 @@ use dirigent_server::catalog::CatalogOptions;
 use dirigent_server::cli::agents::{AgentsArgs, run_cli};
 use dirigent_server::cli::{healthcheck, rotate_token};
 use dirigent_server::config::ServerConfig;
-use dirigent_server::logs::{LogLayer, LogRing};
+use dirigent_server::logs::{FileSink, LogHandles, LogLayer};
 use dirigent_server::startup::ensure_access_token;
 use dirigent_store::Store;
 use tracing_subscriber::prelude::*;
@@ -150,12 +150,14 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
             filter = filter.add_directive(directive);
         }
     }
-    // The log layer keeps the redacted entries of the ring; the fmt layer still prints to stdout.
-    let log_layer = LogLayer::new(
-        Arc::new(LogRing::with_defaults()),
-        Arc::new(OnceLock::new()),
-        Arc::new(Mutex::new(SecretSet::new())),
-    );
+    // The same handles feed the log layer (writes) and the app state (the log routes read). The file sink creates its
+    // file on the first entry only.
+    let file = Arc::new(FileSink::new(args.data_dir.join("logs").join("dirigent.log")));
+    let logs = LogHandles { file: Some(Arc::clone(&file)), ..LogHandles::default() };
+    // Gap (c): the exact-value set is empty, because dirigent-server does not depend on dirigent-term (ScrubRegistry).
+    let log_layer =
+        LogLayer::new(Arc::clone(&logs.ring), Arc::clone(&logs.hub), Arc::new(Mutex::new(SecretSet::new())))
+            .with_file(file);
     tracing_subscriber::registry().with(filter).with(tracing_subscriber::fmt::layer()).with(log_layer).init();
     std::fs::create_dir_all(&args.data_dir)
         .with_context(|| format!("cannot create data directory {}", args.data_dir.display()))?;
@@ -208,7 +210,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     // Recovery of stranded sessions runs in `AppState::new`, so a rebuilt app recovers them too.
     let listen = config.listen;
     let options = CatalogOptions { file_agents, ..CatalogOptions::default() };
-    let state = AppState::new_with_catalog(config, store, drivers, options);
+    let state = AppState::new_with_logs(config, store, drivers, options, logs);
     let app = build_app(state);
     let listener =
         tokio::net::TcpListener::bind(listen).await.with_context(|| format!("cannot listen on {listen}"))?;

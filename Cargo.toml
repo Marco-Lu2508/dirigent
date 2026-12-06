@@ -22,6 +22,7 @@ members = [
     "crates/dirigent-git",
     "crates/dirigent-editor",
     "crates/dirigent-files",
+    "crates/dirigent-forge",
     "crates/dirigent-redact",
     "crates/dirigent-sched",
     "crates/dirigent-search",
@@ -57,6 +58,8 @@ dirigent-hermes = { path = "crates/dirigent-hermes", version = "0.0.1" }
 dirigent-diff = { path = "crates/dirigent-diff", version = "0.0.1" }
 # P2-GIT0b (git): git CLI runner, repository operations and change watcher.
 dirigent-git = { path = "crates/dirigent-git", version = "0.0.1" }
+# P4-PI1 (forge): forge clients (GitHub, GitLab, Gitea, Forgejo), polling only, SSRF-safe base URLs (D1, D4).
+dirigent-forge = { path = "crates/dirigent-forge", version = "0.0.1" }
 # P2-TERM0b (term): secret-shaped text and field redaction, no dependencies.
 dirigent-redact = { path = "crates/dirigent-redact", version = "0.0.1" }
 # P2-TERM0b (term): server-side PTY sessions, VT emulation, frames, env scrubbing and cwd guard.
@@ -142,6 +145,8 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 chacha20poly1305 = "0.11.0"
 # P1-CAT20 (secrets): wipes key and plaintext buffers from memory after use.
 zeroize = "1.9.2"
+# P4-PI1 (forge): URL parsing and validation of forge base URLs (D4). Pinned exactly; 2.5.9 is in Cargo.lock.
+url = "=2.5.9"
 # P1-CAT20 (secrets): OS random generator for keys and nonces.
 getrandom = "0.4.3"
 # P0-T8 (bench): the server library, started in-process for the event latency and transcript measurements.

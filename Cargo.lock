@@ -1535,6 +1535,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirigent-forge"
+version = "0.0.1"
+dependencies = [
+ "dirigent-types",
+ "reqwest",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "zeroize",
+]
+
+[[package]]
 name = "dirigent-git"
 version = "0.0.1"
 dependencies = [

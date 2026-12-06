@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::browser::BrowserSettings;
 use crate::files::FilesSettings;
 use crate::git::GitSettings;
 use crate::ids::{AgentId, ProjectId};
@@ -45,6 +46,9 @@ pub struct Settings {
     /// Files service: the Office converter (P2 decision D11).
     #[serde(default)]
     pub files: FilesSettings,
+    /// Browser service: Chromium, tab and frame limits, host allow-list and download limit (P4 PB0).
+    #[serde(default)]
+    pub browser: BrowserSettings,
 }
 
 /// Defaults for new sessions and allowed project roots.

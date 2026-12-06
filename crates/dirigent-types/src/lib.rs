@@ -13,6 +13,9 @@ pub mod admin;
 pub mod agent;
 pub mod agent_event;
 pub mod attachment;
+pub mod browser;
+pub mod canvas;
+pub mod capabilities;
 pub mod catalog;
 pub mod context;
 pub mod controls;
@@ -28,6 +31,7 @@ pub mod history;
 pub mod ids;
 pub mod layout;
 pub mod logs;
+pub mod mcp;
 pub mod merge;
 pub mod project;
 pub mod queue;
@@ -38,9 +42,11 @@ pub mod settings;
 pub mod settings_agents;
 mod settings_patch;
 pub mod shortcuts;
+pub mod skills;
 pub mod subagent;
 pub mod terminal;
 pub mod transcript;
+pub mod ui_spec;
 
 pub use admin::{
     AgentProfile, FactoryOverview, FactoryRun, MemoryEntry, MemoryLimit, MemoryScope, MemorySnapshot,
@@ -49,6 +55,12 @@ pub use admin::{
 pub use agent::{AgentCapabilities, AgentFeature, AgentInfo, AgentProtocol, AgentRuntimeStatus};
 pub use agent_event::{AgentEvent, AgentEventKind, RosterEntry, RosterStatus};
 pub use attachment::{AttachmentKind, AttachmentMeta, PromptAttachment, PromptInput};
+pub use browser::{
+    ActionResult, Annotation, BrowserAction, BrowserEvent, BrowserFrame, BrowserSettings, ConsoleError,
+    PageShare, Rect, TabId,
+};
+pub use canvas::{BoardId, CanvasEvent, CanvasItem, CanvasKind};
+pub use capabilities::{Capability, CapabilityInventory, CapabilityKind};
 pub use catalog::{
     AgentSource, AgentSpec, AgentState, AgentStatus, ArchiveFormat, AuthHints, AuthInfo, AuthMethodView,
     AuthState, Availability, BinarySpec, BinaryTarget, CatalogEntry, CatalogEvent, CheckItem, CheckStatus,
@@ -83,6 +95,7 @@ pub use ids::{
 };
 pub use layout::{Axis, LayoutNode, LayoutState, PanelId};
 pub use logs::{LogEntry, LogEvent, LogLevel};
+pub use mcp::{McpError, McpScanHit, McpServer, McpTransport, RegistryHit, SecretRef};
 pub use merge::{
     ChunkChoice, ChunkKind, Composed, ConflictFile, ConflictKind, ConflictList, ConflictModel, ConflictSide,
     MergeChunk, MergeModel, ResultSpan, WholeFileReason,
@@ -106,6 +119,7 @@ pub use settings_agents::{
     CatalogMirror, CatalogSettings, RuntimeSource, SandboxMode, SandboxSettings, UpdateCheck, UrlRewrite,
 };
 pub use shortcuts::{Chord, ShortcutError, ShortcutSettings};
+pub use skills::{PackFile, SkillPackManifest};
 pub use subagent::{SUBAGENT_LIMIT, SubagentAction, SubagentInfo, SubagentStatus};
 pub use terminal::{
     AttachExcerpt, CellRun, Color, CursorState, RowDamage, TermFrame, TermSize, TermSnapshot, TerminalEvent,
@@ -117,3 +131,4 @@ pub use transcript::{
     QuestionOption, QuestionRequest, QuestionResolution, TRANSCRIPT_RESYNC_NOTICE, ToolCall, ToolCallStatus,
     ToolContent, ToolKind, ToolLocation, Transcript, TranscriptItem,
 };
+pub use ui_spec::{ChartKind, Tone, UiNode, UiSpec};

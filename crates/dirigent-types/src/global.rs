@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::agent_event::AgentEvent;
+use crate::browser::BrowserEvent;
+use crate::canvas::CanvasEvent;
 use crate::catalog::CatalogEvent;
 use crate::git::GitEvent;
 use crate::ids::ProjectId;
@@ -51,4 +53,8 @@ pub enum GlobalEvent {
         /// The event.
         event: SearchEvent,
     },
+    /// A browser event: tab, frame, takeover or blocked navigation; see [`BrowserEvent`].
+    Browser(BrowserEvent),
+    /// A canvas board changed; see [`CanvasEvent`].
+    Canvas(CanvasEvent),
 }

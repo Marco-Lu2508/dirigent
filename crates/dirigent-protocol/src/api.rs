@@ -4,6 +4,9 @@
 //! older response still parses.
 
 mod admin;
+mod browser;
+mod canvas;
+mod capabilities;
 mod catalog;
 mod conversation;
 mod error;
@@ -20,6 +23,9 @@ mod term;
 mod tests;
 
 pub use admin::*;
+pub use browser::*;
+pub use canvas::*;
+pub use capabilities::*;
 pub use catalog::*;
 pub use conversation::*;
 pub use error::{ApiError, ErrorCode};

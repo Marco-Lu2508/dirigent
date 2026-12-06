@@ -1,0 +1,13 @@
+{
+  "agent": "hermes",
+  "captured_at": "2026-12-06T09:00:00Z",
+  "items": [
+    {
+      "kind": "skill",
+      "name": "review",
+      "version": null,
+      "source": "/home/example/.agent/skills/review",
+      "enabled": true
+    }
+  ]
+}

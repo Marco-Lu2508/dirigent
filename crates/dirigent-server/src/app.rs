@@ -254,6 +254,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::projects::router())
         .merge(crate::queue::router())
         .merge(crate::resume::router())
+        .merge(crate::routes::router())
         .merge(crate::scripts::router())
         .merge(crate::search::router())
         .merge(crate::settings::router())

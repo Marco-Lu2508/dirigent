@@ -1,0 +1,9 @@
+{
+  "stdio": {
+    "command": "/usr/bin/mcp-server",
+    "args": [
+      "--stdio"
+    ],
+    "cwd": null
+  }
+}

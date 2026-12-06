@@ -1,0 +1,11 @@
+{
+  "name": "docs",
+  "transport": {
+    "http": {
+      "url": "https://mcp.example.test/rpc"
+    }
+  },
+  "env_refs": [
+    "secret://github-token"
+  ]
+}

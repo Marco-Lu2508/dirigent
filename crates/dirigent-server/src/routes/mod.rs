@@ -1,0 +1,22 @@
+//! Mount point of the P4 HTTP services. Each service has one module with its router; this file merges them, and
+//! `app.rs` merges this router into the guarded set.
+
+pub mod browser;
+pub mod canvas;
+pub mod capabilities;
+pub mod mcp;
+pub mod skills;
+
+use axum::Router;
+
+use crate::app::AppState;
+
+/// Every P4 router, merged. Empty until the feature tasks add their handlers.
+pub(crate) fn router() -> Router<AppState> {
+    Router::new()
+        .merge(browser::router())
+        .merge(canvas::router())
+        .merge(capabilities::router())
+        .merge(mcp::router())
+        .merge(skills::router())
+}

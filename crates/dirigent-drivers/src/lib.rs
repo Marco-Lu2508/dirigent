@@ -33,12 +33,15 @@
 //!     overlap); never to rewrite what it already reported.
 
 pub mod acp;
+pub mod capabilities;
 mod command;
 mod error;
 pub mod hermes;
+pub mod mcp;
 pub mod prime;
 mod request;
 pub mod sandbox;
+pub mod skills;
 
 use std::path::PathBuf;
 

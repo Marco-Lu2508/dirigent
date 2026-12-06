@@ -1349,6 +1349,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dirigent-browser"
+version = "0.0.1"
+dependencies = [
+ "dirigent-types",
+]
+
+[[package]]
 name = "dirigent-catalog"
 version = "0.0.1"
 dependencies = [

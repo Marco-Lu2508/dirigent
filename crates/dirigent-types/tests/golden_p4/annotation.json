@@ -1,0 +1,13 @@
+{
+  "id": 1,
+  "tab": "t1",
+  "selector": "#btn",
+  "text": "Save",
+  "note": "check the label",
+  "rect": {
+    "x": 1.0,
+    "y": 2.0,
+    "w": 30.0,
+    "h": 10.0
+  }
+}

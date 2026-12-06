@@ -51,8 +51,13 @@ impl IntoResponse for BrowserHttpError {
 
 /// Maps a [`BrowserError`] to its status and code. Errors with no client meaning become a generic 500 and one audit
 /// row that names only the kind of failure.
-fn from_browser(err: BrowserError) -> BrowserHttpError {
+pub(super) fn from_browser(err: BrowserError) -> BrowserHttpError {
     match err {
+        BrowserError::AnnotationLimit => BrowserHttpError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "annotation_limit",
+            "annotation limit reached",
+        ),
         BrowserError::BlockedUrl(reason) => {
             BrowserHttpError::new(StatusCode::FORBIDDEN, "blocked_url", format!("URL refused: {reason}"))
         }
@@ -93,7 +98,7 @@ fn require_browser(state: &AppState) -> Result<Arc<BrowserService>, BrowserHttpE
 }
 
 /// CSRF check, then the service. Every browser handler starts here.
-fn gate(
+pub(super) fn gate(
     state: &AppState,
     auth: &AuthSession,
     headers: &HeaderMap,
@@ -179,4 +184,5 @@ pub(crate) fn router() -> Router<AppState> {
         .route(routes::BROWSER_TAB_ACTION, post(act))
         .route(routes::BROWSER_TAB_CLOSE, post(close_tab))
         .route(routes::BROWSER_TAKEOVER, post(takeover))
+        .merge(super::annotations::router())
 }

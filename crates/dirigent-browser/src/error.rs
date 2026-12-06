@@ -30,4 +30,7 @@ pub enum BrowserError {
     /// The request broke a validation rule; nothing was sent to the browser.
     #[error("invalid request: {0}")]
     Invalid(String),
+    /// The session already holds the maximum number of pending annotations.
+    #[error("annotation limit reached")]
+    AnnotationLimit,
 }

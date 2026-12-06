@@ -8,9 +8,10 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use dirigent_drivers::{DriverError, SessionCommand};
+use dirigent_history::export::render_markdown;
 use dirigent_protocol::api::{ErrorCode, ExportRequest, ExportResponse};
 use dirigent_protocol::routes;
-use dirigent_types::{ExportFormat, SessionId};
+use dirigent_types::{ExportFormat, SessionId, Transcript};
 use tokio::sync::oneshot;
 
 use crate::app::AppState;
@@ -18,7 +19,10 @@ use crate::error::HttpError;
 use crate::exports::ExportError;
 use crate::sessions::now_ms;
 
-/// `POST /api/v1/sessions/export`: exports the session through its driver and stores the document.
+/// `POST /api/v1/sessions/export`: exports the session and stores the document behind a single-use token.
+///
+/// Markdown is rendered here from the stored transcript and never reaches the driver. HTML and JSONL are asked
+/// from the live driver.
 ///
 /// # Errors
 ///
@@ -29,7 +33,10 @@ pub async fn export(
     Json(req): Json<ExportRequest>,
 ) -> Result<Json<ExportResponse>, HttpError> {
     let ExportRequest { session_id, format } = req;
-    let bytes = export_bytes(&state, &session_id, format).await?;
+    let bytes = match format {
+        ExportFormat::Markdown => markdown_bytes(&state, &session_id).await?,
+        ExportFormat::Html | ExportFormat::Jsonl => export_bytes(&state, &session_id, format).await?,
+    };
     let ext = match format {
         ExportFormat::Html => "html",
         ExportFormat::Jsonl => "jsonl",
@@ -37,6 +44,14 @@ pub async fn export(
     };
     let token = state.exports.store(session_id.as_str(), ext, now_ms(), &bytes).map_err(export_error)?;
     Ok(Json(ExportResponse { url: dirigent_protocol::routes::export_path(&token) }))
+}
+
+/// Renders the stored transcript of a session as Markdown, titled with the session title.
+async fn markdown_bytes(state: &AppState, id: &SessionId) -> Result<Vec<u8>, HttpError> {
+    let view = state.sessions.transcript(id).await?;
+    let mut transcript = Transcript::new();
+    transcript.items = view.items;
+    Ok(render_markdown(&view.session.title, &transcript).into_bytes())
 }
 
 /// Asks the live driver for the export document.
@@ -80,15 +95,21 @@ pub async fn download(
     State(state): State<AppState>,
     Path(token): Path<String>,
 ) -> Result<Response, HttpError> {
-    let bytes = state
+    let file = state
         .exports
-        .redeem(&token)
+        .redeem_file(&token)
         .map_err(export_error)?
         .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "export not found"))?;
-    let mut response = Response::new(Body::from(bytes));
+    let mut response = Response::new(Body::from(file.bytes));
     *response.status_mut() = StatusCode::OK;
-    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(file.content_type));
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if file.file_name.ends_with(".md") {
+        // The name is digits plus ".md" (see `ExportStore::store`), so the header value is always valid ASCII.
+        if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{}\"", file.file_name)) {
+            response.headers_mut().insert(header::CONTENT_DISPOSITION, value);
+        }
+    }
     Ok(response)
 }
 

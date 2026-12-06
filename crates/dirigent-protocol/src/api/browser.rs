@@ -39,4 +39,7 @@ pub struct AnnotateRequest {
     pub h: f64,
     /// The note, at most 2,000 characters.
     pub note: String,
+    /// The agent session the annotation is meant for. It must exist; the annotation travels with the next prompt
+    /// sent to this session.
+    pub session_id: SessionId,
 }

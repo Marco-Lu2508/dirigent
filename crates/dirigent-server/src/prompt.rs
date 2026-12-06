@@ -4,9 +4,10 @@
 //! hand the prompt to the driver and wait for its acceptance, then link the attachments and mark the context as
 //! delivered.
 
+use dirigent_browser::annotate;
 use dirigent_drivers::SessionCommand;
 use dirigent_protocol::api::ErrorCode;
-use dirigent_types::{AttachmentId, PromptInput, SessionId};
+use dirigent_types::{Annotation, AttachmentId, PromptInput, SessionId};
 use tokio::sync::oneshot;
 
 use crate::app::AppState;
@@ -36,6 +37,24 @@ pub struct PromptCall {
     pub origin: PromptOrigin,
 }
 
+/// The annotations pending for the agent session `id`, from every browser session. Empty without a browser.
+async fn pending_annotations(state: &AppState, id: &SessionId) -> Vec<Annotation> {
+    match &state.browser {
+        Some(browser) => browser.peek_agent_annotations(id).await,
+        None => Vec::new(),
+    }
+}
+
+/// The hidden context of a prompt: the fork replay first, then the annotation block. `None` when neither exists.
+fn join_context(fork: Option<String>, block: &str) -> Option<String> {
+    match (fork, block.is_empty()) {
+        (None, true) => None,
+        (Some(fork), true) => Some(fork),
+        (None, false) => Some(block.to_owned()),
+        (Some(fork), false) => Some(format!("{fork}\n\n{block}")),
+    }
+}
+
 /// Sends a prompt into a live session and resolves once the driver accepted it. The turn's events arrive on the
 /// session's stream.
 ///
@@ -54,8 +73,10 @@ pub async fn send_prompt(state: &AppState, id: &SessionId, call: PromptCall) -> 
         .live_commands(id)
         .ok_or_else(|| HttpError::new(ErrorCode::Conflict, "session is still starting"))?;
     let resolved = attachments::resolve(state, &call.attachments, &caps).await?;
-    let context = fork::take_pending_context(state, id);
-    let delivers_context = context.is_some();
+    let fork_context = fork::take_pending_context(state, id);
+    let delivers_context = fork_context.is_some();
+    let sent_annotations = pending_annotations(state, id).await;
+    let context = join_context(fork_context, &annotate::render_block(&sent_annotations));
 
     let (accepted, outcome) = oneshot::channel();
     let command = if resolved.is_empty() && context.is_none() {
@@ -72,6 +93,11 @@ pub async fn send_prompt(state: &AppState, id: &SessionId, call: PromptCall) -> 
         Err(_) => return Err(closed()),
     }
 
+    // Only the annotations that went out with this prompt are cleared; a failed send keeps them all.
+    if let Some(browser) = &state.browser {
+        let sent: Vec<u64> = sent_annotations.iter().map(|a| a.id).collect();
+        browser.clear_agent_annotations(id, &sent).await;
+    }
     attachments::link_to_session(state, id, &call.attachments)?;
     if delivers_context {
         fork::context_delivered(state, id);

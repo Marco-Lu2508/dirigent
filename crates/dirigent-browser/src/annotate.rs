@@ -126,59 +126,119 @@ pub async fn read_element(cdp: &SessionHandle, rect: &Rect) -> Result<(String, S
     }
 }
 
-/// The pending annotations of every session, with the id counter that numbers them.
+/// Pending annotations, keyed by the pair (browser session, agent session), with the id counter that numbers them.
+/// An annotation is kept for one agent session only: another agent session never sees it.
 #[derive(Default)]
 pub struct Pending {
     next_id: u64,
-    by_session: HashMap<SessionId, Vec<Annotation>>,
+    by_key: HashMap<(SessionId, SessionId), Vec<Annotation>>,
 }
 
 impl Pending {
-    /// Fails with [`BrowserError::AnnotationLimit`] when `session` already holds [`MAX_PENDING`] annotations.
+    /// Fails with [`BrowserError::AnnotationLimit`] when the pair already holds [`MAX_PENDING`] annotations.
     ///
     /// # Errors
     ///
     /// [`BrowserError::AnnotationLimit`] at the cap.
-    pub fn check_room(&self, session: &SessionId) -> Result<(), BrowserError> {
-        if self.by_session.get(session).map_or(0, Vec::len) >= MAX_PENDING {
+    pub fn check_room(&self, browser: &SessionId, agent: &SessionId) -> Result<(), BrowserError> {
+        if self.by_key.get(&key(browser, agent)).map_or(0, Vec::len) >= MAX_PENDING {
             Err(BrowserError::AnnotationLimit)
         } else {
             Ok(())
         }
     }
 
-    /// Numbers `annotation` and keeps it pending for `session`. Returns the stored copy.
+    /// Numbers `annotation` and keeps it pending for the pair. Returns the stored copy.
     ///
     /// # Errors
     ///
     /// [`BrowserError::AnnotationLimit`] at the cap.
     pub fn add(
         &mut self,
-        session: &SessionId,
+        browser: &SessionId,
+        agent: &SessionId,
         mut annotation: Annotation,
     ) -> Result<Annotation, BrowserError> {
-        self.check_room(session)?;
+        self.check_room(browser, agent)?;
         self.next_id = self.next_id.saturating_add(1);
         annotation.id = self.next_id;
-        self.by_session.entry(session.clone()).or_default().push(annotation.clone());
+        self.by_key.entry(key(browser, agent)).or_default().push(annotation.clone());
         Ok(annotation)
     }
 
-    /// Removes and returns the pending annotations of `session`. A second call returns nothing.
-    pub fn take(&mut self, session: &SessionId) -> Vec<Annotation> {
-        self.by_session.remove(session).unwrap_or_default()
+    /// The pending annotations of every browser session for `agent`, oldest first. Nothing is removed.
+    #[must_use]
+    pub fn peek_agent(&self, agent: &SessionId) -> Vec<Annotation> {
+        let mut out: Vec<Annotation> = self
+            .by_key
+            .iter()
+            .filter(|((_, a), _)| a == agent)
+            .flat_map(|(_, list)| list.iter().cloned())
+            .collect();
+        out.sort_by_key(|a| a.id);
+        out
+    }
+
+    /// Removes the annotations of `agent` whose ids are in `sent`; the others stay pending. Ids are unique across
+    /// sessions, so the id alone identifies an annotation.
+    pub fn clear_agent(&mut self, agent: &SessionId, sent: &[u64]) {
+        self.by_key.retain(|(_, a), list| {
+            if a == agent {
+                list.retain(|ann| !sent.contains(&ann.id));
+            }
+            !list.is_empty()
+        });
     }
 }
 
-/// The text block a prompt carries for `annotations`, one line each. The text is the page's own text, unchanged: the
-/// agent reads it as data, and the UI escapes it where it renders.
+fn key(browser: &SessionId, agent: &SessionId) -> (SessionId, SessionId) {
+    (browser.clone(), agent.clone())
+}
+
+/// The text block a prompt carries for `annotations`, or an empty string when there are none.
+///
+/// The block is delimited by `<dirigent-annotations>` and `</dirigent-annotations>`. Every value from the page or the
+/// user is escaped first (`&`, `<`, `>`, and control characters as numeric references), so a note cannot write the
+/// closing tag or start a line of its own. The agent reads the block as data.
 #[must_use]
 pub fn render_block(annotations: &[Annotation]) -> String {
-    annotations
-        .iter()
-        .map(|a| format!("Annotation {}: selector={}, text={}, note={}", a.id, a.selector, a.text, a.note))
-        .collect::<Vec<_>>()
-        .join("\n")
+    if annotations.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("<dirigent-annotations>\n");
+    for a in annotations {
+        out.push_str("Annotation ");
+        out.push_str(&a.id.to_string());
+        out.push_str(": selector=");
+        out.push_str(&escape(&a.selector));
+        out.push_str(", text=");
+        out.push_str(&escape(&a.text));
+        out.push_str(", note=");
+        out.push_str(&escape(&a.note));
+        out.push('\n');
+    }
+    out.push_str("</dirigent-annotations>");
+    out
+}
+
+/// Escapes text for the annotation block. Every character that could end the block or start a line is replaced.
+#[must_use]
+pub fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            c if c.is_control() => {
+                out.push_str("&#");
+                out.push_str(&(c as u32).to_string());
+                out.push(';');
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 fn truncate(text: &str, max: usize) -> String {

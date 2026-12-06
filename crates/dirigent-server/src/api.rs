@@ -188,6 +188,9 @@ pub async fn get_transcript(
 
 /// `POST /api/v1/sessions/prompt`: sends a prompt into a session.
 ///
+/// A pending terminal attachment of the session is prepended to the text as a delimited context block. It is taken
+/// before the send and put back only when the prompt is refused, so the next accepted prompt carries it once.
+///
 /// # Errors
 ///
 /// `NotFound` for an unknown session, `Conflict` while a turn runs, `AgentUnavailable` if the agent fails.
@@ -195,8 +198,21 @@ pub async fn prompt(
     State(state): State<AppState>,
     Json(req): Json<PromptRequest>,
 ) -> Result<Json<Ack>, HttpError> {
-    crate::commands::prompt(&state, &req.session_id, req.text, req.attachments).await?;
-    Ok(Json(Ack::OK))
+    let PromptRequest { session_id, text, attachments } = req;
+    let pending = state.terminals.take_pending(&session_id);
+    let sent = match &pending {
+        Some(pending) => crate::terminals::with_attachment(pending, &text),
+        None => text,
+    };
+    match crate::commands::prompt(&state, &session_id, sent, attachments).await {
+        Ok(()) => Ok(Json(Ack::OK)),
+        Err(err) => {
+            if let Some(pending) = pending {
+                state.terminals.restore_pending(session_id, pending);
+            }
+            Err(err)
+        }
+    }
 }
 
 /// `POST /api/v1/sessions/cancel`: cancels the running turn.

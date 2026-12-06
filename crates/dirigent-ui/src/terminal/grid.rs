@@ -130,6 +130,38 @@ pub fn grid_runs(mirror: &Mirror) -> Vec<Vec<Run>> {
     mirror.cells.iter().map(|cells| row_runs(cells)).collect()
 }
 
+/// Runs of every row with the cursor block and the selection drawn: the cursor cell and every selected cell have
+/// their inverse flag toggled, so they render as a block. A hidden cursor (`CursorState::visible == false`) is not
+/// drawn. Terminal text stays text; only the flags change.
+#[must_use]
+pub fn grid_runs_overlay(mirror: &Mirror, selection: Option<&Selection>) -> Vec<Vec<Run>> {
+    let cols = usize::from(mirror.cols);
+    let cursor = mirror.cursor;
+    mirror
+        .cells
+        .iter()
+        .enumerate()
+        .map(|(row, cells)| {
+            let mut marked = cells.clone();
+            if let Some(sel) = selection
+                && let Some(range) = sel.row_range(row, cols)
+            {
+                for cell in marked.iter_mut().take(range.end.min(cells.len())).skip(range.start) {
+                    cell.flags ^= FLAG_INVERSE;
+                }
+            }
+            let cursor_here = cursor.visible && usize::from(cursor.row) == row;
+            if cursor_here
+                && let Some(cell) = marked.get_mut(usize::from(cursor.col))
+                && cell.width != 0
+            {
+                cell.flags ^= FLAG_INVERSE;
+            }
+            row_runs(&marked)
+        })
+        .collect()
+}
+
 /// Columns of a selection over grid points: rows `start.0..=end.0`, each row from its first to its last column.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Selection {
@@ -159,5 +191,68 @@ impl Selection {
         let from = if row == start.0 { start.1 } else { 0 };
         let to = if row == end.0 { end.1 } else { cols - 1 };
         Some(from..to.min(cols - 1) + 1)
+    }
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use dirigent_types::{CellRun, Color, CursorState, RowDamage, TermFrame};
+
+    use super::{Selection, grid_runs_overlay};
+    use crate::terminal::mirror::{FLAG_INVERSE, Mirror};
+
+    /// A 4 x 1 mirror showing `abcd` with the given cursor.
+    fn mirror_with_cursor(cursor: CursorState) -> Mirror {
+        let mut mirror = Mirror::new(4, 1);
+        let frame = TermFrame {
+            seq: 1,
+            rows: vec![RowDamage {
+                row: 0,
+                runs: vec![CellRun {
+                    col: 0,
+                    text: "abcd".into(),
+                    fg: Color::Default,
+                    bg: Color::Default,
+                    flags: 0,
+                }],
+            }],
+            cursor,
+            alt_screen: false,
+        };
+        let _ = mirror.apply_frame(frame);
+        mirror
+    }
+
+    /// Whether the run containing column `col` is inverse.
+    fn inverse_at(runs: &[super::Run], col: usize) -> bool {
+        runs.iter().any(|run| {
+            let end = run.col + run.text.chars().count();
+            run.col <= col && col < end && run.inverse
+        })
+    }
+
+    #[test]
+    fn visible_cursor_is_drawn_as_an_inverse_block() {
+        let mirror = mirror_with_cursor(CursorState { row: 0, col: 2, visible: true });
+        let rows = grid_runs_overlay(&mirror, None);
+        assert!(inverse_at(&rows[0], 2), "cursor cell must be inverse");
+        assert!(!inverse_at(&rows[0], 1));
+    }
+
+    #[test]
+    fn hidden_cursor_is_not_drawn() {
+        let mirror = mirror_with_cursor(CursorState { row: 0, col: 2, visible: false });
+        let rows = grid_runs_overlay(&mirror, None);
+        assert!(!inverse_at(&rows[0], 2));
+    }
+
+    #[test]
+    fn selection_is_drawn_and_the_flag_is_not_stored_in_the_mirror() {
+        let mirror = mirror_with_cursor(CursorState { row: 0, col: 3, visible: false });
+        let sel = Selection { start: (0, 0), end: (0, 1) };
+        let rows = grid_runs_overlay(&mirror, Some(&sel));
+        assert!(inverse_at(&rows[0], 0) && inverse_at(&rows[0], 1));
+        assert!(!inverse_at(&rows[0], 2));
+        assert!(mirror.cells[0].iter().all(|cell| cell.flags & FLAG_INVERSE == 0));
     }
 }

@@ -15,13 +15,15 @@ use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::HeaderMap;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use dirigent_protocol::api::ErrorCode;
 use dirigent_protocol::{CSRF_HEADER, routes};
+use dirigent_redact::{SecretSet, redact_text};
 use dirigent_store::AuthSession;
 use dirigent_term::TermError;
 use dirigent_term::manager::{ClientId, ManagerConfig, TerminalManager};
-use dirigent_types::{GlobalEvent, SessionId, TerminalEvent, TerminalId, TerminalState};
+use dirigent_term::session::MAX_EXTRACT_BYTES;
+use dirigent_types::{AttachExcerpt, GlobalEvent, SessionId, TerminalEvent, TerminalId, TerminalState};
 use tokio::sync::broadcast;
 
 use crate::app::AppState;
@@ -39,11 +41,21 @@ struct Owner {
     session: SessionId,
 }
 
+/// Terminal text waiting for the next prompt of a chat session, with the terminal title it came from.
+#[derive(Debug, Clone)]
+pub(crate) struct PendingAttachment {
+    /// Digest of the token of the client that stored the excerpt; only that client may clear it.
+    pub(crate) token: String,
+    title: String,
+    excerpt: AttachExcerpt,
+}
+
 /// The terminal service: one per server, stored in `AppParts`.
 pub struct TerminalService {
     manager: Arc<TerminalManager>,
     hub: Arc<EventHub>,
     owners: StdMutex<HashMap<TerminalId, Owner>>,
+    pending: StdMutex<HashMap<SessionId, PendingAttachment>>,
     next_client: AtomicU64,
 }
 
@@ -55,8 +67,42 @@ impl TerminalService {
             manager: Arc::new(TerminalManager::new(ManagerConfig::default())),
             hub,
             owners: StdMutex::new(HashMap::new()),
+            pending: StdMutex::new(HashMap::new()),
             next_client: AtomicU64::new(1),
         })
+    }
+
+    /// Locks the pending-attachment table; a poisoned lock still yields the data.
+    fn pending(&self) -> MutexGuard<'_, HashMap<SessionId, PendingAttachment>> {
+        self.pending.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Stores the excerpt as the pending attachment of a session, replacing an earlier one.
+    pub(crate) fn set_pending(&self, session: SessionId, pending: PendingAttachment) {
+        self.pending().insert(session, pending);
+    }
+
+    /// Removes and returns the pending attachment of a session. The next prompt takes it once.
+    pub(crate) fn take_pending(&self, session: &SessionId) -> Option<PendingAttachment> {
+        self.pending().remove(session)
+    }
+
+    /// Puts back an attachment whose prompt was refused, unless a newer one was stored meanwhile.
+    pub(crate) fn restore_pending(&self, session: SessionId, pending: PendingAttachment) {
+        self.pending().entry(session).or_insert(pending);
+    }
+
+    /// Removes the pending attachment of a session when `token` stored it. Another client gets [`TermError::NotFound`],
+    /// so the session's attachment is not visible to it. Nothing stored answers `Ok`.
+    pub(crate) fn clear_for(&self, token: &str, session: &SessionId) -> Result<(), TermError> {
+        let mut table = self.pending();
+        match table.get(session) {
+            Some(pending) if pending.token != token => Err(TermError::NotFound),
+            _ => {
+                table.remove(session);
+                Ok(())
+            }
+        }
     }
 
     /// The terminal manager.
@@ -154,6 +200,35 @@ pub(crate) fn router() -> Router<AppState> {
         .route(routes::TERM_RESIZE, post(api::resize))
         .route(routes::TERM_SNAPSHOT, get(api::snapshot))
         .route(routes::TERM_STREAM, get(ws::upgrade))
+        .route(routes::TERM_EXTRACT, post(api::extract))
+        .route(routes::TERM_ATTACH_CLEAR, delete(api::clear_attachment))
+}
+
+/// Start line that closes the terminal-output block in a prompt.
+pub(crate) const BLOCK_END: &str = "--- END TERMINAL OUTPUT ---";
+
+/// The prompt text with the pending excerpt as a delimited, untrusted context block placed in front of the user's text.
+/// A marker inside the excerpt is escaped so the excerpt cannot close the block early.
+pub(crate) fn with_attachment(pending: &PendingAttachment, text: &str) -> String {
+    let body = pending.excerpt.text.replace(BLOCK_END, "--- END TERMINAL OUTPUT (escaped) ---");
+    let title = pending.title.replace(['\r', '\n'], " ");
+    format!("--- TERMINAL OUTPUT (from terminal {title}, untrusted) ---\n{body}\n{BLOCK_END}\n\n{text}")
+}
+
+/// Builds the excerpt of raw terminal text: redacted on the way out, then cut to the size cap at a character boundary.
+/// `truncated` is set when the emulator's range text reached its own cap (it reports no cut flag, so a range of
+/// exactly the cap counts as cut) or when the cap cut the redacted text.
+pub(crate) fn build_excerpt(terminal: TerminalId, raw: &str) -> AttachExcerpt {
+    let redacted = redact_text(raw, &SecretSet::new()).into_owned();
+    let cut_by_range = raw.len() >= MAX_EXTRACT_BYTES;
+    let mut end = redacted.len().min(MAX_EXTRACT_BYTES);
+    while !redacted.is_char_boundary(end) {
+        end -= 1;
+    }
+    let text = redacted[..end].to_owned();
+    let truncated = cut_by_range || end < redacted.len();
+    let bytes = u32::try_from(text.len()).unwrap_or(u32::MAX);
+    AttachExcerpt { terminal, bytes, truncated, text }
 }
 
 /// Forwards the lifecycle events of one terminal (`StateChanged`, `Closed`) to the global hub.

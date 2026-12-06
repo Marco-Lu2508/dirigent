@@ -4,7 +4,9 @@
 
 #![allow(dead_code)] // The wasm-only wiring and the create action are called from the browser build only.
 
+pub mod extract;
 pub mod grid;
+pub mod input;
 pub mod mirror;
 pub mod state;
 pub mod stream;
@@ -114,7 +116,7 @@ fn Screen(ctx: Ctx) -> impl IntoView {
         ctx.state.with(|s| {
             let id = s.terminals.tabs.active.clone()?;
             let entry = s.terminals.entries.get(&id)?;
-            Some(grid::grid_runs(&entry.mirror))
+            Some(grid::grid_runs_overlay(&entry.mirror, None))
         })
     };
     view! {

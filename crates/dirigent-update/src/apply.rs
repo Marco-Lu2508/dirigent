@@ -13,6 +13,7 @@ use crate::UpdateError;
 pub const STAGING_DIR: &str = ".dirigent-update-staging";
 
 /// Path of the kept previous binary for `current`.
+#[must_use]
 pub fn previous_path(current: &Path) -> PathBuf {
     let mut name = current.as_os_str().to_owned();
     name.push(".previous");

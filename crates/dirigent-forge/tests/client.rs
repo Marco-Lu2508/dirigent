@@ -181,7 +181,7 @@ async fn token_reaches_the_forge_and_never_the_logs() {
     assert!(!logged.contains(TOKEN), "token leaked into tracing: {logged}");
 }
 
-/// Test A of the send_json follow-up: the JSON body arrives intact on the first request and on the retried request after a 503.
+/// Test A of the `send_json` follow-up: the JSON body arrives intact on the first request and on the retried request after a 503.
 #[tokio::test]
 async fn json_body_is_resent_intact_on_retry() {
     let stub = Stub::start(vec![Canned::new(503, &[], ""), Canned::new(200, &[], "{}")]).await;
@@ -200,7 +200,7 @@ async fn json_body_is_resent_intact_on_retry() {
     }
 }
 
-/// Test B of the send_json follow-up: without a body, no body is sent and no Content-Type header is set.
+/// Test B of the `send_json` follow-up: without a body, no body is sent and no `Content-Type` header is set.
 #[tokio::test]
 async fn no_body_means_no_content_type() {
     let stub = Stub::start(vec![Canned::new(200, &[], "[]")]).await;
@@ -216,7 +216,7 @@ async fn no_body_means_no_content_type() {
     assert_eq!(stub.bodies(), vec![Vec::<u8>::new()]);
 }
 
-/// Test C of the send_json follow-up: a body over the 64 KiB limit is refused as malformed before any connection is opened.
+/// Test C of the `send_json` follow-up: a body over the 64 KiB limit is refused as malformed before any connection is opened.
 #[tokio::test]
 async fn oversize_body_is_refused_before_connecting() {
     let stub = Stub::start(vec![Canned::new(200, &[], "{}")]).await;
@@ -228,7 +228,7 @@ async fn oversize_body_is_refused_before_connecting() {
     assert_eq!(stub.request_count(), 0, "no connection may be opened");
 }
 
-/// Test D of the send_json follow-up: the token is sent to the configured host only. A URL on another origin is refused before any request,
+/// Test D of the `send_json` follow-up: the token is sent to the configured host only. A URL on another origin is refused before any request,
 /// so the token never leaves for it.
 #[tokio::test]
 async fn token_is_sent_only_to_the_configured_host() {

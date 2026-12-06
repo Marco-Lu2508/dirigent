@@ -1,4 +1,5 @@
 //! Acceptance tests of the signature, digest, host and version checks (plan P5 section PFP4, tests 1 to 3 and 5).
+#![allow(clippy::expect_used, clippy::unwrap_used)] // test code: a failed setup step should panic with its message
 
 mod support;
 

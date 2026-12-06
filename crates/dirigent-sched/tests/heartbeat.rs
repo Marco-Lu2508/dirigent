@@ -72,5 +72,5 @@ fn on_demand_and_paused_rows() {
     assert_eq!(merged.len(), 1);
     assert_eq!(merged[0].schedule, "on demand");
     assert!(merged[0].paused);
-    assert!(merged_rows(&[], &[], &[]).is_empty());
+    assert_eq!(merged_rows(&[], &[], &[]).len(), 0);
 }

@@ -6,8 +6,8 @@ mod support;
 use dirigent_protocol::routes;
 use dirigent_store::Store;
 use dirigent_types::{
-    AgentId, ExportFormat, MessageId, SessionEventKind, SessionId, SessionInfo, SessionState, ToolCall,
-    ToolCallId, ToolCallStatus, ToolKind, TranscriptItem,
+    AgentId, MessageId, SessionEventKind, SessionId, SessionInfo, SessionState, ToolCall, ToolCallId,
+    ToolCallStatus, ToolKind, TranscriptItem,
 };
 use serde_json::{Value, json};
 use support::{Client, TestServer};

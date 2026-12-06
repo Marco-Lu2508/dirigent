@@ -1,4 +1,5 @@
 //! Acceptance tests of the install, health check and rollback (plan P5 section PFP4, test 4 and rollback rules of D11).
+#![allow(clippy::expect_used, clippy::unwrap_used)] // test code: a failed setup step should panic with its message
 
 mod support;
 
@@ -37,7 +38,7 @@ fn failed_self_check_rolls_back() {
     let status = apply_binary(&current, &staged, &mut || false, Duration::from_millis(50)).expect("apply");
     match status {
         ApplyStatus::RolledBack { reason } => assert!(reason.contains("health check")),
-        other => panic!("expected RolledBack, got {other:?}"),
+        ApplyStatus::Applied => panic!("expected RolledBack, got Applied"),
     }
     assert_eq!(fs::read(&current).expect("read current"), OLD);
 }

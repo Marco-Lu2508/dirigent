@@ -55,7 +55,7 @@ fn count(fake: &FakeCdp, method: &str) -> usize {
     fake.received().iter().filter(|(m, _)| m == method).count()
 }
 
-/// Test 1: open_tab creates one target and attaches it with `flatten: true`.
+/// Test 1: `open_tab` creates one target and attaches it with `flatten: true`.
 #[tokio::test]
 async fn open_tab_creates_and_attaches_flattened() {
     let fake = fake();
@@ -69,7 +69,7 @@ async fn open_tab_creates_and_attaches_flattened() {
     assert_eq!(attach.1["targetId"], json!("target-1"));
 }
 
-/// Test 2: max_tabs_per_session + 1 opens: the last one returns TabLimit.
+/// Test 2: `max_tabs_per_session` + 1 opens: the last one returns `TabLimit`.
 #[tokio::test]
 async fn tab_limit_is_enforced_per_session() {
     let fake = fake();
@@ -143,7 +143,7 @@ async fn long_type_is_rejected_before_cdp() {
     assert_eq!(fake.received().len(), before);
 }
 
-/// Test 7: close_session closes each target once; a second call is a no-op.
+/// Test 7: `close_session` closes each target once; a second call is a no-op.
 #[tokio::test]
 async fn close_session_closes_each_target_once() {
     let fake = fake();

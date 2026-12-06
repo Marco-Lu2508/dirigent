@@ -14,9 +14,15 @@ use crate::manifest::{self, Manifest};
 pub const RELEASE_PUBLIC_KEY: [u8; 32] = [0u8; 32];
 
 /// Lowercase hex SHA-256 of `bytes`.
+#[must_use]
 pub fn sha256_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
     let digest = Sha256::digest(bytes);
-    digest.iter().map(|b| format!("{b:02x}")).collect()
+    digest.iter().fold(String::with_capacity(64), |mut out, byte| {
+        // Writing to a String cannot fail.
+        let _ = write!(out, "{byte:02x}");
+        out
+    })
 }
 
 /// Verifies the manifest signature against `key`, then parses the manifest. A bad signature never reaches the parser.

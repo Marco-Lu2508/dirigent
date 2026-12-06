@@ -46,7 +46,7 @@ pub fn apply_binary(
         if elapsed >= deadline {
             break;
         }
-        std::thread::sleep(PROBE_INTERVAL.min(deadline - elapsed));
+        std::thread::sleep(PROBE_INTERVAL.min(deadline.saturating_sub(elapsed)));
     }
     restore_previous(current)?;
     Ok(ApplyStatus::RolledBack {

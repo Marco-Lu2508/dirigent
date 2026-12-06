@@ -1,4 +1,5 @@
 //! Shared fixtures for the update tests. Keys are generated at run time; nothing here is a real release key.
+#![allow(dead_code, clippy::expect_used, clippy::unwrap_used)] // each test binary uses a different part of the fixtures
 
 use dirigent_update::manifest::Manifest;
 use dirigent_update::verify::sha256_hex;
@@ -36,7 +37,7 @@ pub fn release(key: &KeyPair, version: &str, artifact: &[u8]) -> Release {
     };
     let manifest_bytes = serde_json::to_vec(&manifest).expect("manifest serialises");
     let signature = sign(&key.sk, &manifest_bytes);
-    Release { manifest_bytes, signature, artifact: artifact.to_vec(), public: key.pk.clone() }
+    Release { manifest_bytes, signature, artifact: artifact.to_vec(), public: key.pk }
 }
 
 /// Flips the lowest bit of the byte at `index`. `index` must be inside `bytes`.

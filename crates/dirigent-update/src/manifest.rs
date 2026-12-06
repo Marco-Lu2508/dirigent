@@ -41,6 +41,7 @@ pub fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>, UpdateErro
 }
 
 /// Splits an `https://` URL into its host, without userinfo, port or brackets. `None` for any other URL.
+#[must_use]
 pub fn host_of(url: &str) -> Option<String> {
     let rest = url.strip_prefix("https://")?;
     let authority = rest.split(['/', '?', '#']).next()?;

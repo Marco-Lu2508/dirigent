@@ -134,7 +134,7 @@ impl ExportStore {
         let Some(path) = self.take_grant(token) else {
             return Ok(None);
         };
-        let file_name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let file_name = path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned());
         let content_type = content_type_for(&file_name);
         match std::fs::read(&path) {
             Ok(bytes) => Ok(Some(RedeemedFile { bytes, content_type, file_name })),

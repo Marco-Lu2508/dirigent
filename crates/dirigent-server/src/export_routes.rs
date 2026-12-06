@@ -104,7 +104,7 @@ pub async fn download(
     *response.status_mut() = StatusCode::OK;
     response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(file.content_type));
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    if file.file_name.ends_with(".md") {
+    if std::path::Path::new(&file.file_name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("md")) {
         // The name is digits plus ".md" (see `ExportStore::store`), so the header value is always valid ASCII.
         if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{}\"", file.file_name)) {
             response.headers_mut().insert(header::CONTENT_DISPOSITION, value);

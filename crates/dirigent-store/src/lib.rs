@@ -10,6 +10,7 @@ pub mod catalog;
 mod chat;
 mod error;
 mod events;
+pub mod forge_accounts;
 mod migrations;
 pub mod orch;
 pub mod projects;

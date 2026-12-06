@@ -1,0 +1,4 @@
+{
+  "message": "The merge conflicts with the target branch",
+  "url": "https://gitea.example.org/api/v1/repos/example-org/example-repo/pulls/21/merge"
+}

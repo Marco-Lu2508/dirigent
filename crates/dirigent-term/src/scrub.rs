@@ -8,6 +8,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dirigent_redact::{SecretError, SecretSet, redact_text};
 
+use crate::env::scrubbed_env;
+
 /// Shared, thread-safe set of exact secret values for output redaction.
 #[derive(Debug, Default)]
 pub struct ScrubRegistry {
@@ -58,6 +60,13 @@ impl ScrubRegistry {
     #[must_use]
     pub fn snapshot(&self) -> SecretSet {
         self.lock().clone()
+    }
+
+    /// Builds the child environment with [`scrubbed_env`]; values dropped by the denylist are registered here.
+    #[must_use]
+    pub fn scrub_env(&self, host: &[(String, String)], extra: &[(String, String)]) -> Vec<(String, String)> {
+        let mut guard = self.lock();
+        scrubbed_env(host, extra, &mut guard)
     }
 
     /// Locks the set. A poisoned lock still yields the data: a panic in another thread must not

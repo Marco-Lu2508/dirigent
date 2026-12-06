@@ -20,6 +20,9 @@ pub enum TermError {
     /// The session is not running.
     #[error("session is not running")]
     NotRunning,
+    /// The terminal does not exist or belongs to another session. Both cases look the same to the caller.
+    #[error("terminal not found")]
+    NotFound,
     /// An I/O error on the PTY or the file system.
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),

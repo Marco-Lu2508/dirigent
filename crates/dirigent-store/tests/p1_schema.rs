@@ -87,7 +87,7 @@ fn fresh_database_is_version_two_with_all_tables() {
     let _store = Store::open(&path).expect("open");
     let conn = raw(&path);
 
-    assert_eq!(schema_version(&conn), 3);
+    assert_eq!(schema_version(&conn), 4);
     for table in ["projects", "project_scripts", "queue_items", "attachments", "attachment_refs"] {
         assert!(table_exists(&conn, table), "missing table {table}");
     }
@@ -132,7 +132,7 @@ fn p0_database_upgrades_and_keeps_rows() {
 
     let _store = Store::open(&path).expect("upgrade P0 database");
     let conn = raw(&path);
-    assert_eq!(schema_version(&conn), 3);
+    assert_eq!(schema_version(&conn), 4);
 
     let (title, title_source, queue_paused, activity_unhandled): (String, String, i64, i64) = conn
         .query_row(
@@ -229,13 +229,13 @@ fn reopen_is_idempotent_and_newer_schema_is_refused() {
     }
     let conn = raw(&path);
     let rows: i64 = conn.query_row("SELECT COUNT(*) FROM schema_version", [], |r| r.get(0)).expect("rows");
-    assert_eq!(rows, 3, "each migration recorded once");
-    conn.execute("INSERT INTO schema_version (version) VALUES (4)", []).expect("simulate v4");
+    assert_eq!(rows, 4, "each migration recorded once");
+    conn.execute("INSERT INTO schema_version (version) VALUES (5)", []).expect("simulate v5");
     drop(conn);
 
     match Store::open(&path) {
-        Err(StoreError::SchemaTooNew { found: 4, supported: 3 }) => {}
+        Err(StoreError::SchemaTooNew { found: 5, supported: 4 }) => {}
         Err(other) => panic!("expected SchemaTooNew, got {other:?}"),
-        Ok(_) => panic!("database at version 4 must not open"),
+        Ok(_) => panic!("database at version 5 must not open"),
     }
 }

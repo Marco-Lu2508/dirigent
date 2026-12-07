@@ -105,8 +105,11 @@ mod tests {
     #[test]
     fn client_messages_have_the_server_shape() {
         let tab = TabId::new("t1");
-        assert_eq!(subscribe_text(&tab), r#"{"tab":"t1","type":"browser.subscribe"}"#);
-        assert_eq!(unsubscribe_text(&tab), r#"{"tab":"t1","type":"browser.unsubscribe"}"#);
+        // Compared as values: the key order of the serialised text is not part of the wire contract.
+        let subscribe: Value = serde_json::from_str(&subscribe_text(&tab)).expect("json");
+        assert_eq!(subscribe, serde_json::json!({ "type": "browser.subscribe", "tab": "t1" }));
+        let unsubscribe: Value = serde_json::from_str(&unsubscribe_text(&tab)).expect("json");
+        assert_eq!(unsubscribe, serde_json::json!({ "type": "browser.unsubscribe", "tab": "t1" }));
         let text = input_text(&tab, &BrowserAction::Click { x: 1.5, y: 2.0 });
         let value: Value = serde_json::from_str(&text).expect("json");
         assert_eq!(value["type"], "browser.input");

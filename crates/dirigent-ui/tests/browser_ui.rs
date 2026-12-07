@@ -141,7 +141,8 @@ fn annotation_draft_limits() {
 #[test]
 fn wire_messages_match_the_server_shape() {
     let tab = TabId::new("t1");
-    assert_eq!(wire::subscribe_text(&tab), r#"{"tab":"t1","type":"browser.subscribe"}"#);
+    let subscribe: serde_json::Value = serde_json::from_str(&wire::subscribe_text(&tab)).unwrap();
+    assert_eq!(subscribe, serde_json::json!({ "type": "browser.subscribe", "tab": "t1" }));
     let text = wire::input_text(&tab, &BrowserAction::Scroll { dy: -40 });
     assert!(text.contains(r#""kind":"scroll""#));
     assert_eq!(wire::tab_path("/x/{tab}/share", &TabId::new("../bad")), None);

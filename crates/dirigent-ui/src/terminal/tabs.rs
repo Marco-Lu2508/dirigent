@@ -3,6 +3,43 @@
 
 use dirigent_types::TerminalId;
 
+/// What a tab shows. The kind decides what the pane may do with the terminal.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TabKind {
+    /// A shell of this client: keys, paste, resize, attach and close go to the server.
+    #[default]
+    Shell,
+    /// The terminal of a script run: the server owns it and lets this client read it only. The pane renders output and
+    /// attaches no input listeners; resize, attach and close never reach the server (they would answer 404).
+    Script,
+}
+
+impl TabKind {
+    /// Whether the client may write to the terminal of this kind: type, paste, resize, extract, close.
+    #[must_use]
+    pub fn writable(self) -> bool {
+        self == Self::Shell
+    }
+}
+
+/// What closing a tab does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClosePlan {
+    /// Ask the server to close the terminal, then drop the tab.
+    Server,
+    /// Drop the tab only: the terminal is not the client's to close.
+    TabOnly,
+}
+
+/// How a tab of `kind` closes. An unknown tab (`None`) goes to the server, which answers 404 for a stale id.
+#[must_use]
+pub fn close_plan(kind: Option<TabKind>) -> ClosePlan {
+    match kind {
+        Some(TabKind::Script) => ClosePlan::TabOnly,
+        Some(TabKind::Shell) | None => ClosePlan::Server,
+    }
+}
+
 /// One tab: a terminal and the label shown for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tab {
@@ -10,6 +47,8 @@ pub struct Tab {
     pub id: TerminalId,
     /// Label shown in the tab bar.
     pub title: String,
+    /// Shell or script run.
+    pub kind: TabKind,
 }
 
 /// The tabs of the panel and the active one.
@@ -24,10 +63,32 @@ pub struct Tabs {
 impl Tabs {
     /// Adds a tab at the end and makes it active. An existing id is not added twice; it is activated instead.
     pub fn add(&mut self, id: TerminalId, title: String) {
+        self.add_kind(id, title, TabKind::Shell);
+    }
+
+    /// Adds a read-only tab for the terminal of a script run, titled with the script name, and makes it active. An
+    /// existing tab keeps its kind and is only activated.
+    pub fn add_script(&mut self, id: TerminalId, title: String) {
+        self.add_kind(id, title, TabKind::Script);
+    }
+
+    fn add_kind(&mut self, id: TerminalId, title: String, kind: TabKind) {
         if !self.items.iter().any(|tab| tab.id == id) {
-            self.items.push(Tab { id: id.clone(), title });
+            self.items.push(Tab { id: id.clone(), title, kind });
         }
         self.active = Some(id);
+    }
+
+    /// The kind of the tab of `id`; `None` when there is no such tab.
+    #[must_use]
+    pub fn kind_of(&self, id: &TerminalId) -> Option<TabKind> {
+        self.items.iter().find(|tab| &tab.id == id).map(|tab| tab.kind)
+    }
+
+    /// Whether the active tab accepts input. `false` for a script tab and when nothing is active.
+    #[must_use]
+    pub fn active_writable(&self) -> bool {
+        self.active.as_ref().and_then(|id| self.kind_of(id)).is_some_and(TabKind::writable)
     }
 
     /// Changes the label of a tab. Unknown ids are ignored. Returns whether a tab changed.

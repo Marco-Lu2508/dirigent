@@ -219,7 +219,7 @@ pub fn save_script(
     });
 }
 
-/// Starts a saved script and selects its run in the output pane. Output arrives as `ScriptRunEvent`s.
+/// Starts a saved script, selects its run and opens its terminal in a read-only tab. Output arrives as `ScriptRunEvent`s.
 pub fn run_script(
     ctx: Ctx,
     selected: RwSignal<Option<ScriptRunId>>,
@@ -230,7 +230,10 @@ pub fn run_script(
         let token = csrf(ctx);
         let body = ScriptRef { project_id, script_id };
         match post::<_, ScriptRun>(routes::SCRIPT_RUN, Some(token.as_str()), &body).await {
-            Ok(run) => selected.set(Some(run.id)),
+            Ok(run) => {
+                selected.set(Some(run.id.clone()));
+                crate::terminal::script::open_run(ctx, &run);
+            }
             Err(err) => report(ctx, &err),
         }
     });

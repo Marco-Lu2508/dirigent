@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{AgentId, ProjectId, ScriptId, ScriptRunId};
+use crate::terminal::TerminalId;
 
 /// What a project script is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +96,11 @@ pub struct ScriptRun {
     pub exit_code: Option<i32>,
     /// Bytes of output produced so far (decoded text); the next chunk starts at this offset.
     pub output_len: u64,
+    /// The server-side terminal the run executes in, while the server holds it. Any paired client may read it (stream
+    /// and snapshot) but not write to it. Absent when the terminal could not be created, and for a run restored after
+    /// a restart (runs are not persisted, so there is none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal_id: Option<TerminalId>,
 }
 
 /// A change of a script run, broadcast as `GlobalEvent::ScriptRun`.

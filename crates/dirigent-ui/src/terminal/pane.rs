@@ -1,6 +1,7 @@
 //! The screen of the active terminal with its DOM listeners: keys, paste, copy, IME composition, mouse selection and the
 //! resize observer. Every decision is made by a pure helper (`keys.rs`, `input.rs`, `pointer.rs`, `geometry.rs`,
-//! `queue.rs`, `resize.rs`); this file reads events and calls them. It is not executed in a browser (no browser on the
+//! `queue.rs`, `resize.rs`); this file reads events and calls them. A script tab (`TabKind::Script`) gets no input
+//! element and no key or paste listener: it shows output and allows selecting and copying only. It is not executed in a browser (no browser on the
 //! build host) and compiles under the wasm32 clippy run only. Terminal text reaches the screen only as text nodes
 //! through `grid_runs_overlay`; nothing here sets inner HTML.
 
@@ -143,6 +144,8 @@ pub fn Viewport(ctx: Ctx, selection: RwSignal<Option<Selection>>, notice: RwSign
         }
     };
 
+    // The tab of a script run is read-only: no textarea, no key, paste or composition listeners.
+    let writable = move || ctx.state.with(|s| s.terminals.tabs.active_writable());
     let on_pointerdown = move |ev: PointerEvent| {
         if ev.button() != 0 {
             return;
@@ -150,6 +153,9 @@ pub fn Viewport(ctx: Ctx, selection: RwSignal<Option<Selection>>, notice: RwSign
         ev.prevent_default();
         if let Some(area) = ime.get_untracked() {
             let _ = area.focus();
+        } else if let Some(element) = viewport.get_untracked() {
+            // A script tab has no input element: the viewport itself takes the focus so that copy works.
+            let _ = element.focus();
         }
         let Some(id) = active_id(ctx) else {
             return;
@@ -190,6 +196,8 @@ pub fn Viewport(ctx: Ctx, selection: RwSignal<Option<Selection>>, notice: RwSign
             role="group"
             aria-label="Terminal screen"
             node_ref=viewport
+            tabindex="0"
+            on:copy=on_copy
             on:pointerdown=on_pointerdown
             on:pointermove=on_pointermove
             on:pointerup=on_pointerend
@@ -198,30 +206,31 @@ pub fn Viewport(ctx: Ctx, selection: RwSignal<Option<Selection>>, notice: RwSign
             <span class="terminal-probe" node_ref=probe aria-hidden="true">
                 "0000000000"
             </span>
-            <textarea
-                class="terminal-ime"
-                node_ref=ime
-                aria-label="Terminal input"
-                autocapitalize="off"
-                autocomplete="off"
-                spellcheck="false"
-                on:keydown=on_keydown
-                on:paste=on_paste
-                on:copy=on_copy
-                on:input=on_input
-                on:compositionstart=move |_: CompositionEvent| {
-                    compose(ImeEvent::Start);
-                }
-                on:compositionupdate=move |ev: CompositionEvent| {
-                    compose(ImeEvent::Update(ev.data().unwrap_or_default()));
-                }
-                on:compositionend=move |ev: CompositionEvent| {
-                    if let Some(text) = compose(ImeEvent::End(ev.data().unwrap_or_default())) {
-                        send(committed_bytes(&text));
+            <Show when=writable>
+                <textarea
+                    class="terminal-ime"
+                    node_ref=ime
+                    aria-label="Terminal input"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    spellcheck="false"
+                    on:keydown=on_keydown
+                    on:paste=on_paste
+                    on:input=on_input
+                    on:compositionstart=move |_: CompositionEvent| {
+                        compose(ImeEvent::Start);
                     }
-                    clear_ime();
-                }
-            ></textarea>
+                    on:compositionupdate=move |ev: CompositionEvent| {
+                        compose(ImeEvent::Update(ev.data().unwrap_or_default()));
+                    }
+                    on:compositionend=move |ev: CompositionEvent| {
+                        if let Some(text) = compose(ImeEvent::End(ev.data().unwrap_or_default())) {
+                            send(committed_bytes(&text));
+                        }
+                        clear_ime();
+                    }
+                ></textarea>
+            </Show>
             <Grid ctx=ctx selection=selection />
         </div>
     }

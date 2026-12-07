@@ -16,6 +16,7 @@ use super::body::{attach_clear_path, close_path, extract_path, input_body, input
 use super::extract::{attach_notice, extract_request};
 use super::grid::Selection;
 use super::queue::{InputQueue, Push, dropped_notice};
+use super::tabs::{ClosePlan, close_plan};
 use super::wire;
 use crate::api::{CommandError, post, post_empty};
 use crate::app::Ctx;
@@ -84,7 +85,13 @@ pub fn send_resize(ctx: Ctx, id: TerminalId, size: TermSize) {
 }
 
 /// Closes a terminal on the server and drops its tab. The server's own `Closed` event then finds nothing left to do.
+/// The tab of a script run is only dropped here: the run's terminal belongs to the server (a close would answer 404)
+/// and the run is stopped through the script stop route.
 pub fn close_terminal(ctx: Ctx, id: TerminalId) {
+    if close_plan(ctx.state.with_untracked(|s| s.terminals.tabs.kind_of(&id))) == ClosePlan::TabOnly {
+        ctx.state.update(|s| s.terminals.apply_event(&TerminalEvent::Closed(id)));
+        return;
+    }
     spawn_local(async move {
         match delete(ctx, &close_path(&id)).await {
             Ok(()) => ctx.state.update(|s| s.terminals.apply_event(&TerminalEvent::Closed(id))),

@@ -61,6 +61,10 @@ pub fn schedule_resize(
     viewport: NodeRef<html::Div>,
     probe: NodeRef<html::Span>,
 ) {
+    // A script terminal is read-only: the client does not resize it (the server would answer 404).
+    if !ctx.state.with_untracked(|s| s.terminals.tabs.active_writable()) {
+        return;
+    }
     let Some(size) = fitting_size(viewport, probe) else {
         return;
     };

@@ -68,6 +68,23 @@ fn terminal_event_frame_matches_golden() {
     );
 }
 
+/// TERMW2: a script run carries the id of its terminal; a run without one omits the field.
+#[test]
+fn script_run_matches_golden() {
+    check::<ScriptRun>("script_run.json", include_str!("golden_term/script_run.json"));
+    let with: ScriptRun = serde_json::from_str(include_str!("golden_term/script_run.json")).expect("decodes");
+    assert_eq!(with.terminal_id, Some(TerminalId::new("t1")));
+}
+
+#[test]
+fn script_run_without_terminal_matches_golden() {
+    let text = include_str!("golden_term/script_run_no_terminal.json");
+    check::<ScriptRun>("script_run_no_terminal.json", text);
+    assert!(!text.contains("terminal_id"), "an absent terminal id is skipped on the wire");
+    let run: ScriptRun = serde_json::from_str(text).expect("decodes");
+    assert_eq!(run.terminal_id, None);
+}
+
 /// Every file in `tests/golden_term/` is named by one of the tests above.
 #[test]
 fn every_golden_file_is_covered() {
@@ -81,6 +98,8 @@ fn every_golden_file_is_covered() {
         "layout_state_nested.json",
         "attach_excerpt.json",
         "terminal_event_frame.json",
+        "script_run.json",
+        "script_run_no_terminal.json",
     ];
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden_term");
     let mut found: Vec<String> = std::fs::read_dir(&dir)

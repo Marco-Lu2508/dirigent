@@ -13,10 +13,12 @@ pub const TERM_CLOSE: &str = "/api/v1/terminals/{id}";
 pub const TERM_INPUT: &str = "/api/v1/terminals/{id}/input";
 /// Resize a terminal. Body: [`dirigent_types::TermSize`] (1..=500 each). Response: 204.
 pub const TERM_RESIZE: &str = "/api/v1/terminals/{id}/resize";
-/// Full visible screen. Body: none (GET). Response: [`dirigent_types::TermSnapshot`].
+/// Full visible screen. Body: none (GET). Response: [`dirigent_types::TermSnapshot`]. Readable by any paired client
+/// for a script terminal (`ScriptRun::terminal_id`); every other route on a script terminal answers 404.
 pub const TERM_SNAPSHOT: &str = "/api/v1/terminals/{id}/snapshot";
 /// Screen-diff stream (WebSocket; query `since=<seq>`, authenticated before upgrade). Server sends
-/// [`dirigent_types::TermFrame`] or [`dirigent_types::TermSnapshot`]; client sends [`crate::api::TermAck`].
+/// [`dirigent_types::TermFrame`] or [`dirigent_types::TermSnapshot`]; client sends [`crate::api::TermAck`]. Like the
+/// snapshot, readable by any paired client for a script terminal.
 pub const TERM_STREAM: &str = "/api/v1/terminals/{id}/stream";
 /// Extract a selected range and store it as the session's pending attachment. Body: [`crate::api::TermExtract`].
 /// Response: [`dirigent_types::AttachExcerpt`].

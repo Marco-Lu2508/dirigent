@@ -103,7 +103,7 @@ impl ScriptRunner {
             return Err(HttpError::new(ErrorCode::Conflict, "too many script runs are running"));
         }
         let id = ScriptRunId::new(uuid::Uuid::now_v7().to_string());
-        let info = ScriptRun {
+        let mut info = ScriptRun {
             id: id.clone(),
             project_id: project.id.clone(),
             script_id: script.id.clone(),
@@ -113,11 +113,13 @@ impl ScriptRunner {
             ended_at_ms: None,
             exit_code: None,
             output_len: 0,
+            terminal_id: None,
         };
-        shared.hub.publish_global(GlobalEvent::ScriptRun(ScriptRunEvent::Started(info.clone())));
         let session = script_session(&project.id);
 
+        // The terminal is made before `Started` is published, so the event already carries its id.
         let Ok(term) = start_script_terminal(&shared.terminals, project, script, container) else {
+            shared.hub.publish_global(GlobalEvent::ScriptRun(ScriptRunEvent::Started(info.clone())));
             let mut failed = info;
             failed.status = ScriptRunStatus::Failed;
             failed.ended_at_ms = Some(now_ms());
@@ -133,6 +135,8 @@ impl ScriptRunner {
             prune_ended(&mut runs, &project.id);
             return Ok(failed);
         };
+        info.terminal_id = Some(term.id.clone());
+        shared.hub.publish_global(GlobalEvent::ScriptRun(ScriptRunEvent::Started(info.clone())));
         let entry = Run {
             info: info.clone(),
             output: OutputBuffer::default(),

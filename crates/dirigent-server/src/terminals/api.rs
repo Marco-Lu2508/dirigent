@@ -168,7 +168,9 @@ pub(crate) async fn snapshot(
     axum::Extension(auth): axum::Extension<AuthSession>,
     Path(id): Path<String>,
 ) -> Result<Json<TermSnapshot>, HttpError> {
-    let (id, session) = owned(&state, &auth, &id)?;
+    // Read access: a script terminal may be read by any paired client (`lookup_read`).
+    let id = TerminalId::new(id);
+    let session = state.terminals.lookup_read(&auth.token_hash, &id).map_err(map_err)?;
     state.terminals.manager().snapshot(&session, &id).await.map(Json).map_err(map_err)
 }
 

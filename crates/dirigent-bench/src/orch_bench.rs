@@ -166,12 +166,25 @@ pub async fn progress_path(events: usize) -> anyhow::Result<OrchRow> {
     let mut samples = Vec::with_capacity(events);
     for n in 0..events {
         let state = if n % 2 == 0 { SessionState::Running } else { SessionState::AwaitingInput };
-        let sent = Instant::now();
-        child.send(SessionEventKind::StateChanged(state)).await.context("the child channel closed")?;
-        let observed = next_progress(&mut rig.published, &id).await?;
-        samples.push(progress_sample_ms(sent, observed));
+        let send = async {
+            child.send(SessionEventKind::StateChanged(state)).await.context("the child channel closed")
+        };
+        samples.push(time_progress(send, &mut rig.published, &id).await?);
     }
     Ok(row("progress_path", samples))
+}
+
+/// One `progress_path` sample in milliseconds: the clock starts before the child's `send` and stops when the progress
+/// event of `id` is observed on the parent's channel.
+async fn time_progress(
+    send: impl std::future::Future<Output = anyhow::Result<()>>,
+    rx: &mut mpsc::Receiver<Published>,
+    id: &DelegationId,
+) -> anyhow::Result<f64> {
+    let sent = Instant::now();
+    send.await?;
+    let observed = next_progress(rx, id).await?;
+    Ok(progress_sample_ms(sent, observed))
 }
 
 /// Waits for the next progress event of delegation `id` and returns the instant it was received.
@@ -372,6 +385,32 @@ mod tests {
         let observed = sent + Duration::from_millis(40);
         let ms = progress_sample_ms(sent, observed);
         assert!((ms - 40.0).abs() < 0.001, "reported {ms} ms");
+    }
+
+    #[tokio::test]
+    async fn time_progress_reports_the_delay_from_the_child_send() {
+        // The event reaches the parent's channel 40 ms after the child's send; the sample must read at least 40 ms.
+        // Timed from the parent's receive it would read about 0 ms.
+        let id = DelegationId::new("d1");
+        let (tx, mut rx) = mpsc::channel(4);
+        let progress = OrchEvent::DelegationProgress {
+            delegation: id.clone(),
+            progress: dirigent_types::DelegationProgress {
+                status: SessionState::Running,
+                turns: 0,
+                last_message_excerpt: None,
+                updated_at_ms: 1,
+            },
+        };
+        let send = async move {
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                let _ = tx.send(Published::Progress(SessionId::new("parent"), progress)).await;
+            });
+            Ok(())
+        };
+        let ms = time_progress(send, &mut rx, &id).await.unwrap();
+        assert!((40.0..2000.0).contains(&ms), "reported {ms} ms, expected the 40 ms delay");
     }
 
     #[test]

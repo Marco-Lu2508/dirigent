@@ -17,6 +17,7 @@ use tokio::task::JoinHandle;
 use crate::SchedError;
 use crate::cron;
 use crate::crud::AutomationPage;
+use crate::history::{Page, Run, list_runs};
 use crate::runner;
 use crate::store::AutomationStore;
 
@@ -182,6 +183,21 @@ impl Scheduler {
     /// [`SchedError::NotFound`] if no automation has the id; store errors otherwise.
     pub async fn run_now(&self, id: &str) -> Result<String, SchedError> {
         self.runner().run_now(id).await
+    }
+
+    /// One page of the run history of an automation, newest fire first (see [`crate::history::list_runs`]).
+    ///
+    /// # Errors
+    ///
+    /// [`SchedError::NotFound`] if no automation has the id; [`SchedError::InvalidAutomation`] for a page size out of
+    /// range; store errors otherwise.
+    pub async fn runs(&self, id: &str, cursor: Option<i64>, limit: usize) -> Result<Page<Run>, SchedError> {
+        self.store.get(id).await?;
+        let store = self.store.clone();
+        let id = id.to_owned();
+        tokio::task::spawn_blocking(move || list_runs(&store, &id, cursor, limit)).await.map_err(|err| {
+            SchedError::Store(dirigent_store::StoreError::Rejected(format!("background task failed: {err}")))
+        })?
     }
 
     fn runner(&self) -> runner::Scheduler {

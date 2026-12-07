@@ -55,6 +55,8 @@ pub struct TestOptions {
     pub clock: Option<Arc<dyn dirigent_sched::scheduler::WallClock>>,
     /// Sender of the push notifier. `None` is the HTTP sender.
     pub push_sender: Option<Arc<dyn dirigent_sched::notify::PushSender>>,
+    /// Resolver of push endpoint host names. `None` is the system resolver; a test passes a fixed one.
+    pub resolver: Option<Arc<dyn dirigent_sched::notify::Resolver>>,
 }
 
 impl TestOptions {
@@ -69,6 +71,12 @@ impl TestOptions {
     #[must_use]
     pub fn with_push_sender(mut self, sender: Arc<dyn dirigent_sched::notify::PushSender>) -> Self {
         self.push_sender = Some(sender);
+        self
+    }
+    /// Sets the push address resolver (see the `resolver` field).
+    #[must_use]
+    pub fn with_resolver(mut self, resolver: Arc<dyn dirigent_sched::notify::Resolver>) -> Self {
+        self.resolver = Some(resolver);
         self
     }
 }
@@ -123,7 +131,11 @@ impl TestServer {
             vec![MockDriver::new("mock", true).arc(), MockDriver::new("broken", false).arc()]
         });
         let capabilities = options.capabilities.unwrap_or_default();
-        let seams = dirigent_server::app::Seams { clock: options.clock, push_sender: options.push_sender };
+        let seams = dirigent_server::app::Seams {
+            clock: options.clock,
+            push_sender: options.push_sender,
+            resolver: options.resolver,
+        };
         let state = AppState::new_with_seams(config, store, agents, capabilities, seams);
         let hub = Arc::clone(&state.hub);
         let history = Arc::clone(&state.history);

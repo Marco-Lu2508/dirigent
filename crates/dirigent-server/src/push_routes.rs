@@ -106,7 +106,8 @@ pub(crate) fn router() -> Router<AppState> {
         .route(routes::PUSH_VAPID_PUBLIC_KEY, get(vapid_public_key))
 }
 
-/// Opens the notifier on the server's database and data directory with the system resolver.
+/// Opens the notifier on the server's database and data directory. Push endpoints are checked with `resolver` (the
+/// system resolver in production, a fixed answer in tests).
 ///
 /// # Errors
 ///
@@ -115,9 +116,9 @@ pub(crate) fn open_notifier(
     data_dir: &std::path::Path,
     db: &std::path::Path,
     sender: Option<std::sync::Arc<dyn dirigent_sched::notify::PushSender>>,
+    resolver: std::sync::Arc<dyn dirigent_sched::notify::Resolver>,
 ) -> Result<std::sync::Arc<dirigent_sched::notify::Notifier>, dirigent_sched::SchedError> {
-    use dirigent_sched::notify::{Notifier, Resolver, SubscriptionStore, SystemResolver, ensure_vapid};
-    let resolver: std::sync::Arc<dyn Resolver> = std::sync::Arc::new(SystemResolver);
+    use dirigent_sched::notify::{Notifier, SubscriptionStore, ensure_vapid};
     let Some(sender) = sender else {
         return Notifier::open(db, data_dir, resolver).map(std::sync::Arc::new);
     };

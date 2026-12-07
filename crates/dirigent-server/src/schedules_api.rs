@@ -13,8 +13,8 @@ use axum::{Json, Router};
 use dirigent_drivers::AgentDriver;
 use dirigent_protocol::CSRF_HEADER;
 use dirigent_protocol::api::{
-    AutomationListResponse, AutomationPreviewResponse, AutomationRunResponse, ErrorCode,
-    ScheduleListResponse, ScheduleSourceError,
+    AutomationListResponse, AutomationPreviewResponse, AutomationRun, AutomationRunResponse,
+    AutomationRunsResponse, ErrorCode, ScheduleListResponse, ScheduleSourceError,
 };
 use dirigent_protocol::routes;
 use dirigent_sched::SchedError;
@@ -84,8 +84,8 @@ fn scheduler(state: &AppState) -> Result<Arc<Scheduler>, HttpError> {
     state.sched.clone().ok_or_else(|| HttpError::new(ErrorCode::Internal, "scheduler is not available"))
 }
 
-/// CSRF check for a mutating route the guard does not cover (`DELETE`). Compared in constant time.
-fn check_csrf(headers: &HeaderMap, auth: &AuthSession) -> Result<(), HttpError> {
+/// CSRF check for a mutating route the guard does not cover (`DELETE`, `PUT`). Compared in constant time.
+pub(crate) fn check_csrf(headers: &HeaderMap, auth: &AuthSession) -> Result<(), HttpError> {
     let supplied = headers.get(CSRF_HEADER).and_then(|v| v.to_str().ok()).unwrap_or_default();
     if !supplied.is_empty() && constant_time_eq(supplied, &auth.csrf_token) {
         Ok(())
@@ -160,6 +160,43 @@ async fn remove(
     check_csrf(&headers, &auth)?;
     scheduler(&state)?.delete(&id).await.map_err(sched_error)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Query of `GET automations/{id}/runs`.
+#[derive(Debug, Deserialize)]
+struct RunsQuery {
+    /// Fire instant in Unix milliseconds after which the page starts (the `nextCursor` of the previous page).
+    cursor: Option<i64>,
+    /// Page size, 1 to 100.
+    limit: Option<usize>,
+}
+
+/// Maps a stored run to its client body.
+#[allow(clippy::redundant_closure_for_method_calls)]
+fn run_body(run: dirigent_sched::history::Run) -> AutomationRun {
+    AutomationRun {
+        id: run.id,
+        automation_id: run.automation_id,
+        fire_at_utc: run.fire_at.to_rfc3339(),
+        state: run.state,
+        started_at_utc: run.started_at.to_rfc3339(),
+        finished_at_utc: run.finished_at.map(|at| at.to_rfc3339()),
+        error: run.error,
+    }
+}
+
+/// `GET automations/{id}/runs`: one bounded page of the run history, newest fire first. An unknown automation is 404.
+async fn runs(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<RunsQuery>,
+) -> Result<Json<AutomationRunsResponse>, HttpError> {
+    let limit = query.limit.unwrap_or(dirigent_sched::history::LIMIT_DEFAULT);
+    let page = scheduler(&state)?.runs(&id, query.cursor, limit).await.map_err(sched_error)?;
+    Ok(Json(AutomationRunsResponse {
+        items: page.items.into_iter().map(run_body).collect(),
+        next_cursor: page.next_cursor,
+    }))
 }
 
 /// `POST automations/{id}/pause`.
@@ -281,6 +318,7 @@ pub(crate) fn router() -> Router<AppState> {
         .route(routes::AUTOMATION_PAUSE, post(pause))
         .route(routes::AUTOMATION_RESUME, post(resume))
         .route(routes::AUTOMATION_RUN, post(run_now))
+        .route(routes::AUTOMATION_RUNS, get(runs))
         .route(routes::AUTOMATION_PREVIEW, get(preview))
         .route(routes::SCHEDULES, get(schedules))
 }

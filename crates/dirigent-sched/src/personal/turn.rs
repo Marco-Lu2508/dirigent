@@ -169,10 +169,23 @@ pub async fn compact(
     driver: &dyn AgentDriver,
     agent: &PersonalAgent,
 ) -> Result<MemoryFile, SchedError> {
+    compact_entry(store, driver, agent).await.map(|(memory, _)| memory)
+}
+
+/// Like [`compact`], and also returns the `summary` timeline entry that names the memory file.
+///
+/// # Errors
+///
+/// Fails with [`SchedError::Driver`] if the brain fails, or with a store or filesystem error.
+pub async fn compact_entry(
+    store: &PersonalStore,
+    driver: &dyn AgentDriver,
+    agent: &PersonalAgent,
+) -> Result<(MemoryFile, TimelineEntry), SchedError> {
     let raw = ask(driver, &agent.brain, store.data_root(), COMPACTION_PROMPT).await?;
     let memory = store.write_memory(&agent.id, &truncate_reply(&raw))?;
-    store.append(&agent.id, Kind::Summary, &memory.id)?;
-    Ok(memory)
+    let entry = store.append(&agent.id, Kind::Summary, &memory.id)?;
+    Ok((memory, entry))
 }
 
 /// Starts a session of the brain, sends one prompt, returns the reply text and closes the session.

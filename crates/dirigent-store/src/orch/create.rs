@@ -33,7 +33,12 @@ pub struct NewTask {
 ///
 /// Returns [`StoreError::Conflict`] when a task with the same source already exists (the caller de-duplicates first, so
 /// this is a guard against a race), or a database error if the row cannot be written.
-pub fn insert_task(store: &Store, actor: &Actor, task: &NewTask, initial: TaskState) -> Result<TaskId, StoreError> {
+pub fn insert_task(
+    store: &Store,
+    actor: &Actor,
+    task: &NewTask,
+    initial: TaskState,
+) -> Result<TaskId, StoreError> {
     let id = TaskId::new(uuid::Uuid::new_v4().to_string());
     let source = serde_json::to_string(&task.source)?;
     let now = now_ms();
@@ -69,7 +74,7 @@ pub fn insert_task(store: &Store, actor: &Actor, task: &NewTask, initial: TaskSt
     ])?;
     let payload = json!({ "project": task.project.as_str(), "source_kind": snake(&task.source.kind)?,
                           "source_number": task.source.number });
-    write_entry(&tx, actor, AuditAction::Created, id.as_str(), &payload)?;
+    write_entry(&tx, actor.clone(), AuditAction::Created, id.as_str(), &payload)?;
     tx.commit()?;
     Ok(id)
 }
@@ -111,4 +116,49 @@ pub fn task_by_source(
         }
     }
     Ok(None)
+}
+
+/// The state a task is in, if the task exists.
+///
+/// # Errors
+///
+/// Fails if the database cannot be read or the stored state is not a known state.
+pub fn task_state(store: &Store, id: &TaskId) -> Result<Option<TaskState>, StoreError> {
+    let conn = store.conn()?;
+    let raw: Option<String> = conn
+        .prepare_cached("SELECT state FROM tasks WHERE id = ?1")?
+        .query_row([id.as_str()], |row| row.get(0))
+        .optional()?;
+    match raw {
+        None => Ok(None),
+        Some(text) => Ok(Some(serde_json::from_value(serde_json::Value::String(text))?)),
+    }
+}
+
+/// The forge item a task was made of, if the task exists and has one.
+///
+/// # Errors
+///
+/// Fails if the database cannot be read or the stored source is not valid JSON.
+pub fn task_source(store: &Store, id: &TaskId) -> Result<Option<ForgeSource>, StoreError> {
+    let conn = store.conn()?;
+    let raw: Option<Option<String>> = conn
+        .prepare_cached("SELECT source FROM tasks WHERE id = ?1")?
+        .query_row([id.as_str()], |row| row.get::<_, Option<String>>(0))
+        .optional()?;
+    match raw.flatten() {
+        None => Ok(None),
+        Some(text) => Ok(Some(serde_json::from_str(&text)?)),
+    }
+}
+
+/// Number of task rows in the store.
+///
+/// # Errors
+///
+/// Fails if the database cannot be read.
+pub fn task_count(store: &Store) -> Result<usize, StoreError> {
+    let conn = store.conn()?;
+    let count: i64 = conn.prepare_cached("SELECT COUNT(*) FROM tasks")?.query_row([], |row| row.get(0))?;
+    Ok(usize::try_from(count).unwrap_or(0))
 }

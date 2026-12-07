@@ -65,7 +65,11 @@ fn every_type_round_trips() {
         number: 7,
     });
     round_trip(&forge("gitea-home"));
-    round_trip(&ForgeSettings { forges: vec![forge_config(ForgeKind::GitHub)], poll_interval_secs: 60, pickup: Vec::new() });
+    round_trip(&ForgeSettings {
+        forges: vec![forge_config(ForgeKind::GitHub)],
+        poll_interval_secs: 60,
+        pickup: Vec::new(),
+    });
     round_trip(&ForgeEvent::Updated { forge: forge("gitea-home") });
     round_trip(&IssueSummary {
         number: 12,

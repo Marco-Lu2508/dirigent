@@ -48,7 +48,12 @@ impl ForgeSource {
     ///
     /// Returns [`ForgeSourceError::Number`] when `number` is 0 and [`ForgeSourceError::Url`] when the URL is not a usable
     /// `http` or `https` address.
-    pub fn new(forge: ForgeId, kind: ForgeItemKind, number: u64, url: String) -> Result<Self, ForgeSourceError> {
+    pub fn new(
+        forge: ForgeId,
+        kind: ForgeItemKind,
+        number: u64,
+        url: String,
+    ) -> Result<Self, ForgeSourceError> {
         if number == 0 {
             return Err(ForgeSourceError::Number);
         }
@@ -59,10 +64,8 @@ impl ForgeSource {
 
 /// Checks a web address of a forge item.
 fn check_url(url: &str) -> Result<(), ForgeSourceError> {
-    let rest = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-        .ok_or(ForgeSourceError::Url)?;
+    let rest =
+        url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).ok_or(ForgeSourceError::Url)?;
     let authority = rest.split('/').next().unwrap_or_default();
     let bad_char = url.chars().any(|c| c.is_control() || c.is_whitespace());
     if url.len() > URL_MAX || bad_char || authority.is_empty() || authority.contains('@') {

@@ -6,7 +6,7 @@ mod create;
 mod rows;
 
 pub use audit::{AuditAction, OrchAudit};
-pub use create::{NewTask, insert_task, task_by_source, task_title};
+pub use create::{NewTask, insert_task, task_by_source, task_count, task_source, task_state, task_title};
 pub use rows::{ActiveRun, HaltRecord, OrchStore};
 
 /// Current time in milliseconds since the Unix epoch; 0 if the clock is before the epoch.

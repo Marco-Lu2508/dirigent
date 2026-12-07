@@ -5,9 +5,11 @@
 use dirigent_protocol::api::ErrorCode;
 use dirigent_store::orch::{NewTask, insert_task, task_by_source};
 use dirigent_types::{
-    Actor, ForgeId, ForgeItemKind, ForgeSource, IssueSummary, PickupRule, ProjectId, TaskId, TaskState, UserId,
+    Actor, ForgeId, ForgeItemKind, ForgeSource, IssueSummary, PickupRule, ProjectId, TaskId, TaskState,
+    UserId,
 };
 use sha2::{Digest, Sha256};
+use std::fmt::Write;
 use tracing::{info, warn};
 
 use crate::app::AppState;
@@ -39,7 +41,11 @@ pub struct ItemRef {
 
 /// Lowercase hex SHA-256 of `text`: the `prompt_hash` of a task made from a forge item.
 fn hash_hex(text: &str) -> String {
-    Sha256::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
+    Sha256::digest(text.as_bytes()).iter().fold(String::with_capacity(64), |mut hex, byte| {
+        // Writing into a String cannot fail.
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
 }
 
 /// The task already made of a forge item, if any: the de-duplication key is `(forge, kind, number)`.
@@ -114,7 +120,7 @@ pub(crate) async fn on_issues(state: &AppState, forge: &ForgeId, issues: &[Issue
         return;
     }
     for issue in issues {
-        let Some(rule) = rules.iter().find(|rule| issue.labels.iter().any(|label| *label == rule.label)) else {
+        let Some(rule) = rules.iter().find(|rule| issue.labels.contains(&rule.label)) else {
             continue;
         };
         if let Err(err) = pick(state, forge, rule, issue).await {
@@ -124,7 +130,12 @@ pub(crate) async fn on_issues(state: &AppState, forge: &ForgeId, issues: &[Issue
 }
 
 /// Makes the task of one labelled issue, unless the issue already has one or the forge's hourly cap is used up.
-async fn pick(state: &AppState, forge: &ForgeId, rule: &PickupRule, issue: &IssueSummary) -> Result<(), HttpError> {
+async fn pick(
+    state: &AppState,
+    forge: &ForgeId,
+    rule: &PickupRule,
+    issue: &IssueSummary,
+) -> Result<(), HttpError> {
     if existing(state, forge, ForgeItemKind::Issue, issue.number).await?.is_some() {
         return Ok(());
     }

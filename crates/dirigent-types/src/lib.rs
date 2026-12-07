@@ -100,11 +100,12 @@ pub use extras::{
 pub use files::{DirEntry, FileKind, FileVersion, FilesSettings, PathError, WorkspacePath};
 pub use forge::{
     ForgeConfig, ForgeEvent, ForgeId, ForgeIdError, ForgeItemKind, ForgeKind, ForgeRef, ForgeSettings,
+    PickupRule,
 };
-pub use forge_source::{ForgeSource, ForgeSourceError};
 pub use forge_items::{
     CheckRun, CheckState, IssueSummary, ItemState, MergeMethod, MergeOutcome, PullSummary,
 };
+pub use forge_source::{ForgeSource, ForgeSourceError};
 pub use git::{
     BlobContent, BlobRev, BranchInfo, BranchList, CommitInfo, DiffScope, DiffViewMode, GitAuthor, GitEvent,
     GitSettings, HeadInfo, LogPage, OperationKind, RepoStatus, StashEntry, StashList, StatusEntry,

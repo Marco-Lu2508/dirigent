@@ -15,7 +15,7 @@ use dirigent_forge::{Forge, ForgeError, ForgeToken};
 use dirigent_protocol::api::{
     Ack, ErrorCode, ForgeAddRequest, ForgeChecksRequest, ForgeChecksResponse, ForgeIssuesResponse,
     ForgeListResponse, ForgeMergeRequest, ForgePullsResponse, ForgeRemoveRequest, ForgeRepoRequest,
-    ForgeTokenSetRequest, ForgeToTaskRequest, ForgeToTaskResponse,
+    ForgeToTaskRequest, ForgeToTaskResponse, ForgeTokenSetRequest,
 };
 use dirigent_protocol::routes;
 use dirigent_store::forge_accounts::{ForgeAccount, has_token};
@@ -372,13 +372,7 @@ async fn to_task(State(state): State<AppState>, Json(body): Json<ForgeToTaskRequ
             (found.url, found.title)
         }
     };
-    let made = ItemRef {
-        forge: item.forge.clone(),
-        kind: item.kind,
-        number: item.number,
-        url,
-        title,
-    };
+    let made = ItemRef { forge: item.forge.clone(), kind: item.kind, number: item.number, url, title };
     let task_id = make_task(&state, user_actor(), body.project_id, made).await?;
     Ok(Json(ForgeToTaskResponse { task_id }).into_response())
 }

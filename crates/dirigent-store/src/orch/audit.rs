@@ -77,7 +77,7 @@ impl OrchAudit<'_> {
         payload: &Value,
     ) -> Result<u64, StoreError> {
         let conn = self.store.conn()?;
-        write_entry(&conn, &actor, action, subject, payload)
+        write_entry(&conn, actor, action, subject, payload)
     }
 }
 
@@ -85,7 +85,7 @@ impl OrchAudit<'_> {
 /// audit entry can be written under one connection lock.
 pub(crate) fn write_entry(
     conn: &Connection,
-    actor: &Actor,
+    actor: Actor,
     action: AuditAction,
     subject: &str,
     payload: &Value,

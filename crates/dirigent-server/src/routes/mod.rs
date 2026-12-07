@@ -11,6 +11,7 @@ pub mod mcp;
 pub mod scaffold;
 pub mod skills;
 mod update;
+mod voice;
 mod wallpapers;
 
 use axum::Router;
@@ -30,5 +31,6 @@ pub(crate) fn router() -> Router<AppState> {
         .merge(scaffold::router())
         .merge(skills::router())
         .merge(update::router())
+        .merge(voice::router())
         .merge(wallpapers::router())
 }

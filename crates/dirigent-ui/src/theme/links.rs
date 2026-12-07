@@ -99,9 +99,11 @@ fn apply_links(links: &[Link]) {
 /// Mounts the custom look: one effect per settings change calls [`apply_links`]. It renders nothing.
 #[component]
 pub fn AppearanceLinks(ctx: Ctx) -> impl IntoView {
+    // A memo: the effect used to read the whole app state and ran on every change of it, removing and re-adding the
+    // stylesheet link each time (a request per terminal frame or log line). Now it runs when the appearance changes.
+    let appearance = Memo::new(move |_| ctx.state.with(|s| s.settings.appearance.clone()));
     Effect::new(move |_| {
-        let appearance = ctx.state.with(|s| s.settings.appearance.clone());
-        apply_links(&appearance_links(&appearance));
+        apply_links(&appearance_links(&appearance.get()));
     });
 }
 

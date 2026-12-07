@@ -79,7 +79,7 @@ pub fn App() -> impl IntoView {
     Effect::new(move |_| apply_html(locale.get()));
     spawn_local(start(ctx));
     view! {
-        <main class="app">
+        <main class="app dirigent-custom">
             <Show when=move || ctx.gate.get() == Gate::Loading>
                 <p role="status" class="muted">"Connecting to Dirigent…"</p>
             </Show>

@@ -22,6 +22,7 @@ pub mod chat_extras;
 pub mod cli;
 pub mod context;
 pub mod controls;
+pub mod custom_css;
 pub mod detail;
 pub mod diff;
 pub mod editor;

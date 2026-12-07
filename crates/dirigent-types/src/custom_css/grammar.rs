@@ -1,5 +1,3 @@
-//! Not mounted in the UI yet: the settings pane that calls these is a later step, so the items are unused in the bin.
-#![allow(dead_code)]
 //! Grammar of the custom CSS sanitiser (P5 look, PFL8, D10): the selector, property and value rules.
 //!
 //! Everything here is an allow-list. A selector is one or more compounds (an optional lowercase tag, then `.class`

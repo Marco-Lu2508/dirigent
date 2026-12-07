@@ -3,6 +3,8 @@
 //! The server checks the locale against `dirigent_i18n::Locale`, the theme against [`THEME_NAMES`] and the bounded
 //! numbers against the constants of `dirigent_types`. Every refusal names the field and never echoes the value.
 
+use std::path::Path;
+
 use axum::Json;
 use axum::Router;
 use axum::extract::State;
@@ -17,6 +19,8 @@ use dirigent_types::{
 use serde_json::{Map, Value, json};
 
 use crate::app::AppState;
+use crate::appearance::custom_css_store;
+use crate::appearance::wallpaper_store;
 use crate::error::HttpError;
 
 /// Theme names the server accepts: `system`, then the catalogue of `dirigent-ui` (`theme/catalog.rs`, `THEMES`).
@@ -62,7 +66,7 @@ pub async fn put_appearance(
     let Value::Object(patch) = &body else {
         return Err(HttpError::new(ErrorCode::BadRequest, "appearance: the body must be a JSON object"));
     };
-    check_appearance(patch)?;
+    check_appearance(patch, &state.config.data_dir)?;
     let settings = state
         .settings
         .update(&json!({ "appearance": body }))
@@ -74,7 +78,7 @@ pub async fn put_appearance(
 
 /// Checks the values of an appearance patch. `null` means "reset to the default", so it is always accepted here.
 /// Keys this function does not know are left to the settings patch, which refuses unknown keys by name.
-fn check_appearance(patch: &Map<String, Value>) -> Result<(), HttpError> {
+fn check_appearance(patch: &Map<String, Value>, root: &Path) -> Result<(), HttpError> {
     for (key, value) in patch {
         if value.is_null() {
             continue;
@@ -82,6 +86,8 @@ fn check_appearance(patch: &Map<String, Value>) -> Result<(), HttpError> {
         match key.as_str() {
             "locale" => check_locale(value)?,
             "theme" => check_theme(value)?,
+            "custom_css_id" => check_stored(value, key, |id| custom_css_store::find(root, id).is_some())?,
+            "wallpaper_id" => check_stored(value, key, |id| wallpaper_store::find(root, id).is_some())?,
             "corner_radius" => {
                 check_bounded(value, key, u64::from(CORNER_RADIUS_MIN), u64::from(CORNER_RADIUS_MAX))?;
             }
@@ -110,6 +116,14 @@ fn check_theme(value: &Value) -> Result<(), HttpError> {
     match value.as_str() {
         Some(name) if THEME_NAMES.contains(&name) => Ok(()),
         _ => Err(refused("theme")),
+    }
+}
+
+/// An id must be a string that names a stored object (`exists`). The 400 names the field, never the id.
+fn check_stored(value: &Value, key: &str, exists: impl Fn(&str) -> bool) -> Result<(), HttpError> {
+    match value.as_str() {
+        Some(id) if exists(id) => Ok(()),
+        _ => Err(refused(key)),
     }
 }
 

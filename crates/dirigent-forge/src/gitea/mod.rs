@@ -20,6 +20,9 @@ use crate::model::{CheckRun, ForgeRef, IssueSummary, MergeMethod, MergeOutcome, 
 /// Items per page, Gitea's maximum.
 const PER_PAGE: &str = "100";
 
+/// Largest comment text the adapters post, in bytes (the spec's comment limit). The JSON envelope is checked by the
+/// client's own cap ([`crate::client::MAX_REQUEST_BODY_BYTES`]), which stays as the transport safety net.
+const MAX_COMMENT_BYTES: usize = 65_536;
 /// Gitea adapter over one configured forge client.
 pub struct GiteaForge {
     client: ForgeClient,
@@ -155,6 +158,9 @@ impl Forge for GiteaForge {
     }
 
     async fn create_comment(&self, item: &ForgeRef, body: &str) -> Result<(), ForgeError> {
+        if body.len() > MAX_COMMENT_BYTES {
+            return Err(ForgeError::Malformed { field: "body" });
+        }
         let number = item.number.to_string();
         let url = self.repo_url(&item.owner, &item.repo, &["issues", number.as_str(), "comments"])?;
         let response = self

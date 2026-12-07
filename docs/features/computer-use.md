@@ -42,7 +42,7 @@ Error bodies are a stable `code` and a fixed sentence; they never contain a path
 | `GET /api/v1/desktop/status` | `enabled`, `sandboxed`, `running`, `width`, `height` |
 | `POST /api/v1/desktop/start` | body `{ "width", "height" }`; answers the status |
 | `POST /api/v1/desktop/stop` | stops the desktop; `204` |
-| `POST /api/v1/desktop/input` | input request; always `501` `unsupported` in this build (see Input) |
+| `POST /api/v1/desktop/input` | one input event through XTEST (see Input); `204` when sent, `501` `unsupported` only when no sink can be opened |
 
 The routes add no authentication of their own. They sit behind the server's session cookie and CSRF check like every
 other route, so they are network-exposed exactly as far as the server itself is. Do not publish the server's port
@@ -65,9 +65,19 @@ without its access token.
 
 ## Input
 
-`POST /api/v1/desktop/input` runs the checks, then answers `501` `unsupported`. No XTEST sink exists: the workspace
-`x11rb` pin has no `xtest` feature, and unsafe code is forbidden. The UI hides the input control on this answer. Input
-does not work in any build of this tree until a sink is added.
+`POST /api/v1/desktop/input` runs the checks, then sends the event through the XTEST extension of the running display.
+The `x11rb` pin enables its `xtest` feature, which adds only the generated XTEST request bindings over the same pure-Rust
+connection: no new crate, no unsafe code. The sink opens on the first event for a running desktop and is dropped when
+the desktop stops or restarts.
+
+- Key events map a keysym to a keycode through the server's own keyboard mapping, read once per sink. An unbound key
+  is refused with `422` `unknown_key` and nothing is sent.
+- Motion is an absolute move to root coordinates; buttons 1 to 3 are press and release; scroll is buttons 4 and 5 (or
+  6 and 7 for horizontal), one press and release per step, at most 20 steps.
+- Each request is flushed before the answer.
+- `501` `unsupported` now means only that no sink could be opened for the running display (no XTEST extension, or the
+  display cannot be reached). The UI hides the control on that answer.
+- The rate limit of 50 events per second per session is unchanged and runs before the sink.
 
 ## Image
 
@@ -94,7 +104,14 @@ and exits 0. No measured number is written in this document.
 - Capture against a real `Xvfb` is not verified on the build host. The test in `capture.rs` is skipped with a printed
   reason when `Xvfb` is not on `PATH` and `DIRIGENT_REQUIRE_XVFB` is unset. CI must set the variable so it cannot be
   skipped.
-- No input is ever sent: the input route answers `501` in every build.
+- The input bytes are tested without a server: the `XTestFakeInput` request encoding, the keycode map from a canned
+  `GetKeyboardMapping` reply, the unknown-key refusal and the sink cache (`crates/dirigent-desktop/tests/xtest.rs`).
+  The route is tested with a fake sink: a running desktop reaches it (204), and `501` appears only without a sink
+  (`crates/dirigent-server/tests/desktop_input_route.rs`).
+- The real-X input path was NOT run on the build host: no X server is installed there. The test
+  `crates/dirigent-desktop/tests/xtest_xvfb.rs` is `#[ignore = "needs Xvfb"]`; it starts Xvfb through the supervisor
+  and sends a key and a click through the real sink. Run it with `cargo test -p dirigent-desktop -- --ignored` on a
+  host with Xvfb and check its result before relying on input.
 - No `MIT-SHM` path. Capture is plain `GetImage` only.
 - No sandbox image has been built or run.
 

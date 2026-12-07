@@ -33,6 +33,13 @@ whose network, file system and user are chosen by the operator.
 Other container runtimes do not create `/.dockerenv`, so the gate refuses there even when the process is sandboxed. That
 is a known limit, not a bug to fix by loosening the check.
 
+## Input path
+
+The desktop input route (`POST /api/v1/desktop/input`) sends keyboard and pointer events into the display. It runs only
+behind the same gate: the supervisor checks the sandbox and the setting before any sink is opened, and the sink exists
+only for a running desktop. The XTEST calls use the pure-Rust `x11rb` connection to the display named in the
+supervisor, never a TCP socket (`-nolisten tcp`).
+
 ## Exposure
 
 The desktop routes add no authentication. They sit behind the server's session cookie and CSRF check, so they are
@@ -46,6 +53,8 @@ network-exposed exactly as far as the server is. Do not publish the server's por
 
 ## What is not verified
 
+- The XTEST input has not been run against a real X server on the build host. Its request bytes and mapping are tested
+  without a server, and the real-Xvfb test (`crates/dirigent-desktop/tests/xtest_xvfb.rs`) is `#[ignore]`d.
 - The gate has not been run inside a real Docker container in this tree. The repository `Dockerfile` sets no
   `DIRIGENT_SANDBOX` and installs no `Xvfb`, so no image built from it passes the gate.
 - The threat model above is written from the code, not from a penetration test.

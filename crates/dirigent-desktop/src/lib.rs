@@ -11,9 +11,11 @@ pub mod input;
 pub mod jpeg;
 pub mod sandbox;
 pub mod supervisor;
+pub mod xtest;
 pub mod xvfb;
 
 pub use capture::{FrameSource, RawFrame, SourceFactory, X11Source};
 pub use error::DesktopError;
 pub use sandbox::{Gate, is_sandboxed};
 pub use supervisor::{FrameSink, Status, Supervisor, SupervisorConfig};
+pub use xtest::{InputFactory, SinkCache, X11XTestSink};

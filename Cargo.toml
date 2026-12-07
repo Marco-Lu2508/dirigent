@@ -242,7 +242,9 @@ lru = "0.19.2"
 
 # P5 PFM1 (desktop): X11 client for the screen capture of the virtual desktop (MIT OR Apache-2.0), exact pin; the pure-Rust
 # connection only (no `allow-unsafe-code`, no `shm`: the workspace forbids unsafe code).
-x11rb = { version = "=0.14.0", default-features = false }
+# DESK1: `xtest` only enables the generated XTEST request bindings (x11rb-protocol/xtest, an empty feature): no new crate,
+# no unsafe code, same pure-Rust connection. Used for the XTEST fake_input of the virtual desktop input.
+x11rb = { version = "=0.14.0", default-features = false, features = ["xtest"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

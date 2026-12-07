@@ -43,6 +43,7 @@ mod panel_activity;
 mod panel_projects;
 mod panel_settings;
 mod panels;
+mod personal;
 mod question;
 mod queue_view;
 mod roster;

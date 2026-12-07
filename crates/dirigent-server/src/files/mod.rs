@@ -8,7 +8,9 @@
 pub mod converter;
 pub mod download;
 pub mod headers;
+pub mod highlight;
 pub mod list;
+pub mod markdown;
 pub mod office;
 pub mod open;
 pub mod preview;
@@ -44,6 +46,8 @@ pub(crate) fn router() -> axum::Router<AppState> {
         .route(routes::FILES_OPEN, post(open::handle))
         .route(routes::FILES_DOWNLOAD, get(download::handle))
         .route(routes::FILES_PREVIEW, get(preview::handle))
+        .route(routes::FILES_MARKDOWN, post(markdown::handle))
+        .route(routes::FILES_HIGHLIGHT, post(highlight::handle))
         .route(routes::FILES_SAVE, post(save::handle))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
 }

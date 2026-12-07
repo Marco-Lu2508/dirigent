@@ -20,8 +20,10 @@ pub const VOICE_TRANSCRIBE: &str = "/api/v1/voice/transcribe";
 pub const VOICE_REALTIME: &str = "/api/v1/voice/realtime";
 /// `GET`: availability of each dictation provider. Response: [`crate::api::VoiceStatus`].
 pub const VOICE_STATUS: &str = "/api/v1/voice/status";
-/// `POST`: report or start the download of the local model. Body: [`crate::api::LocalModelRequest`]. Response:
-/// [`crate::api::VoiceStatus`].
+/// `GET`: whether the configured local model is on disk, and its size; never the path. Response:
+/// [`crate::api::LocalModelStatus`].
+/// `POST`: download of the local model. Body: [`crate::api::LocalModelRequest`]. Answers `422` `unsupported` until a
+/// pinned download entry (URL and SHA-256 of the model file) is registered.
 pub const VOICE_LOCAL_MODEL: &str = "/api/v1/voice/local-model";
 
 #[cfg(test)]

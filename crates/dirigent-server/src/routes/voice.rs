@@ -10,7 +10,7 @@ use axum::extract::{DefaultBodyLimit, Multipart, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use dirigent_protocol::api::{ApiError, ErrorCode, VoiceProviderStatus, VoiceStatus};
+use dirigent_protocol::api::{ApiError, ErrorCode, LocalModelStatus, VoiceProviderStatus, VoiceStatus};
 use dirigent_protocol::routes;
 use dirigent_types::{TranscriptResult, VoiceProvider};
 use dirigent_voice::deepgram::Deepgram;
@@ -41,6 +41,7 @@ pub(crate) fn router() -> Router<AppState> {
             post(transcribe).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES + FRAMING_SLACK_BYTES)),
         )
         .route(routes::VOICE_STATUS, get(status))
+        .route(routes::VOICE_LOCAL_MODEL, get(local_model_status).post(local_model_download))
 }
 
 /// `POST /api/v1/voice/transcribe`: one `file` field with the recording; answers the [`TranscriptResult`].
@@ -121,6 +122,28 @@ pub async fn status(State(state): State<AppState>) -> Json<VoiceStatus> {
         providers.push(provider_status(remote, reason));
     }
     Json(VoiceStatus { providers })
+}
+
+/// `GET /api/v1/voice/local-model`: whether the configured local model file is on disk, and its size. The path is
+/// never sent.
+pub async fn local_model_status(State(state): State<AppState>) -> Json<LocalModelStatus> {
+    let name = state.settings.get().voice.local_model.clone();
+    let size_bytes = model_path(&state.config.data_dir, &name)
+        .ok()
+        .and_then(|path| std::fs::metadata(path).ok())
+        .filter(std::fs::Metadata::is_file)
+        .map(|meta| meta.len());
+    Json(LocalModelStatus { present: size_bytes.is_some(), size_bytes })
+}
+
+/// `POST /api/v1/voice/local-model`: no pinned download entry (URL and SHA-256 of the model file) is registered yet,
+/// so nothing is fetched and the route answers 422 `unsupported`. The body is not read.
+pub async fn local_model_download() -> Response {
+    refuse(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        ErrorCode::Unsupported,
+        "the local model cannot be downloaded: no download entry is registered yet",
+    )
 }
 
 /// One provider's entry: available exactly when there is no reason.

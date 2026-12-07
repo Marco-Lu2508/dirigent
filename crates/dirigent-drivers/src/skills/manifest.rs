@@ -128,7 +128,7 @@ fn read_manifest_text(path: &Path) -> Result<String, PackError> {
 }
 
 /// Accepts a pack or agent name: 1 to 64 characters of `a-z`, `0-9`, `-` and `_`, starting with a letter or digit.
-fn check_name(field: &'static str, value: &str) -> Result<(), PackError> {
+pub(super) fn check_name(field: &'static str, value: &str) -> Result<(), PackError> {
     let first_ok = value.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
     let rest_ok = value.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
     if first_ok && rest_ok && value.len() <= MAX_NAME_LEN {
@@ -142,7 +142,7 @@ fn check_name(field: &'static str, value: &str) -> Result<(), PackError> {
 }
 
 /// Checks that a manifest path is a plain relative path: no root, prefix or `..` component.
-fn check_relative(path: &str) -> Result<(), PackError> {
+pub(super) fn check_relative(path: &str) -> Result<(), PackError> {
     let parsed = Path::new(path);
     if path.is_empty() || path.contains('\\') {
         return Err(PackError::InvalidField { field: "files", reason: format!("malformed path `{path}`") });

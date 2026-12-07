@@ -18,7 +18,7 @@ pub const INDEX_FILE: &str = "index.json";
 /// One file written by an installed pack, with the digest it had when written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IndexFile {
-    /// Path of the file relative to the pack root.
+    /// Path of the file relative to `DIRIGENT_HOME`.
     pub path: String,
     /// Lowercase hexadecimal SHA-256 digest of the file.
     pub sha256: String,
@@ -31,8 +31,11 @@ pub struct IndexEntry {
     pub version: String,
     /// The agent the pack is installed for.
     pub agent: String,
-    /// Every file the pack wrote, in manifest order.
+    /// Every file the pack wrote, in manifest order. Paths are relative to `DIRIGENT_HOME`.
     pub files: Vec<IndexFile>,
+    /// Directories the install created, relative to `DIRIGENT_HOME`, parents first. Removal deletes them only if empty.
+    #[serde(default)]
+    pub created_dirs: Vec<String>,
 }
 
 impl IndexEntry {
@@ -47,6 +50,7 @@ impl IndexEntry {
                 .iter()
                 .map(|f| IndexFile { path: f.path.clone(), sha256: f.sha256.clone() })
                 .collect(),
+            created_dirs: Vec::new(),
         }
     }
 }

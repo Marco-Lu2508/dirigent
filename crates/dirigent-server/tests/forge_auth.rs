@@ -28,11 +28,12 @@ async fn t4_forge_routes_without_session_are_unauthorized() {
     assert_eq!(resp.status(), 401, "list without a session must be 401");
 }
 
-/// Test 4 (second half): FORGE_TO_TASK answers 501 until PI14 implements it.
+/// Test 4 (second half): FORGE_TO_TASK with an empty body is refused as a bad request once a session is open (PI14
+/// replaced the 501 with the real handler).
 #[tokio::test]
-async fn t4_to_task_is_not_implemented_yet() {
+async fn t4_to_task_rejects_an_empty_body() {
     let server = TestServer::start().await;
     let client = support::Client::pair(&server).await;
     let (status, _) = client.post_json(routes::FORGE_TO_TASK, &json!({})).await;
-    assert_eq!(status, 501);
+    assert_eq!(status, 422, "a body without item and project_id does not parse");
 }

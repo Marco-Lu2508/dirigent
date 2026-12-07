@@ -65,7 +65,11 @@ fn every_type_round_trips() {
         number: 7,
     });
     round_trip(&forge("gitea-home"));
-    round_trip(&ForgeSettings { forges: vec![forge_config(ForgeKind::GitHub)], poll_interval_secs: 60 });
+    round_trip(&ForgeSettings {
+        forges: vec![forge_config(ForgeKind::GitHub)],
+        poll_interval_secs: 60,
+        pickup: Vec::new(),
+    });
     round_trip(&ForgeEvent::Updated { forge: forge("gitea-home") });
     round_trip(&IssueSummary {
         number: 12,
@@ -74,6 +78,7 @@ fn every_type_round_trips() {
         author: "example-user".to_owned(),
         updated_at_ms: 1_767_225_600_000,
         url: "https://forge.example.test/example-org/example-repo/issues/12".to_owned(),
+        labels: vec!["bug".to_owned()],
     });
     for state in [ItemState::Open, ItemState::Closed, ItemState::Merged] {
         round_trip(&state);
@@ -200,7 +205,7 @@ fn forge_settings_defaults_and_bounds() {
     assert_eq!(settings.forge, ForgeSettings::default());
     assert_eq!(settings.forge.poll_interval_secs, 300);
 
-    let mut forge_settings = ForgeSettings { forges: Vec::new(), poll_interval_secs: 59 };
+    let mut forge_settings = ForgeSettings { forges: Vec::new(), poll_interval_secs: 59, pickup: Vec::new() };
     assert!(forge_settings.validate().is_err());
     forge_settings.poll_interval_secs = 60;
     assert!(forge_settings.validate().is_ok());

@@ -2,11 +2,12 @@
 //! Tokens live only in the secret scope `forge:<id>`, name `token` (decision D3). The resolver is a seam: production
 //! uses the system resolver, tests replace it through [`ForgeState::set_resolver`].
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::io;
 use std::net::{IpAddr, ToSocketAddrs};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::Duration;
 
 use dirigent_forge::ForgeToken;
 use dirigent_forge::base_url::{Resolved, Resolver};
@@ -54,6 +55,7 @@ pub struct ForgeState {
     watch: Mutex<HashMap<ForgeId, BTreeSet<(String, String)>>>,
     budgets: Mutex<HashMap<ForgeId, Bucket>>,
     polls: Mutex<HashMap<ForgeId, PollHandle>>,
+    pickups: Mutex<HashMap<ForgeId, VecDeque<Duration>>>,
 }
 
 impl ForgeState {
@@ -77,6 +79,7 @@ impl ForgeState {
             watch: Mutex::new(HashMap::new()),
             budgets: Mutex::new(HashMap::new()),
             polls: Mutex::new(HashMap::new()),
+            pickups: Mutex::new(HashMap::new()),
         }
     }
 
@@ -96,6 +99,23 @@ impl ForgeState {
         self.clients.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
         self.watch.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
         self.budgets.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
+        self.pickups.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
+    }
+
+    /// Takes one auto-pickup slot of a forge: at most `cap` slots in any one-hour window of `now` (the monotonic time of
+    /// the injected clock). Returns `false` when the window is full; a refused slot is not counted.
+    pub fn take_pickup_slot(&self, id: &ForgeId, now: Duration, cap: usize) -> bool {
+        let window = Duration::from_secs(3600);
+        let mut map = self.pickups.lock().unwrap_or_else(PoisonError::into_inner);
+        let times = map.entry(id.clone()).or_default();
+        while times.front().is_some_and(|first| now.saturating_sub(*first) >= window) {
+            times.pop_front();
+        }
+        if times.len() >= cap {
+            return false;
+        }
+        times.push_back(now);
+        true
     }
 
     /// The clock of the forge clients and the poll loops.

@@ -2,7 +2,7 @@
 //! small facts only; the log never holds prompts, agent output, tokens or absolute paths.
 
 use dirigent_types::Actor;
-use rusqlite::params;
+use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -76,27 +76,33 @@ impl OrchAudit<'_> {
         subject: &str,
         payload: &Value,
     ) -> Result<u64, StoreError> {
-        reject_forbidden_keys(payload)?;
-        let (actor_kind, actor_id) = match actor {
-            Actor::User(user) => ("user", user.as_str().to_owned()),
-            Actor::Session(session) => ("session", session.as_str().to_owned()),
-        };
         let conn = self.store.conn()?;
-        conn.prepare_cached(
-            "INSERT INTO orch_audit (at, actor_kind, actor_id, action, subject_id, payload_json)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        )?
-        .execute(params![
-            now_ms(),
-            actor_kind,
-            actor_id,
-            snake(&action)?,
-            subject,
-            payload.to_string()
-        ])?;
-        // SQLite assigns positive rowids, so the conversion cannot fail in practice.
-        Ok(u64::try_from(conn.last_insert_rowid()).unwrap_or(0))
+        write_entry(&conn, actor, action, subject, payload)
     }
+}
+
+/// Appends one entry on an open connection. Shared by [`OrchAudit::record`] and the task writers, so a task row and its
+/// audit entry can be written under one connection lock.
+pub(crate) fn write_entry(
+    conn: &Connection,
+    actor: Actor,
+    action: AuditAction,
+    subject: &str,
+    payload: &Value,
+) -> Result<u64, StoreError> {
+    reject_forbidden_keys(payload)?;
+    let (actor_kind, actor_id) = match actor {
+        Actor::User(user) => ("user", user.as_str().to_owned()),
+        Actor::Session(session) => ("session", session.as_str().to_owned()),
+        Actor::System => ("system", String::new()),
+    };
+    conn.prepare_cached(
+        "INSERT INTO orch_audit (at, actor_kind, actor_id, action, subject_id, payload_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )?
+    .execute(params![now_ms(), actor_kind, actor_id, snake(&action)?, subject, payload.to_string()])?;
+    // SQLite assigns positive rowids, so the conversion cannot fail in practice.
+    Ok(u64::try_from(conn.last_insert_rowid()).unwrap_or(0))
 }
 
 /// Fails if any object key in `value`, at any depth, is one of [`FORBIDDEN_KEYS`].

@@ -341,7 +341,6 @@ impl AppState {
             GlobalEvent::Forge(event) => crate::forge::apply(&mut self.forge, event),
             GlobalEvent::Search { .. }
             | GlobalEvent::Desktop(_)
-            | GlobalEvent::Forge(_)
             | GlobalEvent::Orch(_)
             | GlobalEvent::Usage(_)
             | GlobalEvent::Voice(_) => {}

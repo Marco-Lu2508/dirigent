@@ -16,6 +16,7 @@ use uuid::Uuid;
 use super::subagents::{self, Poller, Tracker};
 use crate::{DriverError, Reply, SessionCommand};
 
+mod clarify;
 mod close;
 mod steer;
 

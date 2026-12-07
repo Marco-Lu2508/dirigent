@@ -2,7 +2,7 @@
 //! Tokens live only in the secret scope `forge:<id>`, name `token` (decision D3). The resolver is a seam: production
 //! uses the system resolver, tests replace it through [`ForgeState::set_resolver`].
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::io;
 use std::net::{IpAddr, ToSocketAddrs};
 use std::path::Path;
@@ -10,10 +10,17 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use dirigent_forge::ForgeToken;
 use dirigent_forge::base_url::{Resolved, Resolver};
+use dirigent_forge::bucket::Bucket;
+use dirigent_forge::client::new_poll_bucket;
+use dirigent_forge::clock::{Clock, SystemClock};
 use dirigent_store::{SecretError, SecretStore};
 use dirigent_types::{ForgeConfig, ForgeId};
 
+use super::poll::PollHandle;
 use crate::error::HttpError;
+
+/// Most repositories one forge may watch for polling. A repository beyond it is not polled; user calls still work.
+pub const MAX_WATCHED_PER_FORGE: usize = 200;
 
 /// Secret name of the forge token inside the scope `forge:<id>`.
 pub const TOKEN_NAME: &str = "token";
@@ -43,6 +50,10 @@ pub struct ForgeState {
     secrets: Option<Arc<SecretStore>>,
     resolver: RwLock<SharedResolver>,
     clients: Mutex<HashMap<ForgeId, (ForgeConfig, Resolved)>>,
+    clock: RwLock<Arc<dyn Clock>>,
+    watch: Mutex<HashMap<ForgeId, BTreeSet<(String, String)>>>,
+    budgets: Mutex<HashMap<ForgeId, Bucket>>,
+    polls: Mutex<HashMap<ForgeId, PollHandle>>,
 }
 
 impl ForgeState {
@@ -58,7 +69,15 @@ impl ForgeState {
                 None
             }
         };
-        Self { secrets, resolver: RwLock::new(Arc::new(SystemResolver)), clients: Mutex::new(HashMap::new()) }
+        Self {
+            secrets,
+            resolver: RwLock::new(Arc::new(SystemResolver)),
+            clients: Mutex::new(HashMap::new()),
+            clock: RwLock::new(SystemClock::shared()),
+            watch: Mutex::new(HashMap::new()),
+            budgets: Mutex::new(HashMap::new()),
+            polls: Mutex::new(HashMap::new()),
+        }
     }
 
     /// The configuration and the validated address of a forge, when it is in the registry.
@@ -72,9 +91,86 @@ impl ForgeState {
         self.clients.lock().unwrap_or_else(PoisonError::into_inner).insert(cfg.id.clone(), (cfg, resolved));
     }
 
-    /// Drops the registry entry of a forge. No request can use it afterwards.
+    /// Drops the registry entry, the watch set and the poll budget of a forge. No request can use them afterwards.
     pub fn forget(&self, id: &ForgeId) {
         self.clients.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
+        self.watch.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
+        self.budgets.lock().unwrap_or_else(PoisonError::into_inner).remove(id);
+    }
+
+    /// The clock of the forge clients and the poll loops.
+    #[must_use]
+    pub fn clock(&self) -> Arc<dyn Clock> {
+        self.clock.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Replaces the clock. A test seam: a manual clock makes the poll intervals and the backoff deterministic.
+    pub fn set_clock(&self, clock: Arc<dyn Clock>) {
+        *self.clock.write().unwrap_or_else(PoisonError::into_inner) = clock;
+    }
+
+    /// Adds a repository to the watch set of a forge, so the poll loop fetches it. The set is in memory only and
+    /// bounded by [`MAX_WATCHED_PER_FORGE`]: a repository beyond the bound is not polled (user calls still work).
+    pub fn watch_repo(&self, id: &ForgeId, owner: &str, repo: &str) {
+        let mut watch = self.watch.lock().unwrap_or_else(PoisonError::into_inner);
+        let set = watch.entry(id.clone()).or_default();
+        let key = (owner.to_owned(), repo.to_owned());
+        if set.len() < MAX_WATCHED_PER_FORGE || set.contains(&key) {
+            set.insert(key);
+        }
+    }
+
+    /// The repositories the poll loop of a forge fetches, in a stable order.
+    #[must_use]
+    pub fn watched(&self, id: &ForgeId) -> Vec<(String, String)> {
+        self.watch
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(id)
+            .map_or_else(Vec::new, |set| set.iter().cloned().collect())
+    }
+
+    /// The poll budget of a forge. One bucket per forge, shared by every poll client of that forge, so the hourly
+    /// budget holds across ticks.
+    #[must_use]
+    pub fn poll_budget(&self, id: &ForgeId) -> Bucket {
+        let clock = self.clock();
+        self.budgets
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(id.clone())
+            .or_insert_with(|| new_poll_bucket(clock))
+            .clone()
+    }
+
+    /// Stores the handle of the running poll task of a forge.
+    pub fn put_poll(&self, id: ForgeId, handle: PollHandle) {
+        self.polls.lock().unwrap_or_else(PoisonError::into_inner).insert(id, handle);
+    }
+
+    /// Takes the handle of the running poll task of a forge, when there is one.
+    pub fn take_poll(&self, id: &ForgeId) -> Option<PollHandle> {
+        self.polls.lock().unwrap_or_else(PoisonError::into_inner).remove(id)
+    }
+
+    /// Number of poll tasks that are registered and not yet stopped.
+    #[must_use]
+    pub fn poll_count(&self) -> usize {
+        self.polls.lock().unwrap_or_else(PoisonError::into_inner).len()
+    }
+
+    /// Stops every poll task and waits until each one has ended. No request goes out after this returns.
+    pub async fn stop_all_polls(&self) {
+        let handles: Vec<PollHandle> = self
+            .polls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .drain()
+            .map(|(_, handle)| handle)
+            .collect();
+        for handle in handles {
+            handle.stop().await;
+        }
     }
 
     /// The secret store, or an internal error when it could not be opened.

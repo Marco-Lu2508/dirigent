@@ -12,6 +12,7 @@ use url::Url;
 
 use crate::Forge;
 use crate::client::{Endpoint, ForgeClient, read_body};
+use crate::conditional::{Conditional, Polled, Validators};
 use crate::error::ForgeError;
 use crate::model::{CheckRun, ForgeRef, IssueSummary, MergeMethod, MergeOutcome, Page, PullSummary};
 use crate::paging::{collect, next_from_link_header};
@@ -72,6 +73,47 @@ fn checked_name<'a>(name: &'a str, field: &'static str) -> Result<&'a str, Forge
 fn with_per_page(mut url: Url) -> Url {
     url.query_pairs_mut().append_pair("per_page", PER_PAGE);
     url
+}
+
+impl GithubForge {
+    /// Polls the first page of the issues of a repository with the stored validators (PI12). A `304` is
+    /// [`Polled::NotModified`]. Only the first page is polled; the full list is read by [`Forge::list_issues`].
+    ///
+    /// # Errors
+    /// As [`ForgeClient::send_conditional`], plus [`ForgeError::Malformed`] for a bad name or body.
+    pub async fn poll_issues(
+        &self,
+        owner: &str,
+        repo: &str,
+        validators: Option<&Validators>,
+    ) -> Result<Polled<IssueSummary>, ForgeError> {
+        let url = with_per_page(self.repo_url(owner, repo, &["issues"])?);
+        match self.client.send_conditional(Endpoint::ListIssues, url, validators).await? {
+            Conditional::NotModified => Ok(Polled::NotModified),
+            Conditional::Fresh { body, validators } => {
+                Ok(Polled::Fresh { items: map::issues(&body)?, validators })
+            }
+        }
+    }
+
+    /// Polls the first page of the pull requests of a repository with the stored validators (PI12).
+    ///
+    /// # Errors
+    /// As [`GithubForge::poll_issues`].
+    pub async fn poll_pulls(
+        &self,
+        owner: &str,
+        repo: &str,
+        validators: Option<&Validators>,
+    ) -> Result<Polled<PullSummary>, ForgeError> {
+        let url = with_per_page(self.repo_url(owner, repo, &["pulls"])?);
+        match self.client.send_conditional(Endpoint::ListPulls, url, validators).await? {
+            Conditional::NotModified => Ok(Polled::NotModified),
+            Conditional::Fresh { body, validators } => {
+                Ok(Polled::Fresh { items: map::pulls(&body)?, validators })
+            }
+        }
+    }
 }
 
 impl Forge for GithubForge {

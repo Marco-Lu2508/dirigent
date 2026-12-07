@@ -262,6 +262,7 @@ pub fn build_app(state: AppState) -> Router {
     crate::agent_events::spawn(&state);
     crate::resume::spawn_startup(&state);
     crate::catalog::spawn_startup(&state);
+    crate::forge::spawn_startup(&state);
     crate::exports::spawn_sweeper(std::sync::Arc::clone(&state.exports));
     let guarded = Router::new()
         .route(routes::LOGOUT, post(crate::api::logout))

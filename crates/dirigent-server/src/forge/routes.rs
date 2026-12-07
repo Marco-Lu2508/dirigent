@@ -179,7 +179,7 @@ async fn validate_stored(state: &AppState, account: &ForgeAccount) -> Result<Res
 }
 
 /// Builds the client of a forge: its validated address (kept from `FORGE_ADD`, or checked again) and its token.
-async fn open_client(state: &AppState, id: &ForgeId) -> Result<ForgeClient, Failure> {
+pub(crate) async fn open_client(state: &AppState, id: &ForgeId) -> Result<ForgeClient, Failure> {
     let account = find_account(state, id).await?;
     let (config, resolved) = if let Some(found) = state.forge.entry(id) {
         found
@@ -194,7 +194,9 @@ async fn open_client(state: &AppState, id: &ForgeId) -> Result<ForgeClient, Fail
     let token: Option<ForgeToken> = tokio::task::spawn_blocking(move || load_token(&secrets, &owned))
         .await
         .map_err(|_| HttpError::internal())??;
-    ForgeClient::new(config, token, resolved).map_err(forge_error)
+    let client =
+        ForgeClient::new_with_clock(config, token, resolved, state.forge.clock()).map_err(forge_error)?;
+    Ok(client)
 }
 
 /// `GET FORGE_LIST`: the configured forges, each with `has_token`. No token value is read or returned.
@@ -253,7 +255,9 @@ async fn add(State(state): State<AppState>, Json(body): Json<ForgeAddRequest>) -
         accounts.insert(&account)
     })
     .await?;
+    let poll_id = cfg.id.clone();
     state.forge.remember(cfg, resolved);
+    super::poll::restart(&state, poll_id).await;
     Ok(Json(Ack { ok: true }).into_response())
 }
 
@@ -261,6 +265,7 @@ async fn add(State(state): State<AppState>, Json(body): Json<ForgeAddRequest>) -
 async fn remove(State(state): State<AppState>, Json(body): Json<ForgeRemoveRequest>) -> Reply {
     let id = body.id;
     find_account(&state, &id).await?;
+    super::poll::stop_poll(&state, &id).await;
     let store = state.store.clone();
     let row = id.clone();
     blocking(move || store.forge_accounts().remove(&row)).await?;
@@ -314,6 +319,7 @@ async fn token_set(State(state): State<AppState>, Json(body): Json<ForgeTokenSet
 async fn issues(State(state): State<AppState>, Json(body): Json<ForgeRepoRequest>) -> Reply {
     let client = open_client(&state, &body.forge).await?;
     let page = on_adapter!(client, forge => forge.list_issues(&body.owner, &body.repo))?;
+    state.forge.watch_repo(&body.forge, &body.owner, &body.repo);
     Ok(Json(ForgeIssuesResponse { issues: page.items, truncated: page.truncated }).into_response())
 }
 
@@ -321,6 +327,7 @@ async fn issues(State(state): State<AppState>, Json(body): Json<ForgeRepoRequest
 async fn pulls(State(state): State<AppState>, Json(body): Json<ForgeRepoRequest>) -> Reply {
     let client = open_client(&state, &body.forge).await?;
     let page = on_adapter!(client, forge => forge.list_pulls(&body.owner, &body.repo))?;
+    state.forge.watch_repo(&body.forge, &body.owner, &body.repo);
     Ok(Json(ForgePullsResponse { pulls: page.items, truncated: page.truncated }).into_response())
 }
 

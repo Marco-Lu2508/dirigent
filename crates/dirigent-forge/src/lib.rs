@@ -9,6 +9,8 @@
 pub mod base_url;
 pub mod bucket;
 pub mod client;
+pub mod clock;
+pub mod conditional;
 pub mod error;
 pub mod forgejo;
 pub mod gitea;

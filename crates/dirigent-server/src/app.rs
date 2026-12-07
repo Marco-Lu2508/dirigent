@@ -13,6 +13,7 @@ use dirigent_store::Store;
 use dirigent_types::{AgentId, AgentProtocol};
 
 use crate::auth::PairLimiter;
+use crate::capabilities_registry::CapabilityRegistry;
 use crate::catalog::{AgentDirectory, CatalogDirectory, CatalogOptions, CatalogService, FixedDirectory};
 use crate::config::ServerConfig;
 use crate::guard::require_session;
@@ -86,6 +87,8 @@ pub struct AppParts {
     pub notifier: Option<Arc<dirigent_sched::notify::Notifier>>,
     /// The automation scheduler, or `None` when its database did not open. Stopped and started by the binary.
     pub sched: Option<Arc<Scheduler>>,
+    /// Per-agent capability snapshots (P4 PB16): a probe where the agent lists its capabilities, empty otherwise.
+    pub capabilities: Arc<CapabilityRegistry>,
 }
 
 impl AppState {
@@ -115,7 +118,26 @@ impl AppState {
         agents: Vec<Arc<dyn AgentDriver>>,
         browser: Option<Arc<BrowserService>>,
     ) -> Self {
-        Self::assemble(config, store, agents, Vec::new(), None, LogHandles::default(), browser)
+        Self::assemble(
+            config,
+            store,
+            agents,
+            Vec::new(),
+            (None, LogHandles::default(), browser),
+            CapabilityRegistry::default(),
+        )
+    }
+
+    /// Like [`AppState::new`], with the capability probes of the agents. A test seam: tests pass fixture sources; the
+    /// binary passes the probes built from the configured agents through [`AppState::new_with_logs`].
+    #[must_use]
+    pub fn new_with_capabilities(
+        config: ServerConfig,
+        store: Store,
+        agents: Vec<Arc<dyn AgentDriver>>,
+        capabilities: CapabilityRegistry,
+    ) -> Self {
+        Self::assemble(config, store, agents, Vec::new(), (None, LogHandles::default(), None), capabilities)
     }
 
     /// Like [`AppState::new`], with extra session hooks that run after the built-in ones. A test seam.
@@ -126,7 +148,14 @@ impl AppState {
         agents: Vec<Arc<dyn AgentDriver>>,
         extra_hooks: Vec<Arc<dyn SessionHook>>,
     ) -> Self {
-        Self::assemble(config, store, agents, extra_hooks, None, LogHandles::default(), None)
+        Self::assemble(
+            config,
+            store,
+            agents,
+            extra_hooks,
+            (None, LogHandles::default(), None),
+            CapabilityRegistry::default(),
+        )
     }
 
     /// Like [`AppState::new_with_catalog`], with the log handles the tracing layer writes into. The binary passes the
@@ -138,8 +167,9 @@ impl AppState {
         agents: Vec<Arc<dyn AgentDriver>>,
         options: CatalogOptions,
         logs: LogHandles,
+        capabilities: CapabilityRegistry,
     ) -> Self {
-        Self::assemble(config, store, agents, Vec::new(), Some(options), logs, None)
+        Self::assemble(config, store, agents, Vec::new(), (Some(options), logs, None), capabilities)
     }
 
     /// Like [`AppState::new`], with the agent catalog: its built-in, file and stored agents join `agents` (drivers
@@ -151,7 +181,14 @@ impl AppState {
         agents: Vec<Arc<dyn AgentDriver>>,
         options: CatalogOptions,
     ) -> Self {
-        Self::assemble(config, store, agents, Vec::new(), Some(options), LogHandles::default(), None)
+        Self::assemble(
+            config,
+            store,
+            agents,
+            Vec::new(),
+            (Some(options), LogHandles::default(), None),
+            CapabilityRegistry::default(),
+        )
     }
 
     fn assemble(
@@ -159,10 +196,10 @@ impl AppState {
         store: Store,
         agents: Vec<Arc<dyn AgentDriver>>,
         extra_hooks: Vec<Arc<dyn SessionHook>>,
-        catalog_options: Option<CatalogOptions>,
-        logs: LogHandles,
-        browser: Option<Arc<BrowserService>>,
+        wiring: (Option<CatalogOptions>, LogHandles, Option<Arc<BrowserService>>),
+        capabilities: CapabilityRegistry,
     ) -> Self {
+        let (catalog_options, logs, browser) = wiring;
         // Sessions left busy by a previous process cannot continue; mark them failed before serving anything.
         // A failure here is logged, not fatal: the server still starts and the affected sessions stay visible.
         if let Err(err) = crate::startup::recover_sessions(&store, &reattachable_agents(&agents)) {
@@ -243,6 +280,7 @@ impl AppState {
             prices: crate::usage_map::load_prices().map(Arc::new),
             notifier,
             sched,
+            capabilities: Arc::new(capabilities),
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));

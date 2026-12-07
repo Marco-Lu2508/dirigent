@@ -207,10 +207,23 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     drivers.extend(build_prime_drivers(&primes, &args.data_dir, path_var.as_deref()));
     tracing::info!(agents = drivers.len(), "agents configured");
 
+    // Capability probes (P4 PB16): a Hermes agent lists its skills with its own command; every other agent answers an
+    // empty listing.
+    let mut capabilities = dirigent_server::capabilities_registry::CapabilityRegistry::default();
+    for spec in &hermes {
+        capabilities.insert(
+            spec.id.clone(),
+            Arc::new(dirigent_drivers::capabilities::CapabilityProbe::hermes(&spec.config)),
+        );
+    }
+    for driver in &drivers {
+        capabilities.insert_default(driver.info().id.to_string());
+    }
+
     // Recovery of stranded sessions runs in `AppState::new`, so a rebuilt app recovers them too.
     let listen = config.listen;
     let options = CatalogOptions { file_agents, ..CatalogOptions::default() };
-    let state = AppState::new_with_logs(config, store, drivers, options, logs);
+    let state = AppState::new_with_logs(config, store, drivers, options, logs, capabilities);
     // Kept so the terminals can be stopped after the listener has stopped.
     let terminals = Arc::clone(&state.terminals);
     let sched = state.sched.clone();

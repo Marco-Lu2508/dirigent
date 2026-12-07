@@ -12,6 +12,7 @@ pub mod assets;
 pub mod attachments;
 pub mod auth;
 pub mod browser;
+pub mod capabilities_registry;
 pub mod catalog;
 pub mod cli;
 pub mod cli_routes;

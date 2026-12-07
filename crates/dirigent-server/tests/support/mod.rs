@@ -33,6 +33,8 @@ use mock::MockDriver;
 /// The access token every test server is configured with.
 pub const TOKEN: &str = "test-token-for-acceptance-tests";
 
+pub mod capabilities;
+
 /// A change to the server configuration, applied before the server starts.
 pub type ConfigureFn = Box<dyn FnOnce(&mut ServerConfig) + Send>;
 
@@ -47,6 +49,8 @@ pub struct TestOptions {
     pub data_dir: Option<tempfile::TempDir>,
     /// Changes the server configuration before the server starts (history sources, switches).
     pub configure: Option<ConfigureFn>,
+    /// Capability probes of the agents. `None` gives an empty registry.
+    pub capabilities: Option<dirigent_server::capabilities_registry::CapabilityRegistry>,
 }
 
 /// A running server for one test. The temporary directory is removed when this is dropped.
@@ -98,7 +102,8 @@ impl TestServer {
         let agents = options.agents.unwrap_or_else(|| {
             vec![MockDriver::new("mock", true).arc(), MockDriver::new("broken", false).arc()]
         });
-        let state = AppState::new(config, store, agents);
+        let capabilities = options.capabilities.unwrap_or_default();
+        let state = AppState::new_with_capabilities(config, store, agents, capabilities);
         let hub = Arc::clone(&state.hub);
         let history = Arc::clone(&state.history);
         let exports = Arc::clone(&state.exports);

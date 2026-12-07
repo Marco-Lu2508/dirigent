@@ -2,6 +2,8 @@
 //! is engaged, refused for a session, refused for a task that is not halted; audited as `released` with no prompt.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+#[path = "support/fake_spawner.rs"]
+mod fake_spawner;
 #[path = "support/task_world.rs"]
 mod task_world;
 

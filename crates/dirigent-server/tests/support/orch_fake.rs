@@ -199,7 +199,7 @@ pub fn add_task(store: &Store, project: &ProjectId, state: TaskState, session: O
     };
     let task = store.orch().insert_draft_task(&draft, &Actor::User(UserId::new("local")), 1).expect("task");
     store.orch().set_task_state(&task, state).expect("state");
-    let run = TaskRunId::new("run-1");
+    let run = TaskRunId::new(format!("run-{}", task.as_str()));
     let new = NewTaskRun {
         id: run.clone(),
         task: task.clone(),

@@ -43,7 +43,7 @@ async fn release_after_the_halt_was_released_requeues_the_task() {
     assert_eq!(status, 204, "{}", String::from_utf8_lossy(&body));
     let row = rig.server.app.store.orch().task_row(&task).expect("read").expect("task");
     assert_eq!(row.state, TaskState::Queued);
-    assert_eq!(audit_actions(&rig, task.as_str()), vec!["released".to_owned()]);
+    assert_eq!(audit_actions(&rig, task.as_str()), vec!["created".to_owned(), "released".to_owned()]);
 }
 
 /// 2: while the halt is engaged the release is `423 halted` and the task stays `halted`.
@@ -57,7 +57,11 @@ async fn release_while_the_halt_is_engaged_is_423() {
     assert_eq!(body["code"], "halted");
     let row = rig.server.app.store.orch().task_row(&task).expect("read").expect("task");
     assert_eq!(row.state, TaskState::Halted);
-    assert!(audit_actions(&rig, task.as_str()).is_empty(), "no audit row for a refused release");
+    assert_eq!(
+        audit_actions(&rig, task.as_str()),
+        vec!["created".to_owned()],
+        "no audit row for a refused release"
+    );
 }
 
 /// 3: a running and a review task are refused with 409 and keep their state.
@@ -89,7 +93,11 @@ async fn release_needs_the_user_a_pairing_and_csrf() {
     assert_eq!(no_csrf.status().as_u16(), 403);
     let row = rig.server.app.store.orch().task_row(&task).expect("read").expect("task");
     assert_eq!(row.state, TaskState::Halted);
-    assert!(audit_actions(&rig, task.as_str()).is_empty());
+    assert_eq!(
+        audit_actions(&rig, task.as_str()),
+        vec!["created".to_owned()],
+        "no audit row for a refused release"
+    );
 }
 
 /// 5: an unknown task is 404.
@@ -111,7 +119,11 @@ async fn replayed_idempotency_key_answers_the_stored_reply() {
     let (second, two) = rig.post(&path, &json!({}), &[(IDEM, "rel-key-1")]).await;
     assert_eq!((first, second), (204, 204));
     assert_eq!(one, two, "byte-equal replay");
-    assert_eq!(audit_actions(&rig, task.as_str()), vec!["released".to_owned()], "one release");
+    assert_eq!(
+        audit_actions(&rig, task.as_str()),
+        vec!["created".to_owned(), "released".to_owned()],
+        "one release"
+    );
     let (plain, body) = rig.post_json(&path, &json!({}), &[]).await;
     assert_eq!(plain, 409, "{body}");
     assert_eq!(body["code"], Value::from("invalid_transition"));

@@ -90,7 +90,7 @@ pub fn App() -> impl IntoView {
             </Show>
             <crate::orch_ui::OrchOverlay ctx=ctx />
             <crate::search::SearchLayer ctx=ctx />
-            <crate::palette::Palette />
+            <crate::palette::Palette ctx=ctx />
             <Show when=move || ctx.error.get().is_some()>
                 <div role="alert" class="banner banner-error">
                     {move || ctx.error.get().unwrap_or_default()}
@@ -199,6 +199,7 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                         Panel::Browser => view! { <BrowserPane ctx=ctx /> }.into_any(),
                         Panel::Canvas => view! { <CanvasPane ctx=ctx /> }.into_any(),
                         Panel::Tasks => view! { <TasksPage ctx=ctx /> }.into_any(),
+                        Panel::Layout => view! { <crate::layout::LayoutHost ctx=ctx /> }.into_any(),
                     }}
                 </section>
             </div>
@@ -256,6 +257,7 @@ fn Nav(ctx: Ctx) -> impl IntoView {
             {tab(Panel::Browser, "Browser")}
             {tab(Panel::Canvas, "Canvas")}
             {tab(Panel::Tasks, "Tasks")}
+            {tab(Panel::Layout, "Layout")}
             {tab(Panel::History, "History")}
             {tab(Panel::Admin, "Admin")}
             {tab(Panel::Settings, "Settings")}

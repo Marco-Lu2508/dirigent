@@ -1,13 +1,22 @@
-//! The dock layout: pure tree operations (`tree`) and splitter keyboard steps (`split`).
+//! The dock layout: pure tree operations (`tree`), splitter maths (`split`), tab drops (`dock`), the host state
+//! (`state`) and the host component (`host`, `host_pane`, `host_panels`) with its persistence (`persist`).
 //!
-//! The layout host component that renders the tree is not built yet (TERM15 remainder); until it is mounted,
-//! the current tab shell stays the only view.
+//! The tab shell stays the default view. The host is the "Layout" tab of the navigation bar: it renders the stored
+//! `Settings.layout` tree and mounts the same panel components the tab shell uses.
 
-// Temporary: the layout host that calls these functions is not built yet. Remove this allow when it lands.
-#![allow(dead_code)]
-
+pub mod bus;
+pub mod dock;
+pub mod host;
+pub mod host_pane;
+pub mod host_panels;
+pub mod persist;
 pub mod split;
+pub mod state;
 pub mod tree;
+
+pub use host::LayoutHost;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_host;

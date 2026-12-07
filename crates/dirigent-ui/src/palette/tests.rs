@@ -119,6 +119,8 @@ fn show_logs_has_a_palette_reason_or_a_chord() {
 fn settings_toggle_dispatches_to_show_settings() {
     assert_eq!(dispatch(CommandId::TogglePanel(PanelId::Settings)), Dispatch::ShowSettings);
     assert_eq!(dispatch(CommandId::ClearLogs), Dispatch::NotWired(CommandId::ClearLogs));
+    assert_eq!(dispatch(CommandId::ResetLayout), Dispatch::ResetLayout);
+    assert_eq!(dispatch(CommandId::TogglePanel(PanelId::Logs)), Dispatch::TogglePanel(PanelId::Logs));
 }
 
 /// Every chord in the registry canonicalises back to a command through the lookup (the table is self-consistent).

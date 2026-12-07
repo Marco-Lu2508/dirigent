@@ -31,10 +31,27 @@ pub enum LayoutError {
     NoSuchPanel(PanelId),
     /// The pane has no tab with this name.
     NoSuchTab(String),
+    /// The target pane already has a tab with this name.
+    DuplicateTab(String),
     /// The path does not lead to a split.
     NotASplit,
     /// The only remaining pane cannot be closed.
     LastPane,
+}
+
+impl std::fmt::Display for LayoutError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Ratio(r) => write!(f, "split ratio {r} is outside 0.1 to 0.9"),
+            Self::DuplicatePanel(p) => write!(f, "panel {p:?} is already shown"),
+            Self::TooDeep(d) => write!(f, "layout is {d} levels deep (at most {MAX_DEPTH})"),
+            Self::NoSuchPanel(p) => write!(f, "no pane shows panel {p:?}"),
+            Self::NoSuchTab(t) => write!(f, "no tab named {t:?} in that pane"),
+            Self::DuplicateTab(t) => write!(f, "that pane already has a tab named {t:?}"),
+            Self::NotASplit => write!(f, "that path does not lead to a split"),
+            Self::LastPane => write!(f, "the last pane cannot be closed"),
+        }
+    }
 }
 
 /// The tab name a pane shows when its `tabs` list is empty.
@@ -66,7 +83,7 @@ pub fn contains(node: &LayoutNode, panel: PanelId) -> bool {
 }
 
 /// The tabs of the pane showing `panel`, with the default tab filled in.
-fn tabs_of(node: &LayoutNode, panel: PanelId) -> Option<Vec<String>> {
+pub(super) fn tabs_of(node: &LayoutNode, panel: PanelId) -> Option<Vec<String>> {
     match node {
         LayoutNode::Pane { panel: p, tabs } if *p == panel => Some(effective_tabs(panel, tabs)),
         LayoutNode::Pane { .. } => None,
@@ -75,7 +92,11 @@ fn tabs_of(node: &LayoutNode, panel: PanelId) -> Option<Vec<String>> {
 }
 
 /// Rebuilds the tree with the pane showing `panel` replaced by `f(pane)`; `None` when no pane shows it.
-fn replace_pane(node: &LayoutNode, panel: PanelId, f: &dyn Fn() -> LayoutNode) -> Option<LayoutNode> {
+pub(super) fn replace_pane(
+    node: &LayoutNode,
+    panel: PanelId,
+    f: &dyn Fn() -> LayoutNode,
+) -> Option<LayoutNode> {
     match node {
         LayoutNode::Pane { panel: p, .. } if *p == panel => Some(f()),
         LayoutNode::Pane { .. } => None,
@@ -90,7 +111,7 @@ fn replace_pane(node: &LayoutNode, panel: PanelId, f: &dyn Fn() -> LayoutNode) -
 }
 
 /// Removes the pane showing `panel`; its sibling takes the place of the split. `None` when not found.
-fn remove_pane(node: &LayoutNode, panel: PanelId) -> Option<LayoutNode> {
+pub(super) fn remove_pane(node: &LayoutNode, panel: PanelId) -> Option<LayoutNode> {
     let LayoutNode::Split { axis, ratio, a, b } = node else {
         return None;
     };
@@ -110,11 +131,11 @@ fn is_pane(node: &LayoutNode, panel: PanelId) -> bool {
     matches!(node, LayoutNode::Pane { panel: p, .. } if *p == panel)
 }
 
-fn split(axis: Axis, ratio: f32, a: LayoutNode, b: LayoutNode) -> LayoutNode {
+pub(super) fn split(axis: Axis, ratio: f32, a: LayoutNode, b: LayoutNode) -> LayoutNode {
     LayoutNode::Split { axis, ratio, a: Box::new(a), b: Box::new(b) }
 }
 
-fn pane(panel: PanelId, tabs: Vec<String>) -> LayoutNode {
+pub(super) fn pane(panel: PanelId, tabs: Vec<String>) -> LayoutNode {
     LayoutNode::Pane { panel, tabs }
 }
 
@@ -123,7 +144,12 @@ fn pane(panel: PanelId, tabs: Vec<String>) -> LayoutNode {
 /// # Errors
 ///
 /// `NoSuchPanel` when no pane shows `target`; `DuplicatePanel` when `panel` is already shown.
-pub fn split_pane(root: &LayoutNode, target: PanelId, axis: Axis, panel: PanelId) -> Result<LayoutNode, LayoutError> {
+pub fn split_pane(
+    root: &LayoutNode,
+    target: PanelId,
+    axis: Axis,
+    panel: PanelId,
+) -> Result<LayoutNode, LayoutError> {
     if contains(root, panel) {
         return Err(LayoutError::DuplicatePanel(panel));
     }
@@ -151,7 +177,7 @@ pub fn close_tab(root: &LayoutNode, panel: PanelId, tab: &str) -> Result<LayoutN
     replace_pane(root, panel, &|| pane(panel, rest.clone())).ok_or(LayoutError::NoSuchPanel(panel))
 }
 
-fn collapse(root: &LayoutNode, panel: PanelId) -> Result<LayoutNode, LayoutError> {
+pub(super) fn collapse(root: &LayoutNode, panel: PanelId) -> Result<LayoutNode, LayoutError> {
     if is_pane(root, panel) {
         return Err(LayoutError::LastPane);
     }
@@ -163,7 +189,8 @@ fn collapse(root: &LayoutNode, panel: PanelId) -> Result<LayoutNode, LayoutError
 ///
 /// # Errors
 ///
-/// `NoSuchPanel` or `NoSuchTab` when the source or target is missing.
+/// `NoSuchPanel` or `NoSuchTab` when the source or target is missing; `DuplicateTab` when the target pane already
+/// has a tab of that name.
 pub fn move_tab(
     root: &LayoutNode,
     from: PanelId,
@@ -181,6 +208,9 @@ pub fn move_tab(
         let mut tabs = rest;
         tabs.insert(index.min(tabs.len()), tab.to_owned());
         return replace_pane(root, from, &|| pane(from, tabs.clone())).ok_or(LayoutError::NoSuchPanel(from));
+    }
+    if to_tabs.iter().any(|t| t == tab) {
+        return Err(LayoutError::DuplicateTab(tab.to_owned()));
     }
     let without_source = if rest.is_empty() {
         remove_pane(root, from).ok_or(LayoutError::NoSuchPanel(from))?
@@ -206,7 +236,9 @@ pub fn set_ratio(root: &LayoutNode, path: &[Side], ratio: f32) -> Result<LayoutN
 
 fn set_at(node: &LayoutNode, path: &[Side], ratio: f32) -> Option<LayoutNode> {
     match (node, path.split_first()) {
-        (LayoutNode::Split { axis, a, b, .. }, None) => Some(split(*axis, ratio, (**a).clone(), (**b).clone())),
+        (LayoutNode::Split { axis, a, b, .. }, None) => {
+            Some(split(*axis, ratio, (**a).clone(), (**b).clone()))
+        }
         (LayoutNode::Split { axis, ratio: r, a, b }, Some((Side::A, rest))) => {
             set_at(a, rest, ratio).map(|a2| split(*axis, *r, a2, (**b).clone()))
         }
@@ -217,22 +249,30 @@ fn set_at(node: &LayoutNode, path: &[Side], ratio: f32) -> Option<LayoutNode> {
     }
 }
 
-/// Checks a stored or received layout: depth at most `MAX_DEPTH`, unique panels, every ratio in 0.1..=0.9.
-/// The depth rule is checked first. With seven `PanelId` values a duplicate-free tree is never deeper than seven, so
-/// the depth rule only bites on trees that also repeat a panel.
+/// Checks a stored or received layout: unique panels, depth at most `MAX_DEPTH`, every ratio in 0.1..=0.9.
+/// Duplicates are checked first, so a deep tree that also repeats a panel reports `DuplicatePanel` (the spec's
+/// test 4). With seven `PanelId` values a duplicate-free tree is never deeper than seven, so the depth rule is a
+/// guard that `check_depth` states on its own.
 /// A tree always has at least one pane (`LayoutNode` has no empty variant), so that rule holds by construction.
 ///
 /// # Errors
 ///
 /// The first `DuplicatePanel`, `TooDeep` or `Ratio` found.
 pub fn validate(root: &LayoutNode) -> Result<(), LayoutError> {
-    let depth = depth_of(root);
-    if depth > MAX_DEPTH {
-        return Err(LayoutError::TooDeep(depth));
-    }
     let mut seen = Vec::new();
     check_panels(root, &mut seen)?;
+    check_depth(root)?;
     check_ratios(root)
+}
+
+/// Refuses a tree deeper than `MAX_DEPTH`.
+///
+/// # Errors
+///
+/// `TooDeep` with the depth found.
+pub fn check_depth(root: &LayoutNode) -> Result<(), LayoutError> {
+    let depth = depth_of(root);
+    if depth > MAX_DEPTH { Err(LayoutError::TooDeep(depth)) } else { Ok(()) }
 }
 
 fn check_panels(node: &LayoutNode, seen: &mut Vec<PanelId>) -> Result<(), LayoutError> {

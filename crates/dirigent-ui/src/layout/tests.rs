@@ -4,7 +4,7 @@
 use dirigent_types::{Axis, LayoutNode, LayoutState, PanelId};
 
 use super::split::key_step;
-use super::tree::{LayoutError, Side, close_tab, set_ratio, split_pane, validate};
+use super::tree::{LayoutError, Side, check_depth, close_tab, set_ratio, split_pane, validate};
 
 fn pane(panel: PanelId) -> LayoutNode {
     LayoutNode::Pane { panel, tabs: Vec::new() }
@@ -57,10 +57,7 @@ fn closing_the_last_terminal_tab_collapses_the_split() {
 /// Test 3b: closing a tab of a pane with two tabs keeps the pane.
 #[test]
 fn closing_one_of_two_tabs_keeps_the_pane() {
-    let root = LayoutNode::Pane {
-        panel: PanelId::Terminal,
-        tabs: vec!["one".to_owned(), "two".to_owned()],
-    };
+    let root = LayoutNode::Pane { panel: PanelId::Terminal, tabs: vec!["one".to_owned(), "two".to_owned()] };
     let next = close_tab(&root, PanelId::Terminal, "one").expect("close");
     assert_eq!(next, LayoutNode::Pane { panel: PanelId::Terminal, tabs: vec!["two".to_owned()] });
 }
@@ -79,14 +76,21 @@ fn validate_rejects_a_duplicate_panel() {
     assert_eq!(validate(&dup), Err(LayoutError::DuplicatePanel(PanelId::Terminal)));
 }
 
-/// Test 4b: depth above 12 is refused (checked before panels), a 7-pane unique chain is accepted.
+/// Test 4b: a depth-13 tree with repeated panels reports `DuplicatePanel` (spec test 4); the depth rule stands on its own;
+/// a 7-pane unique chain is accepted.
 #[test]
 fn validate_limits_depth() {
     let mut deep = pane(PanelId::Sessions);
     for _ in 0..12 {
-        deep = LayoutNode::Split { axis: Axis::Horizontal, ratio: 0.5, a: Box::new(deep), b: Box::new(pane(PanelId::Logs)) };
+        deep = LayoutNode::Split {
+            axis: Axis::Horizontal,
+            ratio: 0.5,
+            a: Box::new(deep),
+            b: Box::new(pane(PanelId::Logs)),
+        };
     }
-    assert_eq!(validate(&deep), Err(LayoutError::TooDeep(13)));
+    assert_eq!(validate(&deep), Err(LayoutError::DuplicatePanel(PanelId::Logs)));
+    assert_eq!(check_depth(&deep), Err(LayoutError::TooDeep(13)));
     let all = [
         PanelId::Sessions,
         PanelId::Projects,
@@ -98,7 +102,12 @@ fn validate_limits_depth() {
     ];
     let mut chain = pane(all[0]);
     for panel in &all[1..] {
-        chain = LayoutNode::Split { axis: Axis::Vertical, ratio: 0.5, a: Box::new(chain), b: Box::new(pane(*panel)) };
+        chain = LayoutNode::Split {
+            axis: Axis::Vertical,
+            ratio: 0.5,
+            a: Box::new(chain),
+            b: Box::new(pane(*panel)),
+        };
     }
     assert_eq!(validate(&chain), Ok(()));
 }

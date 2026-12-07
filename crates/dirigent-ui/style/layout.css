@@ -1,0 +1,28 @@
+/* The layout host (TERM15). Logical properties only (crates/dirigent-i18n/tests/rtl_lint.rs). */
+.layout-host { display: flex; flex-direction: column; min-height: 0; height: 100%; gap: 6px; }
+.layout-toolbar { display: flex; align-items: center; gap: 8px; padding-block: 4px; }
+.layout-root { flex: 1 1 auto; min-height: 0; display: flex; }
+.layout-split { --ratio: 0.5; display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+.layout-split-row { flex-direction: row; }
+.layout-split-column { flex-direction: column; }
+.layout-child { display: flex; min-width: 0; min-height: 0; overflow: hidden; }
+.layout-split-row > .layout-first { flex: 0 0 calc(var(--ratio) * 100% - 3px); }
+.layout-split-column > .layout-first { flex: 0 0 calc(var(--ratio) * 100% - 3px); }
+.layout-split > .layout-second { flex: 1 1 0; }
+.layout-split-row > .layout-splitter { inline-size: 6px; cursor: col-resize; }
+.layout-split-column > .layout-splitter { block-size: 6px; cursor: row-resize; }
+.layout-splitter { flex: 0 0 6px; background: var(--border); touch-action: none; }
+.layout-splitter:hover, .layout-splitter:focus-visible { background: var(--accent); }
+.layout-pane { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; position: relative; }
+.layout-strip { display: flex; align-items: center; gap: 4px; padding: 2px; border-block-end: 1px solid var(--border); }
+.layout-tab-wrap { display: inline-flex; align-items: center; }
+.layout-tab { cursor: grab; }
+.layout-tab[aria-selected="true"] { border-color: var(--accent); }
+.layout-tab-close { padding-inline: 6px; }
+.layout-pane-actions { margin-inline-start: auto; display: inline-flex; gap: 4px; }
+.layout-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.layout-pane[data-drop]:not([data-drop=""]) { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.layout-pane[data-drop="edge-inline-start"] { box-shadow: inset 6px 0 0 var(--accent); }
+.layout-pane[data-drop="edge-inline-end"] { box-shadow: inset -6px 0 0 var(--accent); }
+.layout-pane[data-drop="edge-block-start"] { box-shadow: inset 0 6px 0 var(--accent); }
+.layout-pane[data-drop="edge-block-end"] { box-shadow: inset 0 -6px 0 var(--accent); }

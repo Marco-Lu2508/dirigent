@@ -34,7 +34,8 @@ async fn nested_layout_round_trips_through_settings() {
     let server = TestServer::start().await;
     let client = Client::pair(&server).await;
     let layout = nested_layout();
-    let (status, body) = client.post_json(routes::SETTINGS_UPDATE, &json!({ "patch": { "layout": layout } })).await;
+    let (status, body) =
+        client.post_json(routes::SETTINGS_UPDATE, &json!({ "patch": { "layout": layout } })).await;
     assert_eq!(status, 200, "patch refused: {body}");
     assert_eq!(body["layout"], layout);
 
@@ -50,7 +51,8 @@ async fn out_of_range_layout_ratio_is_refused() {
     let (_, before) = client.post_json(routes::SETTINGS_GET, &json!({})).await;
     let mut bad = nested_layout();
     bad["root"]["split"]["b"]["split"]["ratio"] = json!(0.05);
-    let (status, _) = client.post_status(routes::SETTINGS_UPDATE, &json!({ "patch": { "layout": bad } })).await;
+    let (status, _) =
+        client.post_status(routes::SETTINGS_UPDATE, &json!({ "patch": { "layout": bad } })).await;
     assert_eq!(status.as_u16(), 400);
     let (_, after) = client.post_json(routes::SETTINGS_GET, &json!({})).await;
     assert_eq!(before, after);

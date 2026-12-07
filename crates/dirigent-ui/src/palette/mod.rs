@@ -12,6 +12,8 @@ mod tests;
 use leptos::ev::{KeyboardEvent, keydown};
 use leptos::prelude::*;
 
+use crate::app::Ctx;
+use crate::layout::{self, state::LayoutCommand};
 use commands::{COMMANDS, CommandId, label_en, lookup_chord, spec_of};
 use focus::{Focus, Region, is_app_chord};
 
@@ -84,6 +86,10 @@ pub enum Dispatch {
     OpenPalette,
     /// Show the settings panel.
     ShowSettings,
+    /// Restore the TERM0 default layout and save it.
+    ResetLayout,
+    /// Show or hide a dock panel; only an active layout host can do it, else the palette says so.
+    TogglePanel(dirigent_types::PanelId),
     /// The command's target is not in the merged code yet; the palette says so.
     NotWired(CommandId),
 }
@@ -94,13 +100,15 @@ pub fn dispatch(id: CommandId) -> Dispatch {
     match id {
         CommandId::OpenPalette => Dispatch::OpenPalette,
         CommandId::TogglePanel(dirigent_types::PanelId::Settings) => Dispatch::ShowSettings,
+        CommandId::TogglePanel(panel) => Dispatch::TogglePanel(panel),
+        CommandId::ResetLayout => Dispatch::ResetLayout,
         other => Dispatch::NotWired(other),
     }
 }
 
 /// Mounts the palette overlay and installs the root key listener. Keys reach it from the whole window.
 #[component]
-pub fn Palette() -> impl IntoView {
+pub fn Palette(ctx: Ctx) -> impl IntoView {
     let focus = RwSignal::new(Focus::new(Region::Panel));
     let query = RwSignal::new(String::new());
     let selected = RwSignal::new(0usize);
@@ -129,7 +137,7 @@ pub fn Palette() -> impl IntoView {
         }
         if let KeyRoute::App(id) = focus.with_untracked(|f| route_key(&chord, f)) {
             ev.prevent_default();
-            run(id, focus, message);
+            run(ctx, id, focus, message);
         }
     });
 
@@ -160,7 +168,7 @@ pub fn Palette() -> impl IntoView {
                             let list = filter(&query.get_untracked());
                             if let Some(id) = list.get(selected.get_untracked()).copied() {
                                 focus.update(Focus::close_palette);
-                                run(id, focus, message);
+                                run(ctx, id, focus, message);
                             }
                         }
                         _ => {}
@@ -190,12 +198,42 @@ pub fn Palette() -> impl IntoView {
 }
 
 /// Runs a command and applies its dispatch. Unwired targets set the status line instead of doing nothing silently.
-fn run(id: CommandId, focus: RwSignal<Focus>, message: RwSignal<String>) {
+/// While the Layout view is mounted, `TogglePanel` (any panel) and `ResetLayout` go to it; `ResetLayout` without a
+/// host saves the default layout directly.
+fn run(ctx: Ctx, id: CommandId, focus: RwSignal<Focus>, message: RwSignal<String>) {
+    let not_wired = || message.set("That command is not available in this build yet".to_owned());
+    if let CommandId::TogglePanel(panel) = id
+        && layout::bus::send(LayoutCommand::Toggle(panel))
+    {
+        message.set(format!("{} toggled in the layout", layout::state::panel_label(panel)));
+        return;
+    }
     match dispatch(id) {
         Dispatch::OpenPalette => focus.update(Focus::open_palette),
         Dispatch::ShowSettings => message.set("Settings opened".to_owned()),
-        Dispatch::NotWired(_) => message.set("That command is not available in this build yet".to_owned()),
+        Dispatch::ResetLayout => {
+            if layout::bus::send(LayoutCommand::Reset) {
+                message.set("Layout reset to the default".to_owned());
+            } else {
+                reset_layout_saved(ctx, message);
+            }
+        }
+        Dispatch::TogglePanel(_) | Dispatch::NotWired(_) => not_wired(),
     }
+}
+
+/// Saves the TERM0 default layout when no layout host is mounted (the Layout tab reads it from the settings).
+fn reset_layout_saved(ctx: Ctx, message: RwSignal<String>) {
+    message.set("Resetting the layout…".to_owned());
+    leptos::task::spawn_local(async move {
+        match layout::persist::send_layout(ctx, layout::state::default_layout()).await {
+            Ok(_) => message.set("Layout reset to the default".to_owned()),
+            Err(err) => {
+                message.set(String::new());
+                ctx.error.set(Some(err));
+            }
+        }
+    });
 }
 
 /// The canonical text of a key press, for the chord parser (`Mod` is Cmd on macOS, Ctrl elsewhere).

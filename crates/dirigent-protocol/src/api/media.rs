@@ -71,7 +71,7 @@ pub struct LocalModelRequest {
     pub download: bool,
 }
 
-/// Response of [`crate::routes::VOICE_STATUS`] and [`crate::routes::VOICE_LOCAL_MODEL`].
+/// Response of [`crate::routes::VOICE_STATUS`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceStatus {
     /// One entry per provider, in the order of [`VoiceProvider`].
@@ -89,4 +89,15 @@ pub struct VoiceProviderStatus {
     /// `not_compiled`; `None` when available.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+/// Response of [`crate::routes::VOICE_LOCAL_MODEL`] on `GET`: whether the configured local model file is on disk.
+/// The server never sends the path of the file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalModelStatus {
+    /// The model file is present.
+    pub present: bool,
+    /// Size of the model file in bytes; absent when the file is not present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
 }

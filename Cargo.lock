@@ -2039,6 +2039,7 @@ dependencies = [
  "dirigent-diff",
  "dirigent-docs",
  "dirigent-drivers",
+ "dirigent-editor",
  "dirigent-fake-prime",
  "dirigent-files",
  "dirigent-forge",

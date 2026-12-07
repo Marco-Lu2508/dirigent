@@ -2,7 +2,9 @@
 //! note, remove item). Errors are the fixed notice [`CANVAS_FAILED`], never server text. Browser glue: compiles for wasm32,
 //! the choices it makes are in `pick`.
 
-use dirigent_protocol::api::{AddItemRequest, BoardsResponse, CreateBoardRequest, CreateBoardResponse, ItemsResponse};
+use dirigent_protocol::api::{
+    AddItemRequest, BoardsResponse, CreateBoardRequest, CreateBoardResponse, ItemsResponse,
+};
 use dirigent_protocol::{CSRF_HEADER, routes};
 use dirigent_types::{BoardId, CanvasItem};
 use gloo_net::http::Request;
@@ -74,7 +76,11 @@ pub async fn create_board(csrf: &str, name: &str) -> Result<BoardId, &'static st
 /// # Errors
 ///
 /// Returns [`CANVAS_FAILED`] when the server refuses the request (for example a full board).
-pub async fn add_item(csrf: &str, board: &BoardId, request: &AddItemRequest) -> Result<CanvasItem, &'static str> {
+pub async fn add_item(
+    csrf: &str,
+    board: &BoardId,
+    request: &AddItemRequest,
+) -> Result<CanvasItem, &'static str> {
     post::<_, CanvasItem>(&items_path(board), Some(csrf), request).await.map_err(|_| CANVAS_FAILED)
 }
 

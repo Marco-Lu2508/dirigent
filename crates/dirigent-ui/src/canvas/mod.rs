@@ -136,15 +136,8 @@ pub fn CanvasPane(ctx: Ctx) -> impl IntoView {
             (s.canvas.items.len(), z)
         });
         let (x, y) = next_position(count);
-        let request = AddItemRequest {
-            kind: CanvasKind::Note,
-            x,
-            y,
-            w: NOTE_SIZE.0,
-            h: NOTE_SIZE.1,
-            z,
-            ref_id: text,
-        };
+        let request =
+            AddItemRequest { kind: CanvasKind::Note, x, y, w: NOTE_SIZE.0, h: NOTE_SIZE.1, z, ref_id: text };
         let csrf = ctx.csrf.get_untracked();
         spawn_local(async move {
             match net::add_item(&csrf, &board, &request).await {

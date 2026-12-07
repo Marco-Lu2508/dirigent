@@ -25,9 +25,5 @@ pub fn should_update(last: usize, new: usize) -> bool {
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn scroll_px(top: f64) -> usize {
     let rounded = top.floor();
-    if rounded.is_finite() && (0.0..=f64::from(u32::MAX)).contains(&rounded) {
-        rounded as usize
-    } else {
-        0
-    }
+    if rounded.is_finite() && (0.0..=f64::from(u32::MAX)).contains(&rounded) { rounded as usize } else { 0 }
 }

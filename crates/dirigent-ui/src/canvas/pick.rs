@@ -28,11 +28,7 @@ pub fn pick_board(boards: &[BoardId], current: Option<&BoardId>) -> Option<Board
 #[must_use]
 pub fn note_text(input: &str) -> Option<String> {
     let trimmed = input.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_NOTE_BYTES {
-        None
-    } else {
-        Some(trimmed.to_owned())
-    }
+    if trimmed.is_empty() || trimmed.len() > MAX_NOTE_BYTES { None } else { Some(trimmed.to_owned()) }
 }
 
 /// The top-left corner of the note number `count` (0-based) on the board: notes fill rows of eight, 32 units apart.

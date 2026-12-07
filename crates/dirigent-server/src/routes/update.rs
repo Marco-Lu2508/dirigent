@@ -3,6 +3,7 @@
 //! `Unsupported`. Downloads are HTTPS only, bounded in size, and never follow redirects. Nothing is installed before
 //! the signature, the artifact digest and the version all pass, and an apply needs an explicit `confirm`.
 
+use std::path::Path;
 use std::process::Command;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -13,11 +14,11 @@ use axum::routing::{get, post};
 use dirigent_protocol::api::ErrorCode;
 use dirigent_protocol::routes;
 use dirigent_types::platform::UpdateStatus;
-use dirigent_update::apply::stage;
+use dirigent_update::apply::{previous_path, stage};
 use dirigent_update::manifest::{
     MAX_ARTIFACT_BYTES, MAX_MANIFEST_BYTES, Manifest, ensure_same_host, require_https,
 };
-use dirigent_update::rollback::HEALTH_DEADLINE;
+use dirigent_update::rollback::{HEALTH_DEADLINE, restore_previous};
 use dirigent_update::verify::{RELEASE_PUBLIC_KEY, verify_artifact, verify_manifest};
 use dirigent_update::{ApplyStatus, UpdateError, apply_binary, check_version};
 use ed25519_compact::PublicKey;
@@ -53,6 +54,29 @@ pub(crate) fn router() -> Router<AppState> {
         .route(routes::UPDATE_STATUS, get(status))
         .route(routes::UPDATE_CHECK, post(check))
         .route(routes::UPDATE_APPLY, post(apply))
+        .route(routes::UPDATE_ROLLBACK, post(rollback))
+}
+
+/// `POST /api/v1/update/rollback`: copies the kept previous binary back over the running one when `confirm` is true.
+///
+/// # Errors
+///
+/// 400 without `confirm`; 409 when there is no previous binary to return to.
+async fn rollback(Json(req): Json<ApplyRequest>) -> Result<Json<serde_json::Value>, HttpError> {
+    if !req.confirm {
+        return Err(HttpError::new(ErrorCode::BadRequest, "rolling back needs confirm: true"));
+    }
+    let current = std::env::current_exe().map_err(|_| HttpError::internal())?;
+    blocking(move || rollback_at(&current)).await??;
+    Ok(Json(json!({ "status": "rolled_back" })))
+}
+
+/// Restores the previous binary of `current`. Refuses with 409 when none is kept; the messages carry no path.
+fn rollback_at(current: &Path) -> Result<(), HttpError> {
+    if !previous_path(current).is_file() {
+        return Err(HttpError::new(ErrorCode::Conflict, "no previous version to return to"));
+    }
+    restore_previous(current).map_err(|_| HttpError::internal())
 }
 
 /// `GET /api/v1/update/status`: the running version and the last verified latest version.
@@ -187,6 +211,26 @@ mod tests {
             verify_manifest(&key, &tampered, signature.as_ref()).unwrap_err(),
             UpdateError::BadSignature
         );
+    }
+
+    #[test]
+    fn rollback_copies_the_previous_binary_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let current = dir.path().join("dirigent");
+        std::fs::write(&current, b"new build").unwrap();
+        std::fs::write(previous_path(&current), b"old build").unwrap();
+        rollback_at(&current).unwrap();
+        assert_eq!(std::fs::read(&current).unwrap(), b"old build");
+    }
+
+    #[test]
+    fn rollback_without_a_previous_binary_is_a_conflict() {
+        let dir = tempfile::tempdir().unwrap();
+        let current = dir.path().join("dirigent");
+        std::fs::write(&current, b"new build").unwrap();
+        let err = rollback_at(&current).unwrap_err();
+        assert_eq!(err.status(), axum::http::StatusCode::CONFLICT);
+        assert_eq!(std::fs::read(&current).unwrap(), b"new build");
     }
 
     #[test]

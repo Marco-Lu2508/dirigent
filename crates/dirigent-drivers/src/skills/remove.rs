@@ -19,7 +19,8 @@ use super::{Index, PackError, index_path};
 /// cannot be removed.
 pub fn remove(home: &Path, key: &str) -> Result<(), PackError> {
     let mut index = Index::load(home)?;
-    let entry = index.packs.get(key).cloned().ok_or_else(|| PackError::NotInstalled { key: key.to_owned() })?;
+    let entry =
+        index.packs.get(key).cloned().ok_or_else(|| PackError::NotInstalled { key: key.to_owned() })?;
 
     for file in &entry.files {
         let path = home.join(&file.path);

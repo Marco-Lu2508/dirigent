@@ -40,9 +40,8 @@ async fn install_list_and_remove_research_pack_over_http() {
     let client = Client::pair(&server).await;
     let pack_path = research_pack().canonicalize().expect("pack path");
 
-    let (status, body) = client
-        .post_json(routes::SKILLS_PACKS, &json!({ "path": pack_path.to_string_lossy() }))
-        .await;
+    let (status, body) =
+        client.post_json(routes::SKILLS_PACKS, &json!({ "path": pack_path.to_string_lossy() })).await;
     assert_eq!(status, 201, "install: {body}");
     assert_eq!(body["id"], "any:research");
 
@@ -81,16 +80,19 @@ async fn backup_writes_archive_under_backups_skills() {
     let server = TestServer::start().await;
     let client = Client::pair(&server).await;
     let pack_path = research_pack().canonicalize().expect("pack path");
-    let (status, _) = client
-        .post_json(routes::SKILLS_PACKS, &json!({ "path": pack_path.to_string_lossy() }))
-        .await;
+    let (status, _) =
+        client.post_json(routes::SKILLS_PACKS, &json!({ "path": pack_path.to_string_lossy() })).await;
     assert_eq!(status, 201);
 
     let path = routes::SKILLS_PACK_BACKUP.replace("{id}", "any:research");
     let (status, body) = client.post_json(&path, &json!({})).await;
     assert_eq!(status, 200, "backup: {body}");
     let file = body["file"].as_str().expect("file name");
-    assert!(file.starts_with("research-1.0.0-") && file.ends_with(".tar"), "got {file}");
+    assert!(
+        file.starts_with("research-1.0.0-")
+            && std::path::Path::new(file).extension().is_some_and(|e| e.eq_ignore_ascii_case("tar")),
+        "got {file}"
+    );
     assert!(server.data_dir.join("backups/skills").join(file).is_file());
     let _ = fs::metadata(server.data_dir.join("backups/skills").join(file)).expect("archive exists");
 }

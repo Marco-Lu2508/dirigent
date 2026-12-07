@@ -48,7 +48,7 @@ fn install_then_remove_leaves_no_residue() {
     let home = tempfile::tempdir().expect("home");
     let before = tree(home.path());
     install(home.path(), &skill_root(home.path()), &fixture()).expect("install");
-    assert!(!tree(home.path()).is_empty());
+    assert_ne!(tree(home.path()).len(), 0, "install wrote files");
     remove(home.path(), KEY).expect("remove");
     assert_eq!(tree(home.path()), before, "home tree must be byte-identical after remove");
 }
@@ -140,7 +140,8 @@ fn symlinked_skill_root_is_refused() {
     fs::create_dir_all(home.path().join("agents")).expect("mkdir");
     std::os::unix::fs::symlink(outside.path(), home.path().join("agents/example-agent")).expect("symlink");
 
-    let err = install(home.path(), &skill_root(home.path()), &fixture()).expect_err("symlink must be refused");
+    let err =
+        install(home.path(), &skill_root(home.path()), &fixture()).expect_err("symlink must be refused");
     assert!(matches!(err, PackError::SymlinkRefused { .. }), "got {err:?}");
     assert!(tree(outside.path()).is_empty(), "nothing written through the link");
 }
@@ -148,7 +149,8 @@ fn symlinked_skill_root_is_refused() {
 #[test]
 fn file_larger_than_the_limit_is_refused_and_nothing_is_written() {
     let pack = tempfile::tempdir().expect("pack");
-    let big = vec![b'a'; (dirigent_drivers::skills::MAX_FILE_BYTES + 1) as usize];
+    let big =
+        vec![b'a'; usize::try_from(dirigent_drivers::skills::MAX_FILE_BYTES + 1).expect("limit fits usize")];
     fs::write(pack.path().join("SKILL.md"), &big).expect("write");
     let digest = sha256_hex(&big);
     fs::write(

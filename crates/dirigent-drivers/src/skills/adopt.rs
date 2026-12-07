@@ -19,7 +19,13 @@ use super::{Index, IndexEntry, IndexFile, PackError, pack_key};
 /// [`PackError::Conflict`] when the key is already indexed, [`PackError::TooManyFiles`] over the file limit,
 /// [`PackError::TooLargeFile`] for an oversized file, [`PackError::MissingFile`] for a path that does not exist,
 /// [`PackError::PathEscapes`] for a path outside `home`.
-pub fn adopt(home: &Path, agent: &str, name: &str, version: &str, rel_paths: &[String]) -> Result<IndexEntry, PackError> {
+pub fn adopt(
+    home: &Path,
+    agent: &str,
+    name: &str,
+    version: &str,
+    rel_paths: &[String],
+) -> Result<IndexEntry, PackError> {
     check_name("agent", agent)?;
     check_name("name", name)?;
     if rel_paths.len() > MAX_PACK_FILES {
@@ -46,7 +52,8 @@ pub fn adopt(home: &Path, agent: &str, name: &str, version: &str, rel_paths: &[S
         files.push(IndexFile { path: rel.clone(), sha256: sha256_hex(&bytes) });
     }
 
-    let entry = IndexEntry { version: version.to_owned(), agent: agent.to_owned(), files, created_dirs: Vec::new() };
+    let entry =
+        IndexEntry { version: version.to_owned(), agent: agent.to_owned(), files, created_dirs: Vec::new() };
     index.packs.insert(key, entry.clone());
     index.save(home)?;
     Ok(entry)

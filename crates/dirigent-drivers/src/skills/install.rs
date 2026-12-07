@@ -123,7 +123,9 @@ fn write_all(
 
 /// Creates `dir` and its missing ancestors up to `home_root`, refusing any symlink on the way.
 fn ensure_dir(home_root: &Path, dir: &Path, ledger: &mut Ledger) -> Result<(), PackError> {
-    let rel = dir.strip_prefix(home_root).map_err(|_| PackError::SymlinkRefused { path: dir.display().to_string() })?;
+    let rel = dir
+        .strip_prefix(home_root)
+        .map_err(|_| PackError::SymlinkRefused { path: dir.display().to_string() })?;
     let mut current = home_root.to_path_buf();
     for component in rel.components() {
         let Component::Normal(part) = component else {

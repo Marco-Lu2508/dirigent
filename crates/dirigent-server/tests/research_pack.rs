@@ -164,7 +164,10 @@ fn research_pack_installs_three_skill_directories_for_one_agent() {
     for path in SKILL_PATHS {
         assert!(root.join(path).is_file(), "missing {path} after install");
     }
-    let dirs: Vec<_> = fs::read_dir(root.join("skills")).expect("skills dir").map(|e| e.expect("entry").file_name()).collect();
+    let dirs: Vec<_> = fs::read_dir(root.join("skills"))
+        .expect("skills dir")
+        .map(|e| e.expect("entry").file_name())
+        .collect();
     assert_eq!(dirs.len(), 3, "three skill directories, got {dirs:?}");
 }
 

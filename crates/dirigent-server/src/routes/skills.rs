@@ -220,7 +220,7 @@ async fn backup_pack(
     check_csrf(&headers, &auth)?;
     let home = state.config.data_dir.clone();
     let path = blocking(move || backup(&home, &id)).await?;
-    let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let file = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     Ok(Json(BackupResponse { file }))
 }
 

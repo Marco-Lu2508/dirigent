@@ -205,6 +205,36 @@ async fn wait_for_sends(sink: &Recording, count: usize) {
     }
 }
 
+/// Step 2b of the end-to-end test: a second scheduler instance that read the automation before the first one advanced
+/// it sees the same due fire. Simulated by putting `next_run_utc` back to the fire instant and ticking again: the claim
+/// must insert nothing, and the run list must still hold exactly one run.
+async fn replayed_fire_inserts_nothing(
+    server: &TestServer,
+    client: &Client,
+    sched: &dirigent_sched::scheduler::Scheduler,
+    timed_id: &str,
+) {
+    let fire_ms = at("2026-12-07T10:05:00Z").timestamp_millis();
+    let db = rusqlite::Connection::open(server.data_dir.join("dirigent.sqlite3")).expect("open database");
+    db.busy_timeout(Duration::from_secs(5)).expect("busy timeout");
+    let reset = db
+        .execute(
+            "UPDATE automations SET next_run_utc = ?1 WHERE id = ?2",
+            rusqlite::params![fire_ms, timed_id],
+        )
+        .expect("reset next_run_utc");
+    assert_eq!(reset, 1, "the cron automation row was reset");
+    drop(db);
+    let replay = sched.tick().await;
+    assert!(replay.runs.is_empty(), "the same fire is not claimed a second time: {} runs", replay.runs.len());
+    let runs = runs_json(client, timed_id).await;
+    assert_eq!(
+        runs["items"].as_array().map(Vec::len),
+        Some(1),
+        "still one run after the replayed tick: {runs}"
+    );
+}
+
 #[tokio::test]
 async fn cs16_end_to_end_with_fake_agents() {
     capture_logs();
@@ -271,28 +301,8 @@ async fn cs16_end_to_end_with_fake_agents() {
     let runs = wait_for_state(&client, &timed_id, RunState::Succeeded).await;
     assert_eq!(runs["items"].as_array().map(Vec::len), Some(1), "{runs}");
 
-    // Step 2b (no double fire): a second scheduler instance that read the automation before the first one advanced it
-    // sees the same due fire. Simulate it by putting `next_run_utc` back to the fire instant and ticking again: the
-    // claim must insert nothing, and the run list must still hold exactly one run.
-    let fire_ms = at("2026-12-07T10:05:00Z").timestamp_millis();
-    let db = rusqlite::Connection::open(server.data_dir.join("dirigent.sqlite3")).expect("open database");
-    db.busy_timeout(Duration::from_secs(5)).expect("busy timeout");
-    let reset = db
-        .execute(
-            "UPDATE automations SET next_run_utc = ?1 WHERE id = ?2",
-            rusqlite::params![fire_ms, timed_id],
-        )
-        .expect("reset next_run_utc");
-    assert_eq!(reset, 1, "the cron automation row was reset");
-    drop(db);
-    let replay = sched.tick().await;
-    assert!(replay.runs.is_empty(), "the same fire is not claimed a second time: {} runs", replay.runs.len());
-    let runs = runs_json(&client, &timed_id).await;
-    assert_eq!(
-        runs["items"].as_array().map(Vec::len),
-        Some(1),
-        "still one run after the replayed tick: {runs}"
-    );
+    // Step 2b (no double fire): see `replayed_fire_inserts_nothing`.
+    replayed_fire_inserts_nothing(&server, &client, &sched, &timed_id).await;
 
     // Step 3: pause the cron automation, start the on-demand run (it stays open in the slow prompt), then crash.
     let (status, _) =

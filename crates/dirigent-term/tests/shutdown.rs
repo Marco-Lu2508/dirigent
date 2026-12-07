@@ -148,5 +148,8 @@ async fn test7_shutdown_all_stops_a_child_that_ignores_sighup() {
     // The actors' own teardown also sends SIGKILL, so the processes die even when `shutdown_all` sends only SIGHUP;
     // the difference is time. `shutdown_all` itself must escalate to SIGKILL right after the 2 s SIGHUP grace period
     // (about 2.0 s). Without its own SIGKILL it waits the extra 1 s kill period for nothing and takes 3 s or more.
-    assert!(took < Duration::from_millis(2_700), "shutdown_all took {took:?}: it did not escalate to SIGKILL after the SIGHUP grace period");
+    assert!(
+        took < Duration::from_millis(2_700),
+        "shutdown_all took {took:?}: it did not escalate to SIGKILL after the SIGHUP grace period"
+    );
 }

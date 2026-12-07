@@ -71,7 +71,12 @@ async fn start(fake: &FakeCdp) -> (Rig, String) {
     });
     let base = format!("http://{addr}");
     let http = reqwest::Client::new();
-    let resp = http.post(format!("{base}{}", routes::PAIR)).json(&json!({"token": TOKEN})).send().await.expect("pair");
+    let resp = http
+        .post(format!("{base}{}", routes::PAIR))
+        .json(&json!({"token": TOKEN}))
+        .send()
+        .await
+        .expect("pair");
     let cookie = resp
         .headers()
         .get_all(reqwest::header::SET_COOKIE)
@@ -141,7 +146,8 @@ async fn annotation_reaches_the_next_prompt_and_is_cleared_after_it() {
     assert_eq!(status, 200, "{tab}");
     let tab = tab["tab"].as_str().expect("tab id").to_owned();
     let path = routes::BROWSER_ANNOTATE.replace("{tab}", &tab);
-    let body = json!({"x": 10.0, "y": 20.0, "w": 100.0, "h": 40.0, "note": "make it bigger", "session_id": session});
+    let body =
+        json!({"x": 10.0, "y": 20.0, "w": 100.0, "h": 40.0, "note": "make it bigger", "session_id": session});
     let (status, reply) = post(&rig, &path, &body).await;
     assert_eq!(status, 200, "{reply}");
 

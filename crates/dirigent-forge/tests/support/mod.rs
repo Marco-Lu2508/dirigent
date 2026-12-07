@@ -39,7 +39,8 @@ pub fn client_with_clock(stub: &Stub, max_pages: u32, clock: Arc<dyn Clock>) -> 
         has_token: true,
     };
     let resolved = Resolved { url: Url::parse(&base).expect("valid base url"), addr: stub.addr() };
-    ForgeClient::new_with_clock(config, Some(ForgeToken::from(TOKEN)), resolved, clock).expect("client builds")
+    ForgeClient::new_with_clock(config, Some(ForgeToken::from(TOKEN)), resolved, clock)
+        .expect("client builds")
 }
 
 /// The first page URL of a list call against the stub.

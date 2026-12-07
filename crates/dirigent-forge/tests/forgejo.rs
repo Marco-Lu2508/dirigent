@@ -112,9 +112,12 @@ async fn merge_pull_uses_gitea_endpoint() {
 async fn list_checks_reads_the_commit_statuses_of_the_head() {
     let pull = include_str!("fixtures/forgejo/suite/pull.json");
     let checks = include_str!("fixtures/forgejo/suite/checks.json");
-    let stub =
-        Stub::start(vec![Canned::new(200, &[], pull), Canned::new(200, &[], checks), Canned::new(200, &[], "[]")])
-            .await;
+    let stub = Stub::start(vec![
+        Canned::new(200, &[], pull),
+        Canned::new(200, &[], checks),
+        Canned::new(200, &[], "[]"),
+    ])
+    .await;
     let runs = forgejo_for(&stub).list_checks(&item_ref(ForgeItemKind::Pull, 21)).await.unwrap();
     assert!(!runs.is_empty(), "the fixture holds check entries");
     assert!(

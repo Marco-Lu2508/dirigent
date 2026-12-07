@@ -181,10 +181,10 @@ async fn time_progress(
     rx: &mut mpsc::Receiver<Published>,
     id: &DelegationId,
 ) -> anyhow::Result<f64> {
-    let sent = Instant::now();
+    let start = Instant::now();
     send.await?;
-    let observed = next_progress(rx, id).await?;
-    Ok(progress_sample_ms(sent, observed))
+    let received = next_progress(rx, id).await?;
+    Ok(progress_sample_ms(start, received))
 }
 
 /// Waits for the next progress event of delegation `id` and returns the instant it was received.

@@ -1,4 +1,4 @@
-//! Dependency hygiene of `dirigent-diff` (task GIT0b, test 2): the crate also builds for `wasm32-unknown-unknown`, so
+//! Dependency hygiene of `dirigent-diff` (task `GIT0b`, test 2): the crate also builds for `wasm32-unknown-unknown`, so
 //! no async runtime may appear anywhere in its normal dependency tree.
 
 #![allow(clippy::expect_used, reason = "tests report tool failures with expect messages")]

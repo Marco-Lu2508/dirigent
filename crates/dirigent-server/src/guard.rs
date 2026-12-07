@@ -51,7 +51,7 @@ fn check_origin(headers: &HeaderMap) -> Result<(), HttpError> {
     }
 }
 
-/// Checks the CSRF header on POST requests against the session's token, in constant time.
+/// Checks the CSRF header against the session's token, in constant time.
 fn check_csrf(headers: &HeaderMap, session: &AuthSession) -> Result<(), HttpError> {
     let supplied = headers.get(CSRF_HEADER).and_then(|v| v.to_str().ok()).unwrap_or_default();
     if !supplied.is_empty() && constant_time_eq(supplied, &session.csrf_token) {
@@ -61,10 +61,16 @@ fn check_csrf(headers: &HeaderMap, session: &AuthSession) -> Result<(), HttpErro
     }
 }
 
+/// Whether a request with this method may change state, so it must carry the CSRF token: everything except the safe
+/// methods of RFC 9110 (`GET`, `HEAD`, `OPTIONS`, `TRACE`). A `PUT`, `PATCH` or `DELETE` is as dangerous as a `POST`.
+fn changes_state(method: &Method) -> bool {
+    !matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS | Method::TRACE)
+}
+
 /// Middleware for every `/api/v1` route except pairing.
 ///
-/// Order: cookie (401), Origin (403), CSRF on POST (403). `bootstrap` is exempt from CSRF because it is the call
-/// that hands the token out, and it changes no state.
+/// Order: cookie (401), Origin (403), CSRF on every state-changing method (403). `bootstrap` is exempt from CSRF
+/// because it is the call that hands the token out, and it changes no state.
 pub async fn require_session(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
     let Some(raw) = cookie_value(req.headers()) else {
         return HttpError::new(ErrorCode::Unauthorized, "not paired").into_response();
@@ -84,7 +90,7 @@ pub async fn require_session(State(state): State<AppState>, mut req: Request, ne
         return err.into_response();
     }
     let is_bootstrap = req.uri().path() == routes::BOOTSTRAP;
-    if *req.method() == Method::POST && !is_bootstrap && check_csrf(req.headers(), &session).is_err() {
+    if changes_state(req.method()) && !is_bootstrap && check_csrf(req.headers(), &session).is_err() {
         return HttpError::new(ErrorCode::Forbidden, "missing or invalid CSRF token").into_response();
     }
     if now.saturating_sub(session.last_seen_ms) >= TOUCH_INTERVAL_MS {

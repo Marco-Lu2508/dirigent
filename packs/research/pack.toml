@@ -1,0 +1,15 @@
+name = "research"
+version = "1.0.0"
+agent = "any"
+
+[[files]]
+path = "skills/web-research/SKILL.md"
+sha256 = "fd1b07f15f6f3a867c317dbf8ae13963b85928f4751714c3b3495018c797c3ff"
+
+[[files]]
+path = "skills/citation-check/SKILL.md"
+sha256 = "f9dc3d740439212e101fc31b80115ab79b9a173f5b3352295a440d2782299415"
+
+[[files]]
+path = "skills/source-table/SKILL.md"
+sha256 = "4aa58f89717d33e83b0b4b8e0f3c0e2f9a66247e652b83b8a63ddc4f78e9243f"

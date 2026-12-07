@@ -8,7 +8,9 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::error::ForgeError;
-use crate::model::{CheckRun, CheckState, IssueSummary, ItemState, MergeMethod, MergeOutcome, PullSummary};
+use crate::model::{
+    CheckRun, CheckState, IssueSummary, ItemState, MergeMethod, MergeOutcome, PullSummary, bounded_labels,
+};
 
 #[derive(Deserialize)]
 struct RawAuthor {
@@ -28,6 +30,8 @@ struct RawItem {
     work_in_progress: Option<bool>,
     /// Head commit of a merge request; the pipeline lookup needs it.
     sha: Option<String>,
+    /// Label names; GitLab sends them as plain strings.
+    labels: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +102,7 @@ fn issue_from(raw: RawItem) -> Result<IssueSummary, ForgeError> {
         author: author(raw.author),
         updated_at_ms: to_ms(raw.updated_at)?,
         url: required(raw.web_url, "web_url")?,
+        labels: bounded_labels(raw.labels.unwrap_or_default()),
     })
 }
 

@@ -30,6 +30,9 @@ pub struct IssueSummary {
     pub updated_at_ms: i64,
     /// Web address of the issue.
     pub url: String,
+    /// Label names of the issue: at most 50 labels of at most 100 characters each (enforced by the adapters).
+    #[serde(default)]
+    pub labels: Vec<String>,
 }
 
 /// One pull request in a list.

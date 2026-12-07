@@ -141,6 +141,8 @@ pub enum Actor {
     User(UserId),
     /// An agent session.
     Session(SessionId),
+    /// The server itself, for changes no user or session asked for (for example an opt-in auto-pickup of a forge item).
+    System,
 }
 
 /// The agent a delegation runs.

@@ -193,7 +193,7 @@ async fn load_stored(state: &AppState, id: &SessionId) -> Result<Stored, HttpErr
 
 /// Polls the stored state until the driver reports `Idle`. A `Failed` state (or the time limit) ends the wait with
 /// an error and forgets the live entry, so the next call tries the start again.
-async fn wait_until_idle(state: &AppState, id: &SessionId) -> Result<(), HttpError> {
+pub(crate) async fn wait_until_idle(state: &AppState, id: &SessionId) -> Result<(), HttpError> {
     let deadline = tokio::time::Instant::now() + START_LIMIT;
     loop {
         let store = Arc::clone(&state.store);

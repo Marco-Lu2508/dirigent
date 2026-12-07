@@ -5,6 +5,7 @@ mod pickup;
 mod poll;
 mod routes;
 mod state;
+mod task_prompt;
 
 pub use poll::{PollHandle, restart, stop_poll};
 pub use state::{ForgeState, SystemResolver};

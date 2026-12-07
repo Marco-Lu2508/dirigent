@@ -9,7 +9,10 @@ mod runs;
 mod task_rows;
 
 pub use audit::{AuditAction, OrchAudit};
-pub use create::{NewTask, insert_task, task_by_source, task_count, task_source, task_state, task_title};
+pub use create::{
+    NewTask, insert_task, insert_task_with_prompt, task_by_source, task_count, task_source, task_state,
+    task_title,
+};
 pub use delegations::{DelegationRow, NewDelegation};
 pub use rows::{ActiveRun, HaltRecord, OrchStore};
 pub use runs::{NewTaskRun, TaskRunRow};

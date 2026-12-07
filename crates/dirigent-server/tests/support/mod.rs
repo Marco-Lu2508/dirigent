@@ -13,6 +13,8 @@ pub mod accepting;
 pub mod forge_stub;
 pub mod mock;
 mod mock_turn;
+pub mod orch_fake;
+pub mod orch_rig;
 pub mod sim_clock;
 pub mod ws;
 
@@ -57,6 +59,8 @@ pub struct TestOptions {
     pub push_sender: Option<Arc<dyn dirigent_sched::notify::PushSender>>,
     /// Resolver of push endpoint host names. `None` is the system resolver; a test passes a fixed one.
     pub resolver: Option<Arc<dyn dirigent_sched::notify::Resolver>>,
+    /// Seams of the orchestration services (spawner, clock, merge port, container engine).
+    pub orch: dirigent_server::orch_state::OrchSeams,
 }
 
 impl TestOptions {
@@ -135,6 +139,7 @@ impl TestServer {
             clock: options.clock,
             push_sender: options.push_sender,
             resolver: options.resolver,
+            orch: options.orch,
         };
         let state = AppState::new_with_seams(config, store, agents, capabilities, seams);
         let hub = Arc::clone(&state.hub);

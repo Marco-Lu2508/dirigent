@@ -40,6 +40,8 @@ pub struct Seams {
     pub push_sender: Option<Arc<dyn PushSender>>,
     /// Resolver of push endpoint host names; `None` is the system resolver.
     pub resolver: Option<Arc<dyn Resolver>>,
+    /// Seams of the orchestration services (spawner, clock, merge port, container engine).
+    pub orch: crate::orch_state::OrchSeams,
 }
 
 /// Shared state of the server, cloned into every handler and middleware: a cheap handle to [`AppParts`].
@@ -107,6 +109,9 @@ pub struct AppParts {
     pub capabilities: Arc<CapabilityRegistry>,
     /// The agent drivers the read path of `GET schedules` asks for their scheduled jobs.
     pub agents: Vec<Arc<dyn AgentDriver>>,
+    /// The orchestration services (halt, delegations, tasks), or `None` when the saved halt could not be read; the
+    /// orchestration routes then answer 503.
+    pub orch: Option<Arc<crate::orch_state::OrchState>>,
 }
 
 impl AppState {
@@ -313,6 +318,14 @@ impl AppState {
                 None
             }
         };
+        let orch = crate::orch_state::OrchState::build(
+            &config,
+            &store,
+            git.runner(),
+            sandbox.clone(),
+            &read_agents,
+            seams.orch,
+        );
         let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,
@@ -338,7 +351,11 @@ impl AppState {
             sched,
             capabilities: Arc::new(capabilities),
             agents: read_agents,
+            orch,
         });
+        if let Some(orch) = &parts.orch {
+            orch.attach(&parts);
+        }
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
         Self { inner: parts }
@@ -363,6 +380,7 @@ pub fn build_app(state: AppState) -> Router {
     crate::resume::spawn_startup(&state);
     crate::catalog::spawn_startup(&state);
     crate::forge::spawn_startup(&state);
+    crate::orch_state::spawn_forwarders(&state);
     crate::exports::spawn_sweeper(std::sync::Arc::clone(&state.exports));
     let guarded = Router::new()
         .route(routes::LOGOUT, post(crate::api::logout))
@@ -393,6 +411,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::import_routes::router())
         .merge(crate::lifecycle::router())
         .merge(crate::logs::routes::router())
+        .merge(crate::orch_routes::router(&state))
         .merge(crate::passthrough::router())
         .merge(crate::personal_api::router())
         .merge(crate::push_routes::router())

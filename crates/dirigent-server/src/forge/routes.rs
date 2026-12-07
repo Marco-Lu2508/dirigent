@@ -372,7 +372,14 @@ async fn to_task(State(state): State<AppState>, Json(body): Json<ForgeToTaskRequ
             (found.url, found.title)
         }
     };
-    let made = ItemRef { forge: item.forge.clone(), kind: item.kind, number: item.number, url, title };
+    let made = ItemRef {
+        forge: item.forge.clone(),
+        kind: item.kind,
+        number: item.number,
+        url,
+        title,
+        body: String::new(),
+    };
     let task_id = make_task(&state, user_actor(), body.project_id, made).await?;
     Ok(Json(ForgeToTaskResponse { task_id }).into_response())
 }

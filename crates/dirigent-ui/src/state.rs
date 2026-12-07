@@ -148,6 +148,8 @@ pub struct AppState {
     pub canvas: crate::canvas::state::CanvasState,
     /// The forge pane: accounts, lists, checks, the merge dialog and the stale forges.
     pub forge: crate::forge::state::ForgeState,
+    /// The usage pane: the views fetched and the revision the server announced.
+    pub usage: crate::usage::UsageState,
 }
 
 /// What the browser glue must do after a server message.
@@ -339,10 +341,10 @@ impl AppState {
             GlobalEvent::Browser(event) => self.browser.apply_event(event),
             GlobalEvent::Canvas(event) => self.canvas.apply(event),
             GlobalEvent::Forge(event) => crate::forge::apply(&mut self.forge, event),
+            GlobalEvent::Usage(event) => crate::usage::apply(&mut self.usage, event),
             GlobalEvent::Search { .. }
             | GlobalEvent::Desktop(_)
             | GlobalEvent::Orch(_)
-            | GlobalEvent::Usage(_)
             | GlobalEvent::Voice(_) => {}
         }
         Action::None

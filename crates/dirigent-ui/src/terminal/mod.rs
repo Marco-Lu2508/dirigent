@@ -147,7 +147,8 @@ fn TabBar(ctx: Ctx) -> impl IntoView {
 fn AttachBar(ctx: Ctx, selection: RwSignal<Option<Selection>>, notice: RwSignal<String>) -> impl IntoView {
     let attached = RwSignal::new(false);
     // A script terminal cannot be extracted from (the server answers 404): the button stays disabled there.
-    let can_attach = move || ctx.state.with(|s| s.terminals.tabs.active_writable());
+    let can_attach_memo = Memo::new(move |_| ctx.state.with(|s| s.terminals.tabs.active_writable()));
+    let can_attach = move || can_attach_memo.get();
     let has_selection = move || can_attach() && selection.with(Option::is_some);
     view! {
         <div class="terminal-actions">

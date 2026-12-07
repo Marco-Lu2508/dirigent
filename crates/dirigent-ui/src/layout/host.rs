@@ -63,8 +63,14 @@ pub fn LayoutHost(ctx: Ctx) -> impl IntoView {
         locale: use_context::<RwSignal<Locale>>(),
     };
     // The screen follows the stored layout (a reload, another tab) unless a save is in flight.
+    //
+    // The stored layout goes through a memo: the effect used to read the whole app state, so it ran on every state
+    // change (each terminal frame) and `update` notified every subscriber even when nothing changed. That rebuilt the
+    // panel bodies, so a terminal's input textarea was replaced after each keystroke and lost the focus (found in a
+    // real browser run). Now it runs only when the stored layout itself changes.
+    let stored_layout = Memo::new(move |_| ctx.state.with(|s| s.settings.layout.clone()));
     Effect::new(move |_| {
-        let layout = ctx.state.with(|s| s.settings.layout.clone());
+        let layout = stored_layout.get();
         hub.host.update(|h| h.sync(&layout));
     });
     // The palette reaches the host through the bus while this view is mounted.

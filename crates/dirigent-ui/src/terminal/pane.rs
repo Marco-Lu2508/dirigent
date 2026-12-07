@@ -145,7 +145,11 @@ pub fn Viewport(ctx: Ctx, selection: RwSignal<Option<Selection>>, notice: RwSign
     };
 
     // The tab of a script run is read-only: no textarea, no key, paste or composition listeners.
-    let writable = move || ctx.state.with(|s| s.terminals.tabs.active_writable());
+    // A memo, not a closure over the state: `<Show>` re-renders its children whenever its condition is re-evaluated to
+    // a changed value, and a plain closure re-ran on every state change (each terminal frame). That rebuilt the
+    // textarea after the first typed character and the focus fell back to <body> (found in a real browser run).
+    let writable_memo = Memo::new(move |_| ctx.state.with(|s| s.terminals.tabs.active_writable()));
+    let writable = move || writable_memo.get();
     let on_pointerdown = move |ev: PointerEvent| {
         if ev.button() != 0 {
             return;

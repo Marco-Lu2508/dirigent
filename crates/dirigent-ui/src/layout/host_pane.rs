@@ -38,8 +38,11 @@ pub fn tab_panel(pane: PanelId, tab: &str) -> PanelId {
 /// The pane of `panel`: strip, buttons, body.
 pub fn pane_view(hub: Hub, panel: PanelId) -> AnyView {
     let tabs = move || hub.host.with(|h| h.root_tabs(panel));
-    let active = move || hub.host.with(|h| h.active_tab(panel)).unwrap_or_default();
-    let body = move || panel_content(hub.ctx, tab_panel(panel, &active()));
+    // The body follows the active tab through a memo, so it is rebuilt only when the active tab changes, not whenever
+    // the host state is touched.
+    let active_memo = Memo::new(move |_| hub.host.with(|h| h.active_tab(panel)).unwrap_or_default());
+    let active = move || active_memo.get();
+    let body = move || panel_content(hub.ctx, tab_panel(panel, &active_memo.get()));
     view! {
         <section
             class="layout-pane"

@@ -26,3 +26,10 @@
 .layout-pane[data-drop="edge-inline-end"] { box-shadow: inset -6px 0 0 var(--accent); }
 .layout-pane[data-drop="edge-block-start"] { box-shadow: inset 0 6px 0 var(--accent); }
 .layout-pane[data-drop="edge-block-end"] { box-shadow: inset 0 -6px 0 var(--accent); }
+/* Look of the host: the toolbar and the panes get the same padding and surface as the other panels. */
+.layout-toolbar { padding-inline: 12px; border-block-end: 1px solid var(--border); background: var(--surface); }
+.layout-strip { flex-wrap: wrap; background: var(--surface); padding: 4px 6px; row-gap: 4px; }
+.layout-pane-actions button, .layout-tab, .layout-tab-close { white-space: nowrap; font-size: 12px; padding-block: 2px; }
+.layout-pane-actions { flex-wrap: wrap; }
+.layout-body { padding: 8px; }
+.layout-split { padding-inline: 0; }

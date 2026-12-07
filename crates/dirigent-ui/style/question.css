@@ -44,3 +44,15 @@
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+
+/* The question card and the ask dialog: the ask dialog is a centred fixed layer with a backdrop. */
+.question { display: grid; gap: 0.5rem; padding: 0.75rem 1rem; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--surface); }
+.question-prompt { margin: 0; font-weight: 600; }
+.question-dialog { background: var(--surface); }
+.ask-dialog {
+  position: fixed; inset-block-start: 15vh; inset-inline: 0; margin-inline: auto; z-index: 90;
+  inline-size: min(36rem, calc(100vw - 32px)); max-block-size: 70vh; overflow-y: auto;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+.question-submit { border-color: var(--accent); color: var(--accent); }
+.question-decline, .question-cancel, .question-dismiss { color: var(--muted); }

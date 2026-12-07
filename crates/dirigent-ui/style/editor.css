@@ -1,0 +1,25 @@
+/* Editor grid. These numbers MUST match crates/dirigent-ui/src/editor: LINE_HEIGHT_PX = 20 (viewport.rs) and
+   CELL_WIDTH_PX = 8.4 (cursors.rs); the caret, the selection and the gutter are placed with them. A monospace
+   font of 14px has a 0.6em advance = 8.4px; --mono is the stack of main.css. */
+.ed-viewport {
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text);
+  font: 14px/20px var(--mono); font-variant-ligatures: none; tab-size: 4; max-inline-size: 100%;
+}
+/* Room for the gutter, which is placed at a negative offset (up to 5 digits plus a gap: 6 cells = 50.4px). */
+.ed-content { margin-inline-start: 56px; min-inline-size: 0; }
+.ed-row { white-space: pre; line-height: 20px; block-size: 20px; }
+.ed-gutter-num { color: var(--muted); font: inherit; line-height: 20px; user-select: none; }
+.caret { color: var(--accent); inline-size: 1px; }
+.sel { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.ed-input { caret-color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .caret { animation: ed-blink 1.1s steps(1) infinite; }
+}
+@keyframes ed-blink { 50% { opacity: 0; } }
+.find-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; margin-block-end: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.find-bar input[type="text"] { min-inline-size: 12rem; }
+.find-bar-count { color: var(--muted); font-size: 12px; min-inline-size: 7ch; }
+.find-bar button { min-block-size: 0; padding-block: 2px; }

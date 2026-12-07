@@ -1,0 +1,14 @@
+/* Finder (Ctrl+P, styled with the palette overlay in palette.css) and the content search panel. */
+.finder-row { font-family: var(--mono); font-size: 13px; }
+.content-search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.content-search-notice { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted); }
+.content-search input[type="text"], .content-search input:not([type]) { flex: 1 1 16rem; }
+.content-search progress { flex-basis: 100%; }
+.content-search > [role="status"] { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted); }
+/* ROW_PX of search/content.rs is 24: the rows are windowed with that height. */
+.content-search-list {
+  flex-basis: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
+  font-family: var(--mono); font-size: 13px;
+}
+.content-search-row { block-size: 24px; line-height: 24px; padding-inline: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.content-search-row:hover { background: var(--surface); }

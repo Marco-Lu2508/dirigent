@@ -1,0 +1,39 @@
+/* App shell: two-column grid (left column 260px, main column fills the rest), the nav pill bar and the main section.
+   The whole app is the viewport high and never scrolls as a page: the roster and the main section scroll inside. */
+.app { overflow: hidden; }
+.layout { grid-template-columns: 260px minmax(0, 1fr); block-size: 100%; overflow: hidden; }
+.left-column { background: var(--surface); border-inline-end: 1px solid var(--border); min-inline-size: 0; }
+.left-column > .sidebar { border-inline-end: 0; flex: 1 1 auto; min-block-size: 0; }
+.left-column > .roster { flex: 0 1 auto; max-block-size: 40%; overflow-y: auto; padding: 8px 12px 12px; border-block-start: 1px solid var(--border); }
+.roster h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 6px; }
+.roster .empty { margin: 0; font-size: 12px; }
+.roster-open { background: none; border: 0; padding: 0; color: var(--text); text-align: start; cursor: pointer; }
+.roster-open:hover { color: var(--accent); }
+.roster-name { font-weight: 600; }
+.new-session { display: grid; gap: 8px; }
+.new-session select { inline-size: 100%; }
+.sessions { display: grid; gap: 6px; }
+
+.main-column { display: flex; flex-direction: column; min-block-size: 0; min-inline-size: 0; block-size: 100%; }
+.nav {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px;
+  border-block-end: 1px solid var(--border); background: var(--surface); flex: 0 0 auto;
+}
+.nav-tab {
+  display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding-block: 4px; padding-inline: 14px;
+  background: transparent; border-color: transparent; color: var(--muted);
+  transition: background-color var(--motion, 0s), color var(--motion, 0s);
+}
+.nav-tab:hover { color: var(--text); border-color: var(--border); }
+.nav-tab[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.nav-tab[aria-current="page"] .nav-badge { color: var(--bg); }
+.nav > .nav-badge { margin-inline-start: -4px; }
+
+/* The main section fills the rest of the column and scrolls inside. */
+.main { flex: 1 1 0; block-size: auto; min-block-size: 0; overflow: auto; }
+.main > :is(.activity, .projects, .git-panel, .agents, .admin, .settings, .tasks, .canvas-pane, .capabilities, .schedules, .personal, .usage) {
+  padding: 16px;
+}
+.main > :is(.tasks, .agents, .admin, .settings, .activity, .projects, .git-panel, .personal, .usage) h2,
+.main > :is(.tasks, .usage) h3 { margin-block: 0 8px; }
+.session-controls { padding-inline: 16px; }

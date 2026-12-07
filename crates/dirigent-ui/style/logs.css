@@ -1,0 +1,16 @@
+/* Logs viewer. The list is windowed with ROW_HEIGHT = 20px (logs/list.rs): a row is one nowrap line of exactly that height. */
+.logs-panel { display: flex; flex-direction: column; gap: 8px; min-block-size: 0; padding: 12px; }
+.logs-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.logs-filter input { min-inline-size: 14rem; }
+.logs-notice { margin: 0; padding: 6px 10px; border: 1px solid var(--accent); border-radius: var(--radius); color: var(--muted); }
+.logs-list {
+  block-size: 600px; max-block-size: 70vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg); font-family: var(--mono); font-size: 12px;
+}
+.logs-row { display: flex; gap: 10px; block-size: 20px; line-height: 20px; padding-inline: 8px; white-space: nowrap; overflow: hidden; }
+.logs-row:hover { background: var(--surface); }
+.logs-time { flex: none; color: var(--muted); }
+.logs-level { flex: none; inline-size: 6ch; color: var(--accent); text-transform: uppercase; }
+.logs-target { flex: none; max-inline-size: 24ch; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.logs-message { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.logs-fields { flex: 1 1 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }

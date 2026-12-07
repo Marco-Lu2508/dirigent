@@ -1,0 +1,37 @@
+/* Task board (the draft form, the windowed card list and the sandbox-off confirmation).
+   The board is windowed by tasks/state.rs: every row, header or card, is ROW_HEIGHT = 96px high, so the CSS pins both
+   to 96px (a card is 88px plus an 8px gap). Change the numbers together. */
+.tasks { display: flex; flex-direction: column; gap: 12px; min-inline-size: 0; }
+.task-draft {
+  max-inline-size: 640px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); position: relative;
+}
+.task-draft textarea { inline-size: 100%; resize: vertical; }
+.task-draft button[type="submit"] { justify-self: start; }
+.task-confirm {
+  display: grid; gap: 8px; padding: 12px 16px; border: 1px solid var(--danger); border-radius: var(--radius);
+  background: var(--bg);
+}
+.task-confirm h4 { margin: 0; color: var(--danger); }
+.task-confirm p { margin: 0; }
+.task-confirm { grid-template-columns: auto auto 1fr; }
+.task-confirm h4, .task-confirm p { grid-column: 1 / -1; }
+.task-confirm button:first-of-type { border-color: var(--danger); color: var(--danger); }
+.task-board {
+  max-inline-size: 960px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg);
+  padding-inline: 8px; overflow-x: auto;
+}
+.task-column {
+  display: flex; align-items: flex-end; block-size: 96px; margin: 0; padding-block-end: 6px; font-size: 12px;
+  text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border-block-end: 1px solid var(--border);
+}
+.task-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center;
+  gap: 4px 12px; block-size: 88px; margin-block-end: 8px; padding: 8px 12px; overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+}
+.task-title { margin: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; grid-column: 1; }
+.task-card .badge { grid-column: 2; grid-row: 1; align-self: center; }
+.task-card > .muted { grid-column: 1; grid-row: 2; font-size: 12px; }
+.task-actions { grid-column: 2; grid-row: 2; display: flex; flex-wrap: nowrap; gap: 6px; justify-self: end; }
+.task-actions button { padding-block: 2px; padding-inline: 10px; font-size: 12px; min-block-size: 0; }

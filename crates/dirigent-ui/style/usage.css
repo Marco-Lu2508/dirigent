@@ -1,0 +1,19 @@
+/* Usage page: totals, the token heatmap, the trend line and the breakdown tables. Heat levels 0 to 4 mix the accent
+   into the surface, so every theme gets its own ramp (colour is never the only carrier: cells have an alt text). */
+.usage { display: grid; gap: 16px; }
+.usage-totals p { margin: 0 0 4px; }
+.usage-note { color: var(--muted); font-size: 12px; margin-inline-start: 6px; }
+.usage-heatmap { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 14px); grid-auto-columns: 14px; gap: 3px; overflow-x: auto; padding-block-end: 4px; }
+.usage-cell { inline-size: 14px; block-size: 14px; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); }
+.usage-level-1 { background: color-mix(in srgb, var(--accent) 25%, var(--surface)); }
+.usage-level-2 { background: color-mix(in srgb, var(--accent) 50%, var(--surface)); }
+.usage-level-3 { background: color-mix(in srgb, var(--accent) 75%, var(--surface)); }
+.usage-level-4 { background: var(--accent); }
+.usage-trend { margin: 0; color: var(--accent); max-inline-size: 100%; overflow-x: auto; }
+.usage-trend svg { display: block; max-inline-size: 100%; block-size: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.usage-trend figcaption { color: var(--muted); font-size: 12px; margin-block-start: 4px; }
+.usage-breakdown h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.usage-breakdown table { inline-size: 100%; max-inline-size: 48rem; border-collapse: collapse; }
+.usage-breakdown th, .usage-breakdown td { padding-block: 4px; padding-inline: 10px; text-align: start; border-block-end: 1px solid var(--border); }
+.usage-breakdown th { font-size: 12px; color: var(--muted); }
+.usage-level-0 { background: var(--surface); }

@@ -53,3 +53,13 @@
   flex-direction: column;
   gap: 0.25rem;
 }
+
+/* Forge accounts, lists and the merge chip. */
+.forge-accounts { display: grid; gap: 8px; }
+.forge-account-name { font-weight: 600; }
+.forge-account-kind, .forge-account-token { color: var(--muted); font-size: 12px; align-self: center; }
+.forge-account-url { color: var(--muted); font-family: var(--mono); font-size: 12px; align-self: center; overflow-wrap: anywhere; }
+.forge-filter { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.forge-pager { display: flex; align-items: center; gap: 8px; margin-block: 8px; }
+.forge-repo { display: flex; flex-direction: column; gap: 6px; min-inline-size: 14rem; }
+.forge-chip { display: inline-block; margin: 0; padding-block: 1px; padding-inline: 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--muted); }

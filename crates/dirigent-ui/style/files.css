@@ -1,0 +1,14 @@
+/* Files browser: the windowed tree beside the preview. tree.rs: ROW_HEIGHT_PX = 24, TREE_VIEWPORT_PX = 600; a row is
+   absolutely placed, so its height is pinned here too. */
+.files-browser { display: grid; grid-template-columns: minmax(12rem, 20rem) minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px; }
+@media (max-width: 700px) { .files-browser { grid-template-columns: minmax(0, 1fr); } }
+.files-tree { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); font-size: 13px; }
+.files-row { block-size: 24px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.files-row:hover { background: var(--surface); }
+.files-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.files-note, .files-office { margin: 0 0 8px; color: var(--muted); }
+.files-office { white-space: pre-wrap; color: var(--text); font-family: var(--mono); font-size: 13px; }
+.files-markdown { padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); overflow: auto; max-block-size: 70vh; }
+.files-image { max-inline-size: 100%; block-size: auto; border: 1px solid var(--border); border-radius: var(--radius); }
+.files-pdf { inline-size: 100%; block-size: 70vh; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.files-download { display: inline-block; margin-block-start: 8px; }

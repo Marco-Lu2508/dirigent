@@ -1,0 +1,38 @@
+/* Script runs and the project list parts that were unstyled: run header, terminal tab buttons, project rows. */
+.run-header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.run-header p { margin: 0; }
+.run-status { font-weight: 600; }
+.run-elapsed, .run-exit { color: var(--muted); font-size: 13px; }
+.run-open-terminal, .attach-selection, .stop-run, .attachment-remove { font-size: 12px; padding-block: 2px; padding-inline: 10px; }
+.stop-run { border-color: var(--danger); color: var(--danger); }
+.project-select { text-align: start; }
+.project-select[aria-pressed="true"] { border-color: var(--accent); }
+.session-count { color: var(--muted); font-size: 12px; }
+.script-editor { display: grid; gap: 8px; }
+.script-editor textarea { font-family: var(--mono); font-size: 13px; }
+.terminal-new { font-weight: 600; }
+.terminal-attach, .terminal-attach-clear { font-size: 12px; }
+.tool-icon { display: inline-block; inline-size: 1.5em; text-align: center; color: var(--muted); }
+.code-lang { font-family: var(--mono); }
+.compaction-heading { font-weight: 600; }
+.compaction-spinner { color: var(--muted); font-style: italic; }
+.compact, .compact-button { font-size: 12px; }
+.context-meter-text { color: var(--muted); font-size: 12px; }
+.delegation-summary { border-color: var(--accent); }
+.factory, .goal, .heartbeat, .subagents, .refinement { display: grid; gap: 6px; align-content: start; }
+.goal-objective { margin: 0; font-weight: 600; }
+.refinement-edits { margin: 0; padding-inline-start: 18px; color: var(--muted); }
+.subagent-title { font-weight: 600; }
+.subagent-actions { display: inline-flex; gap: 4px; margin-inline-start: auto; }
+.subagent-actions button { padding-block: 0; padding-inline: 8px; font-size: 12px; min-block-size: 0; }
+.activity, .schedules { display: grid; gap: 12px; align-content: start; }
+.activity-open { font-size: 13px; }
+.admin-profiles, .admin-schedules, .admin-skills { display: grid; gap: 10px; align-content: start; }
+.automation-form { max-inline-size: 40rem; }
+.push-toggle { display: inline-flex; align-items: center; gap: 8px; }
+.personal-timeline { display: grid; gap: 6px; }
+.browser-annotate, .browser-share, .browser-takeover { font-size: 13px; }
+.browser-annotate-form { padding: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.composer-error { color: var(--danger); font-size: 12px; }
+.git-link { font-family: var(--mono); font-size: 12px; }
+.context-meter-unknown { color: var(--muted); }

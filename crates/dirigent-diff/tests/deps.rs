@@ -15,7 +15,10 @@ fn normal_dependency_tree_has_no_tokio() {
         .expect("run cargo tree");
     let tree = String::from_utf8_lossy(&output.stdout).into_owned();
     assert!(output.status.success(), "cargo tree failed: {}", String::from_utf8_lossy(&output.stderr));
-    assert!(tree.lines().any(|line| line.starts_with("dirigent-diff ")), "tree lists the crate itself: {tree}");
+    assert!(
+        tree.lines().any(|line| line.starts_with("dirigent-diff ")),
+        "tree lists the crate itself: {tree}"
+    );
     let offenders: Vec<&str> = tree.lines().filter(|line| line.starts_with("tokio ")).collect();
     assert!(offenders.is_empty(), "tokio in the dirigent-diff dependency tree: {offenders:?}");
 }

@@ -58,12 +58,8 @@ fn conflict_choices_give_the_expected_lines() {
 
 #[test]
 fn both_chunk_with_either_order_choice_emits_the_shared_lines_once() {
-    let both = MergeChunk {
-        kind: ChunkKind::Both,
-        base: vec![],
-        ours: vec!["X\n".to_owned()],
-        theirs: vec![],
-    };
+    let both =
+        MergeChunk { kind: ChunkKind::Both, base: vec![], ours: vec!["X\n".to_owned()], theirs: vec![] };
     let model = MergeModel { chunks: vec![both] };
     for choice in [ChunkChoice::OursThenTheirs, ChunkChoice::TheirsThenOurs] {
         assert_eq!(compose(&model, &[choice]).text, "X\n", "a Both chunk is one change, never emitted twice");

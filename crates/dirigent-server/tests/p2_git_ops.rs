@@ -368,7 +368,11 @@ async fn merge_waits_for_the_root_write_lock() {
     drop(guard);
     let (status, reply) = merge.await;
     assert_eq!(status, 200, "merge after release: {reply}");
-    assert_ne!(server.fixture.git(&["rev-parse", "HEAD"]), head_before, "the merge ran once the lock was free");
+    assert_ne!(
+        server.fixture.git(&["rev-parse", "HEAD"]),
+        head_before,
+        "the merge ran once the lock was free"
+    );
 }
 
 /// Test 9: a merge in a repository without a local identity uses `Settings.git.author`, and the merge commit carries

@@ -90,37 +90,41 @@ pub(crate) fn spawn_startup(state: &AppState) {
 async fn run(id: ForgeId, state: Weak<AppParts>, cancel: CancellationToken) {
     let mut memory: HashMap<(String, String), RepoMemory> = HashMap::new();
     let mut failures = 0_u32;
+    let Some(clock) = state.upgrade().map(|parts| AppState::from_parts(parts).forge.clock()) else {
+        return;
+    };
+    // Fixed cadence: the next tick is due one interval after the previous due time, not after the previous tick ends,
+    // so a tick that waits on the poll budget does not push every later tick back.
+    let mut next = clock.now() + interval_of(&state);
     loop {
-        let Some(clock) = state.upgrade().map(|parts| AppState::from_parts(parts).forge.clock()) else {
-            return;
-        };
-        let interval = interval_of(&state);
         tokio::select! {
             () = cancel.cancelled() => return,
-            () = clock.sleep(interval) => {}
+            () = clock.sleep(next.saturating_sub(clock.now())) => {}
         }
         let Some(parts) = state.upgrade() else { return };
         let app = AppState::from_parts(parts);
-        let pause = match tick(&app, &id, &cancel, &mut memory).await {
+        let interval = interval_of(&state);
+        // A tick may wait on the poll budget; cancellation drops it, so removal never waits for a budget refill.
+        let outcome = tokio::select! {
+            () = cancel.cancelled() => return,
+            outcome = tick(&app, &id, &cancel, &mut memory) => outcome,
+        };
+        drop(app);
+        let now = clock.now();
+        next = match outcome {
             Ok(()) => {
                 failures = 0;
-                None
+                (next + interval).max(now)
             }
             Err(TickError::RateLimited(secs)) => {
-                Some(Duration::from_secs(secs.unwrap_or(BACKOFF_CAP_SECS).min(BACKOFF_CAP_SECS)))
+                let pause = Duration::from_secs(secs.unwrap_or(BACKOFF_CAP_SECS).min(BACKOFF_CAP_SECS));
+                now + pause + interval
             }
             Err(TickError::Failed) => {
                 failures = failures.saturating_add(1);
-                Some(backoff(failures))
+                now + backoff(failures) + interval
             }
         };
-        drop(app);
-        if let Some(pause) = pause {
-            tokio::select! {
-                () = cancel.cancelled() => return,
-                () = clock.sleep(pause) => {}
-            }
-        }
     }
 }
 

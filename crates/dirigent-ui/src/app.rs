@@ -15,6 +15,7 @@ use crate::admin::AdminPage;
 use crate::agents::view::AgentsPage;
 use crate::api::post_empty;
 use crate::browser::BrowserPane;
+use crate::canvas::CanvasPane;
 use crate::composer::Composer;
 use crate::fork_banner::ForkBanner;
 use crate::git::GitPanel;
@@ -192,6 +193,7 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                         Panel::Settings => view! { <SettingsPanel ctx=ctx /> }.into_any(),
                         Panel::Git => view! { <GitPanel ctx=ctx /> }.into_any(),
                         Panel::Browser => view! { <BrowserPane ctx=ctx /> }.into_any(),
+                        Panel::Canvas => view! { <CanvasPane ctx=ctx /> }.into_any(),
                     }}
                 </section>
             </div>
@@ -247,6 +249,7 @@ fn Nav(ctx: Ctx) -> impl IntoView {
             {git_tab(ctx)}
             {tab(Panel::Agents, "Agents")}
             {tab(Panel::Browser, "Browser")}
+            {tab(Panel::Canvas, "Canvas")}
             {tab(Panel::History, "History")}
             {tab(Panel::Admin, "Admin")}
             {tab(Panel::Settings, "Settings")}

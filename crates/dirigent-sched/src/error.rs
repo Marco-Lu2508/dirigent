@@ -25,10 +25,10 @@ pub enum OrchError {
     /// The global halt is engaged; new delegations and task runs are refused.
     #[error("orchestration is halted; release the halt to continue")]
     Halted,
-    /// `sandbox = required` but no container engine is available. Enable Docker or Podman, or set the sandbox to `off`
-    /// after the confirmation dialog.
+    /// `sandbox = required` but no container engine is available. Enable a container engine, or set the sandbox to
+    /// `off` after the confirmation dialog.
     #[error(
-        "sandbox is required but no container engine is available: enable Docker or Podman in Settings, or set the sandbox to off for this task"
+        "sandbox is required but no container engine is available: enable a container engine in Settings or set this task to sandbox off (asks for confirmation)"
     )]
     SandboxUnavailable,
     /// A delegation was refused by the delegation rules.

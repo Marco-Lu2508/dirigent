@@ -1,0 +1,164 @@
+//! Task rows of the task service (CO6): a task made of a user's draft, the read of one row, the compare-and-set of its
+//! state and the lookup by state. The prompt is never stored, only its hash.
+
+use dirigent_types::{Actor, AskPolicy, ProjectId, SandboxPolicy, TaskBudget, TaskId, TaskState};
+use rusqlite::{OptionalExtension, params};
+use serde_json::json;
+
+use super::audit::{AuditAction, write_entry};
+use super::rows::OrchStore;
+use crate::error::StoreError;
+use crate::sessions::{parse_snake, snake};
+
+/// What a new task is made of when a user (or a session) drafts it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewDraftTask {
+    /// The project the task belongs to; the caller checks that it exists.
+    pub project: ProjectId,
+    /// Title shown on the card.
+    pub title: String,
+    /// Hash of the instruction text (a hex string chosen by the caller).
+    pub prompt_hash: String,
+    /// Branch the task is based on.
+    pub base_branch: String,
+    /// Limits of a run.
+    pub budget: TaskBudget,
+    /// What happens when the agent asks a question.
+    pub ask: AskPolicy,
+    /// Whether runs use the sandbox.
+    pub sandbox: SandboxPolicy,
+}
+
+/// A task row as stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskRow {
+    /// The project the task belongs to.
+    pub project: ProjectId,
+    /// Title shown on the card.
+    pub title: String,
+    /// Hash of the instruction text.
+    pub prompt_hash: String,
+    /// Branch the task is based on.
+    pub base_branch: String,
+    /// Current state.
+    pub state: TaskState,
+    /// Limits of a run.
+    pub budget: TaskBudget,
+    /// What happens when the agent asks a question.
+    pub ask: AskPolicy,
+    /// Whether runs use the sandbox.
+    pub sandbox: SandboxPolicy,
+}
+
+impl OrchStore<'_> {
+    /// Inserts a task in state `draft` with its `created` audit entry (and `sandbox_disabled` when the sandbox is
+    /// `off`) in one transaction, and returns the new id.
+    ///
+    /// # Errors
+    ///
+    /// A database error (also when the project does not exist) or [`StoreError::Rejected`] for a forbidden audit key.
+    pub fn insert_draft_task(
+        &self,
+        task: &NewDraftTask,
+        actor: &Actor,
+        now_ms: i64,
+    ) -> Result<TaskId, StoreError> {
+        let id = TaskId::new(uuid::Uuid::new_v4().to_string());
+        let mut conn = self.store.conn()?;
+        let tx = conn.transaction()?;
+        tx.prepare_cached(
+            "INSERT INTO tasks (id, project, title, prompt_hash, base_branch, state, budget_json, ask, sandbox,
+                                created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
+        )?
+        .execute(params![
+            id.as_str(),
+            task.project.as_str(),
+            task.title,
+            task.prompt_hash,
+            task.base_branch,
+            snake(&TaskState::Draft)?,
+            serde_json::to_string(&task.budget)?,
+            snake(&task.ask)?,
+            snake(&task.sandbox)?,
+            now_ms,
+        ])?;
+        let payload = json!({ "project": task.project.as_str() });
+        write_entry(&tx, actor.clone(), AuditAction::Created, id.as_str(), &payload)?;
+        if task.sandbox == SandboxPolicy::Off {
+            let payload = json!({ "task": id.as_str() });
+            write_entry(&tx, actor.clone(), AuditAction::SandboxDisabled, id.as_str(), &payload)?;
+        }
+        tx.commit()?;
+        Ok(id)
+    }
+
+    /// One task row, or `None` when the task does not exist.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read or a stored value is not valid.
+    pub fn task_row(&self, id: &TaskId) -> Result<Option<TaskRow>, StoreError> {
+        let conn = self.store.conn()?;
+        let raw = conn
+            .prepare_cached(
+                "SELECT project, title, prompt_hash, base_branch, state, budget_json, ask, sandbox
+                 FROM tasks WHERE id = ?1",
+            )?
+            .query_row([id.as_str()], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?,
+                    row.get::<_, String>(7)?,
+                ))
+            })
+            .optional()?;
+        let Some((project, title, prompt_hash, base_branch, state, budget, ask, sandbox)) = raw else {
+            return Ok(None);
+        };
+        Ok(Some(TaskRow {
+            project: ProjectId::new(project),
+            title,
+            prompt_hash,
+            base_branch,
+            state: parse_snake(&state)?,
+            budget: serde_json::from_str(&budget)?,
+            ask: parse_snake(&ask)?,
+            sandbox: parse_snake(&sandbox)?,
+        }))
+    }
+
+    /// Moves a task from `from` to `to` only if it is in `from` now. Returns whether it moved; two callers racing for
+    /// the same transition cannot both win.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be written.
+    pub fn swap_task_state(&self, id: &TaskId, from: TaskState, to: TaskState) -> Result<bool, StoreError> {
+        let conn = self.store.conn()?;
+        let changed = conn
+            .prepare_cached("UPDATE tasks SET state = ?1, updated_at = ?2 WHERE id = ?3 AND state = ?4")?
+            .execute(params![snake(&to)?, super::now_ms(), id.as_str(), snake(&from)?])?;
+        Ok(changed > 0)
+    }
+
+    /// The ids of the tasks in `state`, oldest first.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub fn task_ids_in_state(&self, state: TaskState) -> Result<Vec<TaskId>, StoreError> {
+        let conn = self.store.conn()?;
+        let mut stmt =
+            conn.prepare_cached("SELECT id FROM tasks WHERE state = ?1 ORDER BY created_at, id")?;
+        let ids = stmt
+            .query_map([snake(&state)?], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(ids.into_iter().map(TaskId::new).collect())
+    }
+}

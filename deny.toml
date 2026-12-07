@@ -13,7 +13,19 @@ targets = [
 
 [advisories]
 yanked = "deny"
-ignore = []
+# Every ignore has a reason and a condition under which it must be removed. Review at each release.
+ignore = [
+    # curve25519-dalek 4.1.3 (via age -> x25519-dalek, backup encryption only). The bug is in the AVX-512 backend, which
+    # is compiled in only with nightly or with RUSTFLAGS for avx512ifma. This repository sets neither (no .cargo/config,
+    # no target-cpu in CI, the release workflow or the Dockerfile) and the stable toolchain is pinned. Remove when `age`
+    # moves to curve25519-dalek 5 or when anyone adds target-cpu=native to a build.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is never compiled in: stable toolchain, no avx512 target features" },
+    # chrono and chrono-tz are reported as unmaintained, without a vulnerability. They are used for cron schedules and
+    # time zones in dirigent-sched, dirigent-history, dirigent-forge and dirigent-bench. Replacing them (jiff or time) is
+    # a separate change. Remove when that lands or when a vulnerability is reported.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no vulnerability; replacement planned after v1.0" },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained, no vulnerability; replacement planned after v1.0" },
+]
 
 [licenses]
 allow = [

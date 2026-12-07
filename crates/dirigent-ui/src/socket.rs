@@ -28,6 +28,8 @@ pub enum SocketEvent {
     Message(Box<ServerMessage>),
     /// The connection ended; a reconnect is already scheduled.
     Closed,
+    /// A browser frame or refusal of the frame stream; see [`crate::browser::wire::BrowserWire`].
+    Browser(crate::browser::wire::BrowserWire),
 }
 
 /// The `ws(s)://` URL of [`EVENTS`] on the page's own host.
@@ -53,6 +55,11 @@ pub fn connect(on_event: Rc<dyn Fn(SocketEvent)>) {
         let Some(text) = event.data().as_string() else {
             return;
         };
+        // Browser frames travel on this socket too, but they are not event-stream messages.
+        if let Some(wire) = crate::browser::wire::parse(&text) {
+            (*message_sink)(SocketEvent::Browser(wire));
+            return;
+        }
         // A frame that does not decode is dropped; the sequence check catches the hole it leaves.
         if let Ok(message) = serde_json::from_str::<ServerMessage>(&text) {
             if matches!(message, ServerMessage::Hello { .. }) {
@@ -76,6 +83,14 @@ pub fn connect(on_event: Rc<dyn Fn(SocketEvent)>) {
 
     SOCKET.with(|s| *s.borrow_mut() = Some(socket));
     start_ping_loop();
+}
+
+/// Sends a text message of the browser frame stream if the socket is open. Returns whether it was sent.
+pub fn send_text(text: &str) -> bool {
+    SOCKET.with(|s| match s.borrow().as_ref() {
+        Some(socket) if socket.ready_state() == WebSocket::OPEN => socket.send_with_str(text).is_ok(),
+        _ => false,
+    })
 }
 
 /// Sends a client message if the socket is open. Returns whether it was sent.

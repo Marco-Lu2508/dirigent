@@ -34,6 +34,8 @@ pub enum Panel {
     Settings,
     /// The Git panel: changes, log, branches, stashes and worktrees.
     Git,
+    /// The browser pane: the page of a browser tab, takeover, annotations and share.
+    Browser,
 }
 
 /// What the activity badge shows for a session.
@@ -138,6 +140,8 @@ pub struct AppState {
     pub terminals: crate::terminal::state::TerminalsState,
     /// The Logs viewer: entries, filter and follow state.
     pub logs: crate::logs::LogsState,
+    /// The browser pane's state: tabs, frames, takeover mirror, pacing and pending annotations.
+    pub browser: crate::browser::state::BrowserState,
 }
 
 /// What the browser glue must do after a server message.
@@ -161,6 +165,7 @@ impl AppState {
         self.settings = bootstrap.settings.clone();
         self.runs.clone_from(&bootstrap.runs);
         self.last_seq = Some(bootstrap.event_seq);
+        self.browser.set_own(&bootstrap.browser_session);
     }
 
     /// Stores a transcript snapshot for its session.
@@ -325,8 +330,8 @@ impl AppState {
             GlobalEvent::Git(event) => return self.git.apply_event(event),
             GlobalEvent::Terminal(event) => self.terminals.apply_event(event),
             GlobalEvent::Logs(event) => self.logs.apply_event(event),
+            GlobalEvent::Browser(event) => self.browser.apply_event(event),
             GlobalEvent::Search { .. }
-            | GlobalEvent::Browser(_)
             | GlobalEvent::Canvas(_)
             | GlobalEvent::Desktop(_)
             | GlobalEvent::Forge(_)

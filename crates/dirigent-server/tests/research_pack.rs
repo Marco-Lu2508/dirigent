@@ -1,15 +1,13 @@
 //! Acceptance tests for the `research` skill pack (DOC-02, PFP2).
 //!
-//! The pack is an ordinary CAP-03 pack. These tests use the merged PB18 code: manifest parsing,
-//! digest verification and the install index. The install, remove and two-agent tests (acceptance
-//! 1 to 3) need the PB19 installer, which is not on main yet; they are not written here and wait
-//! for PB19.
+//! The pack is an ordinary CAP-03 pack. The manifest and index tests use the PB18 code; the install,
+//! remove and two-agent tests (PFP2 acceptance 1 to 3) use the PB19 installer.
 #![allow(clippy::expect_used, clippy::unwrap_used)] // test code: a failed setup step should panic with its message
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use dirigent_drivers::skills::{Index, IndexEntry, PackError, PackManifest, index_path};
+use dirigent_drivers::skills::{Index, IndexEntry, PackError, PackManifest, index_path, install, remove};
 
 /// The research pack in the repository root, found from this crate's manifest directory.
 fn pack_dir() -> PathBuf {
@@ -130,4 +128,75 @@ fn scripts_directory_is_rejected() {
 
     let err = reject_scripts(dir.path()).expect_err("scripts directory must be rejected");
     assert!(err.contains("scripts"), "got {err}");
+}
+
+/// The skill root of `agent` inside a fresh home directory.
+fn agent_skill_root(home: &Path, agent: &str) -> PathBuf {
+    home.join("agents").join(agent).join("skills")
+}
+
+/// Every file under `root` as (relative path, bytes), sorted. Two directory trees are equal when these lists are.
+fn file_tree(root: &Path) -> Vec<(String, Vec<u8>)> {
+    fn walk(base: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+        let Ok(read) = fs::read_dir(dir) else { return };
+        for entry in read {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                walk(base, &path, out);
+            } else {
+                let rel = path.strip_prefix(base).expect("prefix").to_string_lossy().into_owned();
+                out.push((rel, fs::read(&path).expect("read")));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, &mut out);
+    out.sort();
+    out
+}
+
+#[test]
+fn research_pack_installs_three_skill_directories_for_one_agent() {
+    let home = tempfile::tempdir().expect("home");
+    let root = agent_skill_root(home.path(), "claude");
+    install(home.path(), &root, &pack_dir()).expect("install research pack");
+
+    for path in SKILL_PATHS {
+        assert!(root.join(path).is_file(), "missing {path} after install");
+    }
+    let dirs: Vec<_> = fs::read_dir(root.join("skills")).expect("skills dir").map(|e| e.expect("entry").file_name()).collect();
+    assert_eq!(dirs.len(), 3, "three skill directories, got {dirs:?}");
+}
+
+#[test]
+fn research_pack_remove_leaves_directory_empty_with_no_residue() {
+    let home = tempfile::tempdir().expect("home");
+    let before = file_tree(home.path());
+    let root = agent_skill_root(home.path(), "claude");
+    install(home.path(), &root, &pack_dir()).expect("install");
+
+    remove(home.path(), "claude:research").expect("remove");
+    assert_eq!(file_tree(home.path()), before, "no residue after removing the research pack");
+}
+
+#[test]
+fn research_pack_for_two_agents_removal_is_independent() {
+    let home = tempfile::tempdir().expect("home");
+    let claude = agent_skill_root(home.path(), "claude");
+    let other = agent_skill_root(home.path(), "other");
+    install(home.path(), &claude, &pack_dir()).expect("install for claude");
+    install(home.path(), &other, &pack_dir()).expect("install for other");
+
+    let index = Index::load(home.path()).expect("index");
+    assert!(index.packs.contains_key("claude:research"));
+    assert!(index.packs.contains_key("other:research"));
+
+    remove(home.path(), "claude:research").expect("remove for claude");
+    for path in SKILL_PATHS {
+        assert!(!claude.join(path).exists(), "claude copy {path} removed");
+        assert!(other.join(path).is_file(), "other agent's {path} intact");
+    }
+    let index = Index::load(home.path()).expect("index");
+    assert!(!index.packs.contains_key("claude:research"));
+    assert!(index.packs.contains_key("other:research"));
 }

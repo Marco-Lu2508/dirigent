@@ -49,4 +49,7 @@ mod tag_routes;
 pub mod terminals;
 pub mod titles;
 pub mod usage;
+pub mod usage_cost;
+pub mod usage_map;
+mod usage_routes;
 pub mod ws;

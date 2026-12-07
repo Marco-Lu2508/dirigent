@@ -122,7 +122,7 @@ pub fn Palette(ctx: Ctx) -> impl IntoView {
     let message = RwSignal::new(String::new());
     let open = move || focus.with(|f| f.current() == Region::Palette);
 
-    let _listener = window_event_listener(keydown, move |ev: KeyboardEvent| {
+    let listener = window_event_listener(keydown, move |ev: KeyboardEvent| {
         let press = crate::palette::press_of(&ev);
         let chord = dirigent_types::Chord::parse(&press).ok().map(|c| c.canonical());
         let Some(chord) = chord else { return };
@@ -147,6 +147,9 @@ pub fn Palette(ctx: Ctx) -> impl IntoView {
             run(ctx, id, focus, message);
         }
     });
+
+    // The listener is on the window: it must go when the palette is unmounted, or it runs over disposed signals.
+    on_cleanup(move || listener.remove());
 
     let matches = move || filter(&query.get());
     view! {

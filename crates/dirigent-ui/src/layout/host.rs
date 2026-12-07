@@ -239,8 +239,12 @@ fn separator(hub: Hub, axis: Axis, path: Vec<Side>, container: NodeRef<leptos::h
 }
 
 /// Window listeners for a tab drag: movement finds the drop target, release applies it, Escape cancels.
+///
+/// The listeners live on the window, which outlives this view: they are removed when the view goes away. Without that,
+/// the next key press after leaving the Layout tab ran a handler over signals that were already disposed, and the page
+/// ended in a `reactive value has already been disposed` panic (found in the first real browser run).
 fn install_drag_listeners(hub: Hub) {
-    let _ = window_event_listener(pointermove, move |ev| {
+    let moves = window_event_listener(pointermove, move |ev| {
         let Some(drag) = hub.drag.get_untracked() else { return };
         let (x, y) = (f64::from(ev.client_x()), f64::from(ev.client_y()));
         let moved = drag.moved || is_drag(x - drag.start.0, y - drag.start.1);
@@ -255,7 +259,7 @@ fn install_drag_listeners(hub: Hub) {
             hub.hover.set(find_target((x, y), hub.rtl()));
         }
     });
-    let _ = window_event_listener(pointerup, move |_| {
+    let ups = window_event_listener(pointerup, move |_| {
         let drag = hub.drag.get_untracked();
         let target = hub.hover.get_untracked();
         hub.drag.set(None);
@@ -266,11 +270,16 @@ fn install_drag_listeners(hub: Hub) {
             edit(hub.ctx, hub.host, move |h| h.drop_tab(drag.from, &drag.tab, target));
         }
     });
-    let _ = window_event_listener(keydown, move |ev| {
+    let keys = window_event_listener(keydown, move |ev| {
         if ev.key() == "Escape" && hub.drag.get_untracked().is_some() {
             hub.drag.set(None);
             hub.hover.set(None);
         }
+    });
+    on_cleanup(move || {
+        moves.remove();
+        ups.remove();
+        keys.remove();
     });
 }
 

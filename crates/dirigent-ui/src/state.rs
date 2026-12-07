@@ -36,6 +36,8 @@ pub enum Panel {
     Git,
     /// The browser pane: the page of a browser tab, takeover, annotations and share.
     Browser,
+    /// The canvas board: items positioned on a pannable, zoomable board.
+    Canvas,
 }
 
 /// What the activity badge shows for a session.
@@ -142,6 +144,8 @@ pub struct AppState {
     pub logs: crate::logs::LogsState,
     /// The browser pane's state: tabs, frames, takeover mirror, pacing and pending annotations.
     pub browser: crate::browser::state::BrowserState,
+    /// The canvas board shown by the canvas pane: items, camera and selection.
+    pub canvas: crate::canvas::state::CanvasState,
 }
 
 /// What the browser glue must do after a server message.
@@ -331,8 +335,8 @@ impl AppState {
             GlobalEvent::Terminal(event) => self.terminals.apply_event(event),
             GlobalEvent::Logs(event) => self.logs.apply_event(event),
             GlobalEvent::Browser(event) => self.browser.apply_event(event),
+            GlobalEvent::Canvas(event) => self.canvas.apply(event),
             GlobalEvent::Search { .. }
-            | GlobalEvent::Canvas(_)
             | GlobalEvent::Desktop(_)
             | GlobalEvent::Forge(_)
             | GlobalEvent::Orch(_)

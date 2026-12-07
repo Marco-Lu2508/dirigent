@@ -40,6 +40,8 @@ pub enum Panel {
     Canvas,
     /// The task board: tasks grouped by state, with the draft form.
     Tasks,
+    /// The dock layout host: the stored layout tree with panels in panes.
+    Layout,
 }
 
 /// What the activity badge shows for a session.

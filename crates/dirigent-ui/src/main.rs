@@ -39,6 +39,7 @@ mod halt_banner;
 mod history;
 mod i18n;
 mod items;
+mod layout;
 mod logs;
 mod markdown;
 mod message_actions;

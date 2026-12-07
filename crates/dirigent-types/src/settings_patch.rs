@@ -4,7 +4,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::layout::LayoutNode;
+use crate::layout::{LayoutNode, LayoutState};
 use crate::media::{
     DESKTOP_FPS_MAX, DESKTOP_FPS_MIN, DESKTOP_QUALITY_MAX, DESKTOP_QUALITY_MIN, validate_voice,
 };
@@ -25,10 +25,24 @@ impl Settings {
         let Value::Object(_) = patch else {
             return Err(SettingsError("settings patch must be a JSON object".to_owned()));
         };
+        // The layout is a tree whose shape changes with each edit, so it cannot be checked against the default's
+        // shape or merged key by key. A `layout` value replaces the stored layout as one piece; `null` resets it.
+        let mut rest = patch.clone();
+        let layout = rest.as_object_mut().and_then(|map| map.remove("layout"));
         let defaults = to_value(&Self::default())?;
-        check_patch(&defaults, &defaults, patch, &mut Vec::new())?;
+        check_patch(&defaults, &defaults, &rest, &mut Vec::new())?;
         let mut merged = to_value(self)?;
-        merge(&mut merged, patch);
+        merge(&mut merged, &rest);
+        if let Some(layout) = layout {
+            merged["layout"] = if layout.is_null() {
+                serde_json::to_value(LayoutState::default())
+                    .map_err(|error| SettingsError(format!("layout: {error}")))?
+            } else {
+                let state: LayoutState = serde_json::from_value(layout)
+                    .map_err(|error| SettingsError(format!("layout: {error}")))?;
+                serde_json::to_value(state).map_err(|error| SettingsError(format!("layout: {error}")))?
+            };
+        }
         let settings: Settings =
             serde_json::from_value(merged).map_err(|error| SettingsError(format!("settings: {error}")))?;
         settings.validate()?;

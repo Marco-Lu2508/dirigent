@@ -159,6 +159,10 @@ pub fn SessionList(ctx: Ctx) -> impl IntoView {
             each=groups
             key=|group: &Group| group.title.clone()
             children=move |group: Group| {
+                // The outer list is keyed by the heading, so Leptos keeps this row when the group's sessions change.
+                // The rows therefore read their sessions from the live state, not from the clone this closure got:
+                // with the clone, a session created in a group that already existed only showed after a reload.
+                let key = group.key.clone();
                 let heading = group.title.clone();
                 let region_label = heading.clone();
                 view! {
@@ -166,7 +170,9 @@ pub fn SessionList(ctx: Ctx) -> impl IntoView {
                         <h3>{heading}</h3>
                         <ul class="sessions">
                             <For
-                                each=move || group.sessions.clone()
+                                each=move || {
+                                    groups().into_iter().find(|g| g.key == key).map(|g| g.sessions).unwrap_or_default()
+                                }
                                 key=|session| session.id.clone()
                                 children=move |session| {
                                     session_row(ctx, &session, menu_open, renaming, dialog)

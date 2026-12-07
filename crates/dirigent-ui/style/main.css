@@ -19,6 +19,12 @@
   --mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", monospace;
 }
 
+/* Reduced motion (P5 D9): the OS preference zeroes --motion. `!important` is needed because the inline --motion
+   that theme/mod.rs writes on <html> would otherwise win over this rule. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] { --motion: 0s !important; }
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.5 var(--font); }
 .app { height: 100%; }

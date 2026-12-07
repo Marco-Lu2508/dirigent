@@ -4,6 +4,8 @@
 
 pub mod catalog;
 pub mod css;
+pub mod motion;
+pub mod text_scale;
 
 use dirigent_types::{AppearanceSettings, TEXT_PERCENT_MAX, TEXT_PERCENT_MIN};
 use leptos::prelude::*;
@@ -78,12 +80,23 @@ fn system_prefers_dark() -> bool {
     window().match_media("(prefers-color-scheme: dark)").ok().flatten().is_some_and(|query| query.matches())
 }
 
-/// Writes the attributes to `<html>`: `data-theme`, and the root font size as an inline style.
-fn apply(attrs: &ThemeAttrs) {
+/// Whether the browser asks for reduced motion (`prefers-reduced-motion: reduce`).
+fn system_prefers_reduced_motion() -> bool {
+    window()
+        .match_media("(prefers-reduced-motion: reduce)")
+        .ok()
+        .flatten()
+        .is_some_and(|query| query.matches())
+}
+
+/// Writes the attributes to `<html>`: `data-theme`, and as an inline style the root font size and `--motion`.
+fn apply(attrs: &ThemeAttrs, motion: &str) {
     if let Some(html) = document().document_element() {
         // A failed write only happens on a node that is not an element, and `<html>` always is one.
         let _ = html.set_attribute("data-theme", &attrs.data_theme);
-        let _ = html.set_attribute("style", &format!("font-size: {}%", attrs.font_size_percent));
+        let style =
+            format!("font-size: {}; --motion: {motion}", text_scale::root_font_size(attrs.font_size_percent));
+        let _ = html.set_attribute("style", &style);
     }
 }
 
@@ -107,9 +120,12 @@ fn inject_theme_css() {
 pub fn ThemePicker(ctx: Ctx, errors: SettingErrors) -> impl IntoView {
     inject_theme_css();
     let prefers_dark = RwSignal::new(system_prefers_dark());
+    let prefers_reduced = RwSignal::new(system_prefers_reduced_motion());
     Effect::new(move |_| {
         let appearance = ctx.state.with(|s| s.settings.appearance.clone());
-        apply(&attrs(&appearance, prefers_dark.get()));
+        let reduced = motion::effective_reduced(appearance.reduced_motion, prefers_reduced.get());
+        let motion_value = motion::motion_for(&appearance.theme, reduced);
+        apply(&attrs(&appearance, prefers_dark.get()), motion_value);
     });
     let themes = [("system", "Follow the browser"), ("light", "Light"), ("dark", "Dark")];
     view! {

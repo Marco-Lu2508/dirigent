@@ -5,7 +5,7 @@
       "url": "https://mcp.example.test/rpc"
     }
   },
-  "env_refs": [
-    "secret://github-token"
-  ]
+  "env_refs": {
+    "GITHUB_TOKEN": "secret://github-token"
+  }
 }

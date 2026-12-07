@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "Bad Name": {"command": "/x"},
+    "good": {"command": "/opt/tools/good", "args": [1]},
+    "ok": {"command": "/opt/tools/ok"}
+  }
+}

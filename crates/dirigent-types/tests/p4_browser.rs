@@ -2,6 +2,7 @@
 //! the browser settings defaults and compatibility (3), the settings validation rules (4) and the secret references (5).
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use dirigent_types::*;
@@ -65,7 +66,7 @@ fn mcp_server(env: &str) -> McpServer {
     McpServer {
         name: "docs".to_owned(),
         transport: McpTransport::Http { url: "https://mcp.example.test/rpc".to_owned() },
-        env_refs: vec![SecretRef(env.to_owned())],
+        env_refs: BTreeMap::from([("GITHUB_TOKEN".to_owned(), SecretRef(env.to_owned()))]),
     }
 }
 
@@ -248,4 +249,16 @@ fn mcp_server_validates_name_and_refs() {
     mcp_server("secret://github-token").validate().expect("valid server passes");
     let bad_name = McpServer { name: "Docs Server".to_owned(), ..mcp_server("secret://a") };
     assert!(bad_name.validate().is_err());
+    for key in ["", "1TOKEN", "A-B", "A B", "A=B", "A\0B", &"K".repeat(65)] {
+        let bad_key = McpServer {
+            env_refs: BTreeMap::from([(key.to_owned(), SecretRef("secret://a".to_owned()))]),
+            ..mcp_server("secret://a")
+        };
+        assert!(bad_key.validate().is_err(), "env key {key:?} must be refused");
+    }
+    let longest = McpServer {
+        env_refs: BTreeMap::from([("_".repeat(64), SecretRef("secret://a".to_owned()))]),
+        ..mcp_server("secret://a")
+    };
+    longest.validate().expect("a 64 character key passes");
 }

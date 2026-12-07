@@ -19,6 +19,7 @@ anyhow.workspace = true
 axum.workspace = true
 clap.workspace = true
 dirigent-diff.workspace = true
+dirigent-docs.workspace = true
 dirigent-editor.workspace = true
 dirigent-drivers.workspace = true
 dirigent-git = { workspace = true, features = ["testkit"] }
@@ -37,6 +38,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
 uuid.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

@@ -6,6 +6,7 @@ mod backup;
 pub mod browser;
 pub mod canvas;
 pub mod capabilities;
+pub mod desktop;
 mod docs;
 pub mod mcp;
 pub mod scaffold;
@@ -26,6 +27,7 @@ pub(crate) fn router() -> Router<AppState> {
         .merge(browser::router())
         .merge(canvas::router())
         .merge(capabilities::router())
+        .merge(desktop::router())
         .merge(docs::router())
         .merge(mcp::router())
         .merge(scaffold::router())

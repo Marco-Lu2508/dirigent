@@ -31,6 +31,7 @@ members = [
     "crates/dirigent-redact",
     "crates/dirigent-sched",
     "crates/dirigent-search",
+    "crates/dirigent-desktop",
     "crates/dirigent-term",
     "crates/dirigent-update",
     "crates/dirigent-browser",
@@ -82,6 +83,7 @@ dirigent-forge = { path = "crates/dirigent-forge", version = "0.0.1" }
 # PFM3 (dictation): the transcriber trait is object-safe through boxed futures; already in Cargo.lock (0.1.92).
 async-trait = "=0.1.92"
 # PFM3 (dictation): transcriber trait, providers and decoders; used by the server voice routes.
+dirigent-desktop = { path = "crates/dirigent-desktop", version = "0.0.1" }
 dirigent-voice = { path = "crates/dirigent-voice", version = "0.0.1" }
 # P5-PFP4 (update): Ed25519 verification of signed release manifests. Pinned exactly; the only user is dirigent-update.
 ed25519-compact = "=2.6.1"
@@ -237,6 +239,10 @@ unicode-width = "=0.2.3"
 syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "default-themes", "html", "regex-fancy"] }
 # P0-T10 (server): bounded least-recently-used cache of highlighted code blocks.
 lru = "0.19.2"
+
+# P5 PFM1 (desktop): X11 client for the screen capture of the virtual desktop (MIT OR Apache-2.0), exact pin; the pure-Rust
+# connection only (no `allow-unsafe-code`, no `shm`: the workspace forbids unsafe code).
+x11rb = { version = "=0.14.0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

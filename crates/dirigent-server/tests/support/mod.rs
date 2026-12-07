@@ -10,6 +10,7 @@
 )]
 
 pub mod accepting;
+pub mod fake_xvfb;
 pub mod forge_stub;
 pub mod mock;
 mod mock_turn;
@@ -63,6 +64,8 @@ pub struct TestOptions {
     pub resolver: Option<Arc<dyn dirigent_sched::notify::Resolver>>,
     /// Seams of the orchestration services (spawner, clock, merge port, container engine).
     pub orch: dirigent_server::orch_state::OrchSeams,
+    /// Seams of the desktop service (gate, fake Xvfb, frame source).
+    pub desktop: dirigent_server::routes::desktop::DesktopSeams,
 }
 
 impl TestOptions {
@@ -142,6 +145,7 @@ impl TestServer {
             push_sender: options.push_sender,
             resolver: options.resolver,
             orch: options.orch,
+            desktop: options.desktop,
         };
         let state = AppState::new_with_seams(config, store, agents, capabilities, seams);
         let hub = Arc::clone(&state.hub);

@@ -1,0 +1,27 @@
+[package]
+name = "dirigent-desktop"
+description = "Computer use for Dirigent: the sandbox gate, the Xvfb supervisor and the JPEG frame capture of the virtual desktop (P5 PFM1)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-types.workspace = true
+base64.workspace = true
+# JPEG encoding only: the workspace pin of the wallpaper task, with its `jpeg` feature.
+image.workspace = true
+rustix.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "time", "macros", "process", "sync"] }
+x11rb.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["full"] }
+
+[lints]
+workspace = true

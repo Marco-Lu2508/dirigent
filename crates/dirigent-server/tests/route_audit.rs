@@ -17,10 +17,7 @@ use support::{Client, TestServer};
 
 /// Routes of the protocol that have no handler in the server yet: (path as written in the constant, reason).
 const KNOWN_UNSERVED: &[(&str, &str)] = &[
-    ("/api/v1/desktop/status", "real gap: computer use (PFM1) has no handler yet"),
-    ("/api/v1/desktop/start", "real gap: computer use (PFM1) has no handler yet"),
-    ("/api/v1/desktop/stop", "real gap: computer use (PFM1) has no handler yet"),
-    ("/api/v1/desktop/input", "real gap: computer use (PFM1) has no handler yet"),
+    ("/api/v1/desktop/input", "real gap: desktop input (PFM2) has no handler yet"),
     ("/api/v1/voice/realtime", "real gap: realtime companion WebSocket (PFM5) has no handler yet"),
 ];
 

@@ -2,6 +2,8 @@
 //! component (compiled for the browser). State lives on the server; passphrases are typed into a password field,
 //! cleared on submit and never stored in the browser, an event or a URL.
 
+pub mod appearance;
+pub mod appearance_view;
 pub mod backup;
 pub mod docs;
 pub mod update;
@@ -19,6 +21,7 @@ pub fn PlatformPanes(ctx: Ctx) -> impl IntoView {
         <backup::BackupPane ctx=ctx />
         <update::UpdatePane ctx=ctx />
         <voice::VoicePane ctx=ctx />
+        <appearance::AppearancePane ctx=ctx />
     }
 }
 

@@ -89,6 +89,7 @@ pub fn App() -> impl IntoView {
             <Show when=move || ctx.gate.get() == Gate::Ready>
                 <Workspace ctx=ctx />
             </Show>
+            <crate::theme::links::AppearanceLinks ctx=ctx />
             <crate::orch_ui::OrchOverlay ctx=ctx />
             <crate::search::SearchLayer ctx=ctx />
             <crate::palette::Palette ctx=ctx />

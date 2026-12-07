@@ -139,6 +139,11 @@ Measured by `dirigent-bench` on a 4-core, 8 GB machine; CI fails on a regression
 | Search across 100,000 sessions, p95 | < 50 ms |
 | Render a 10,000-line diff | < 100 ms |
 | Session list with 10,000 entries | 60 fps scrolling |
+| Scheduler tick with 1,000 automations, p95 (`sched_tick_1000_automations`) | < 5 ms; measured p95 on the reference machine: not yet measured |
+| Next-run computation, 10,000 cron expressions (`cron_next_after`) | regression gate 10 % against the previous recorded value |
+| Idle server RSS with the scheduler running and zero automations (`sched_idle_rss`) | < 60 MB |
+
+The regression gate for all three new cases is 10 % (`REGRESSION_TOLERANCE` in `dirigent-bench`).
 
 After feature parity, a performance loop runs like Prime Agent's: profile, form hypotheses, test each change against the
 baseline on the same machine, merge only improvements that keep every parity and regression test green.

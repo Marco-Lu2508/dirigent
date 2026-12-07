@@ -1605,6 +1605,8 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "axum",
+ "chrono",
+ "chrono-tz",
  "clap",
  "dirigent-diff",
  "dirigent-docs",
@@ -1613,6 +1615,7 @@ dependencies = [
  "dirigent-git",
  "dirigent-history",
  "dirigent-protocol",
+ "dirigent-sched",
  "dirigent-server",
  "dirigent-store",
  "dirigent-types",

@@ -100,7 +100,7 @@ impl Plan {
 async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     if let Some(name) = args.case.as_deref() {
-        return run_case(name);
+        return run_case(name).await;
     }
     let base = if args.smoke { Plan::SMOKE } else { Plan::FULL };
     let plan = Plan { history_sessions: args.history_sessions.unwrap_or(base.history_sessions), ..base };
@@ -130,18 +130,36 @@ async fn main() -> anyhow::Result<()> {
 }
 
 /// Runs one named case and prints its report. Exits 1 when the case fails its budget.
-fn run_case(name: &str) -> anyhow::Result<()> {
+async fn run_case(name: &str) -> anyhow::Result<()> {
+    use dirigent_bench::cases::{docs_preview, sched};
     match name {
         "docs_preview" => {
-            let outcome = dirigent_bench::cases::docs_preview::run()?;
-            print!("{}", dirigent_bench::cases::docs_preview::render(&outcome));
+            let outcome = docs_preview::run()?;
+            print!("{}", docs_preview::render(&outcome));
             if outcome.pass() {
                 Ok(())
             } else {
                 std::process::exit(1);
             }
         }
-        other => anyhow::bail!("unknown case `{other}` (known: docs_preview)"),
+        "sched_tick_1000_automations" => {
+            let outcome = sched::run_tick().await?;
+            print!("{}", sched::render_tick(&outcome));
+            if outcome.pass() { Ok(()) } else { std::process::exit(1) }
+        }
+        "cron_next_after" => {
+            let outcome = sched::run_cron()?;
+            print!("{}", sched::render_cron(&outcome));
+            Ok(())
+        }
+        "sched_idle_rss" => {
+            let outcome = sched::run_idle_rss().await?;
+            print!("{}", sched::render_idle(&outcome));
+            if outcome.pass() { Ok(()) } else { std::process::exit(1) }
+        }
+        other => anyhow::bail!(
+            "unknown case `{other}` (known: docs_preview, sched_tick_1000_automations, cron_next_after, sched_idle_rss)"
+        ),
     }
 }
 

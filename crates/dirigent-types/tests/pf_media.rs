@@ -103,6 +103,14 @@ fn desktop_settings_default_matches_golden() {
         "desktop_settings_default.json",
         include_str!("golden_media/desktop_settings_default.json"),
     );
+    // The golden file must also be what the code defaults to, not just a file that re-serialises to itself.
+    let mut from_code = serde_json::to_string_pretty(&DesktopSettings::default()).unwrap();
+    from_code.push('\n');
+    assert_eq!(
+        from_code,
+        include_str!("golden_media/desktop_settings_default.json"),
+        "DesktopSettings::default() differs from the golden file"
+    );
 }
 
 #[test]

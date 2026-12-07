@@ -1,4 +1,4 @@
-//! Custom CSS storage (P5 look, PFL8b, D10). The stylesheet is sanitised before it gets here; this module only writes
+//! Custom CSS storage (P5 look, `PFL8b`, D10). The stylesheet is sanitised before it gets here; this module only writes
 //! and finds files. Files live under `<data dir>/custom-css/<uuid>.css`, and the id is a server-generated UUID, so a
 //! client never names a path.
 

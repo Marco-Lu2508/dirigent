@@ -1,4 +1,4 @@
-//! Custom CSS routes (P5 look, PFL8b, D10). `PUT` sanitises the body on the server and stores it; `GET` serves the
+//! Custom CSS routes (P5 look, `PFL8b`, D10). `PUT` sanitises the body on the server and stores it; `GET` serves the
 //! stored bytes as `text/css`. The sanitiser here is the authority: the UI copy is only a preview.
 
 use axum::Json;
@@ -26,7 +26,7 @@ pub const CUSTOM_CSS_BODY_MAX: usize = 64 * 1024;
 
 /// The answer of a successful store.
 #[derive(Debug, Serialize)]
-struct Stored {
+pub struct Stored {
     /// Server-generated id of the stored stylesheet.
     id: String,
 }

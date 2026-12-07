@@ -106,10 +106,10 @@ pub const CLI_ASK: &str = "/api/v1/cli/ask";
 pub const APPEARANCE: &str = "/api/v1/appearance";
 /// `POST`: upload a wallpaper image (P5 PFL8). Response: the stored wallpaper id.
 pub const WALLPAPERS: &str = "/api/v1/wallpapers";
-/// `PUT`: store a custom stylesheet (P5 PFL8b). Body: the CSS text, at most 64 KiB, sanitised before storage. Response:
+/// `PUT`: store a custom stylesheet (P5 `PFL8b`). Body: the CSS text, at most 64 KiB, sanitised before storage. Response:
 /// `{"id": ...}`, the server-made id.
 pub const CUSTOM_CSS: &str = "/api/v1/custom-css";
-/// `GET`: the stored, sanitised stylesheet as `text/css`. `{id}` is the id `PUT` returned (P5 PFL8b).
+/// `GET`: the stored, sanitised stylesheet as `text/css`. `{id}` is the id `PUT` returned (P5 `PFL8b`).
 pub const CUSTOM_CSS_ITEM: &str = "/api/v1/custom-css/{id}";
 /// `GET`: the preview of one document (P5 PFP0). Response: `DocPreview`. `{id}` is the document id.
 pub const DOC_PREVIEW: &str = "/api/v1/docs/{id}/preview";

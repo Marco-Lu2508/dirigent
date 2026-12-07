@@ -1,4 +1,4 @@
-//! What the page carries for the custom look (P5 look, PFL8c, D10 and D11).
+//! What the page carries for the custom look (P5 look, `PFL8c`, D10 and D11).
 //!
 //! The custom stylesheet is a `<link rel=stylesheet>` to `/api/v1/custom-css/{id}`, never inline `<style>` text. The
 //! wallpaper is a CSS background of the app root, through `/api/v1/wallpapers/{id}`. [`appearance_links`] is pure and

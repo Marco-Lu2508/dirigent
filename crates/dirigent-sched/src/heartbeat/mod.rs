@@ -3,6 +3,8 @@
 //! This module only merges rows that the caller already holds. Hermes rows come from `AgentRequest::Schedules` and
 //! Prime rows from `HeartbeatsList`; neither is copied into the store (D1). The driver calls are wired in CS7.
 
+pub mod commands;
+
 use std::cmp::Ordering;
 
 use chrono::{DateTime, SecondsFormat, Utc};

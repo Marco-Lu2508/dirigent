@@ -2,8 +2,9 @@
 //! what Hermes has beyond plain ACP: steering through `/steer`, sub-agent tracking and a close that waits for the
 //! cancelled turn.
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
+use std::time::Duration;
 
 use dirigent_acp::{AcpError, AcpEvent, AcpSession};
 use dirigent_hermes::HermesInstance;
@@ -11,12 +12,16 @@ use dirigent_hermes::gateway::SubagentRow;
 use dirigent_types::transcript::{NoticeLevel, TranscriptItem};
 use dirigent_types::{MessageId, PermissionRequestId, SessionEventKind, SessionState, SteerMode, StopReason};
 use tokio::sync::{mpsc, oneshot, watch};
+use tokio::time::{Interval, MissedTickBehavior};
 use uuid::Uuid;
 
 use super::subagents::{self, Poller, Tracker};
+use crate::ask::{AskDialog, AskSettings};
 use crate::{DriverError, Reply, SessionCommand};
 
+mod clarify;
 mod close;
+mod dialog;
 mod steer;
 
 /// Outcome of one prompt turn as reported by the ACP client.
@@ -59,6 +64,18 @@ pub(super) struct Actor {
     running: watch::Sender<bool>,
     polled: mpsc::Receiver<Vec<SubagentRow>>,
     _poller: Poller,
+    /// Question dialogs registered by `AskDialog`, each for the next clarify permission request (first in, first
+    /// out). Hermes' permission request ids are made by the ACP client, so a dialog cannot name its request.
+    dialogs: VecDeque<AskDialog>,
+    /// The dialog that waits for the user, with the permission request it answers.
+    dialog: Option<dialog::ActiveDialog>,
+    /// Permission requests the actor answered for a dialog; their `PermissionResolved` is not forwarded.
+    answered: HashSet<PermissionRequestId>,
+    /// The state is `AwaitingInput` because of a dialog.
+    awaiting_input: bool,
+    ask: AskSettings,
+    /// Checks the dialog timeout against `ask.clock`.
+    ask_tick: Interval,
 }
 
 impl Actor {
@@ -69,10 +86,13 @@ impl Actor {
         commands: mpsc::Receiver<SessionCommand>,
         events: mpsc::Sender<SessionEventKind>,
         instance: Arc<HermesInstance>,
+        ask: AskSettings,
     ) -> Self {
         let (running, active) = watch::channel(false);
         let (poll_task, polled) =
             subagents::spawn_poller(instance.clone(), session.agent_session_id().to_owned(), active);
+        let mut ask_tick = tokio::time::interval(Duration::from_millis(ask.poll_ms.max(1)));
+        ask_tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
         Self {
             session,
             agent_events,
@@ -88,6 +108,12 @@ impl Actor {
             running,
             polled,
             _poller: poll_task,
+            dialogs: VecDeque::new(),
+            dialog: None,
+            answered: HashSet::new(),
+            awaiting_input: false,
+            ask,
+            ask_tick,
         }
     }
 
@@ -118,6 +144,7 @@ impl Actor {
                     self.finish_turn(result).await
                 },
                 Some(result) = self.steer_done.1.recv() => self.finish_steer(result).await,
+                _ = self.ask_tick.tick(), if self.dialog.is_some() => self.check_dialog_timeout().await,
                 Some(rows) = self.polled.recv() => match self.tracker.update(&rows) {
                     Some(update) => self.emit(update).await,
                     None => true,
@@ -207,14 +234,21 @@ impl Actor {
                 crate::acp::actor::spawn_set_control(&self.session, control_id, value, reply);
                 true
             }
-            // Questions need `elicitation/create`, which the ACP client does not advertise: Hermes then asks its
-            // clarify questions as permission requests (answered with `AnswerPermission`), so the caller learns that
-            // this driver has no question dialog.
+            // Hermes asks its clarify questions as permission requests (no `elicitation/create`). A registered dialog
+            // turns the next one into a question item; without a dialog the request stays a permission request
+            // (answered with `AnswerPermission`) and `AnswerQuestion` stays `Unsupported` (see `dialog.rs`).
+            SessionCommand::AskDialog { request_id, questions } => {
+                self.register_dialog(request_id, questions);
+                true
+            }
+            SessionCommand::AnswerQuestion { request_id, answer, reply } => {
+                let (result, keep_going) = self.answer_question(&request_id, answer).await;
+                let _ = reply.send(result);
+                keep_going
+            }
             command @ (SessionCommand::Compact { .. }
-            | SessionCommand::AnswerQuestion { .. }
             | SessionCommand::Extension { .. }
-            | SessionCommand::Export { .. }
-            | SessionCommand::AskDialog { .. }) => {
+            | SessionCommand::Export { .. }) => {
                 let what = command.name();
                 command.refuse(DriverError::Unsupported(what.to_owned()));
                 true

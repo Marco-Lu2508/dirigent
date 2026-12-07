@@ -9,6 +9,7 @@
 //!
 //! The crate depends on `dirigent-drivers`, `dirigent-store` and `dirigent-types`; never on the protocol or the UI.
 
+pub mod audit_ask;
 pub mod automation;
 pub mod budget;
 pub mod cron;

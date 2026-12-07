@@ -1,4 +1,5 @@
-//! Acceptance tests of the ask-user policy, the answer checks and the dialog limits (P3 CO2). Pure logic only: no
+//! Acceptance tests of the ask-user policy, the answer checks and the dialog limits (P3 CO2), plus one ACP session test
+//! (it starts the fake agent). The logic tests use no
 //! agent process, no clock and no sleep.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
@@ -181,4 +182,97 @@ fn timeout_follows_the_injected_clock() {
 #[test]
 fn agent_text_is_escaped() {
     assert_eq!(escape_text("<b>&\"'"), "&lt;b&gt;&amp;&quot;&#x27;");
+}
+
+/// Builds the fake agent once per test binary (the driver crate does not own its binary) and returns its path.
+fn fake_agent() -> std::path::PathBuf {
+    use std::path::Path;
+    static BUILT: std::sync::Once = std::sync::Once::new();
+    let exe = std::env::current_exe().expect("test exe");
+    let target =
+        exe.parent().and_then(Path::parent).and_then(Path::parent).expect("target dir").to_path_buf();
+    let bin = target.join("debug").join("dirigent-fake-agent");
+    BUILT.call_once(|| {
+        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let status = std::process::Command::new(cargo)
+            .args(["build", "--quiet", "-p", "dirigent-fake-agent"])
+            .current_dir(root)
+            .env("CARGO_TARGET_DIR", &target)
+            .status()
+            .expect("run cargo build for the fake agent");
+        assert!(status.success(), "building the fake agent failed");
+    });
+    bin
+}
+
+// CO2c: an ACP session has no question dialog yet. `AskDialog` and `AnswerQuestion` are `Unsupported`, so an agent's
+// clarify question (the fake agent's `clarify-1` fallback) stays a permission request that `AnswerPermission` answers.
+// CO2c replaces this with the typed `elicitation/create` path and turns the test into a dialog test.
+#[tokio::test]
+async fn acp_session_keeps_the_permission_request_for_a_clarify_question() {
+    use dirigent_acp::AgentCommand;
+    use dirigent_drivers::acp::{AcpAgentConfig, AcpDriver};
+    use dirigent_drivers::{AgentDriver, DriverError, SessionCommand, StartSession};
+    use dirigent_types::{AgentId, AgentInfo, AgentProtocol, SessionEventKind, TranscriptItem};
+    use std::time::Duration;
+
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../dirigent-fake-agent/scenarios/hermes-elicitation.json");
+    let driver = AcpDriver::new(AcpAgentConfig {
+        info: AgentInfo {
+            id: AgentId::new("fake"),
+            name: "Fake agent".to_owned(),
+            protocol: AgentProtocol::Acp,
+            available: true,
+            description: None,
+            runtime: None,
+        },
+        command: AgentCommand {
+            program: fake_agent().display().to_string(),
+            args: vec!["--script".to_owned(), script.display().to_string()],
+            env: Vec::new(),
+            env_remove_prefixes: Vec::new(),
+        },
+    });
+    let cwd = tempfile::tempdir().expect("cwd");
+    let mut handle = driver.start_session(StartSession::new(cwd.path())).await.expect("start");
+    let (accepted, accept) = tokio::sync::oneshot::channel();
+    handle.commands.send(SessionCommand::Prompt { text: "ask".to_owned(), accepted }).await.expect("prompt");
+    accept.await.expect("accepted").expect("prompt accepted");
+    let mut request = None;
+    while request.is_none() {
+        let event = tokio::time::timeout(Duration::from_secs(20), handle.events.recv())
+            .await
+            .expect("an event in time")
+            .expect("event stream open");
+        match event {
+            SessionEventKind::ItemAdded(TranscriptItem::Question(_)) => panic!("no question item on ACP"),
+            SessionEventKind::ItemAdded(TranscriptItem::PermissionRequest(found)) => request = Some(found),
+            _ => {}
+        }
+    }
+    let request = request.expect("permission request");
+    assert_eq!(request.options.len(), 3);
+    // The dialog commands are refused, not faked.
+    let (reply, outcome) = tokio::sync::oneshot::channel();
+    let answer = QuestionResolution::Cancelled;
+    let command = SessionCommand::AnswerQuestion { request_id: QuestionId::new("q"), answer, reply };
+    handle.commands.send(command).await.expect("send");
+    assert!(matches!(outcome.await.expect("outcome"), Err(DriverError::Unsupported(_))));
+    handle
+        .commands
+        .send(SessionCommand::AnswerPermission { request_id: request.id, option_id: Some("dev".to_owned()) })
+        .await
+        .expect("answer");
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(20), handle.events.recv())
+            .await
+            .expect("an event in time")
+            .expect("event stream open");
+        if matches!(event, SessionEventKind::TurnEnded { .. }) {
+            break;
+        }
+    }
+    handle.commands.send(SessionCommand::Close).await.expect("close");
 }

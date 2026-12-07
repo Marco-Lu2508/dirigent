@@ -7,7 +7,6 @@ mod support;
 use std::time::{Duration, Instant};
 
 use dirigent_protocol::routes;
-use dirigent_sched::tasks::state::{TaskEvent, transition};
 use dirigent_types::SessionState;
 use dirigent_types::TaskState::{self, Draft, NeedsInput, Queued, Review, Running};
 use serde_json::json;
@@ -161,12 +160,12 @@ async fn t05_chain5_halt_stops_all_three_and_release_restarts_nothing() {
         assert_eq!((world.child.cwds().len(), world.coder.cwds().len()), (2, 1), "nothing was started again");
         assert_eq!(world.task_state(&task), TaskState::Halted, "released halt, task still halted");
     }
-    // No route or service method sends `TaskEvent::Release` yet (missing seam): the event is applied to the store
-    // the way the state machine defines it, and only then does the task leave `halted`.
-    let next = transition(TaskState::Halted, TaskEvent::Release).expect("release");
-    assert_eq!(next, TaskState::Queued);
-    assert!(world.rig.server.app.store.orch().swap_task_state(&task, TaskState::Halted, next).expect("swap"));
+    // The user releases the task through the route: 204, the task is queued, and nothing is started by the release.
+    let (status, body) =
+        world.rig.post_json(&routes::TASK_RELEASE.replace("{id}", task.as_str()), &json!({}), &[]).await;
+    assert_eq!(status, 204, "{body}");
     assert_eq!(world.task_state(&task), TaskState::Queued);
+    assert_eq!((world.child.cwds().len(), world.coder.cwds().len()), (2, 1), "the release started nothing");
 }
 
 /// 7: the user guide has the five headings, each once.

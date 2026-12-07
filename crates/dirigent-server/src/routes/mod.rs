@@ -2,6 +2,7 @@
 //! `app.rs` merges this router into the guarded set.
 
 mod appearance;
+mod backup;
 pub mod browser;
 pub mod canvas;
 pub mod capabilities;
@@ -9,6 +10,7 @@ mod docs;
 pub mod mcp;
 pub mod scaffold;
 pub mod skills;
+mod update;
 
 use axum::Router;
 
@@ -18,6 +20,7 @@ use crate::app::AppState;
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .merge(appearance::router())
+        .merge(backup::router())
         .merge(browser::router())
         .merge(canvas::router())
         .merge(capabilities::router())
@@ -25,4 +28,5 @@ pub(crate) fn router() -> Router<AppState> {
         .merge(mcp::router())
         .merge(scaffold::router())
         .merge(skills::router())
+        .merge(update::router())
 }

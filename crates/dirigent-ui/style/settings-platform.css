@@ -1,0 +1,9 @@
+/* Platform settings panes (P5 PFP7): documents, backup, updates. Reuses the settings tokens of main.css. */
+.platform-pane { gap: 8px; }
+.settings-note { color: var(--muted); font-size: 13px; margin: 0; }
+.restore-plan { border-collapse: collapse; width: 100%; }
+.restore-plan td { padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.docs-viewer { display: grid; gap: 8px; }
+.docs-page { max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius); }
+.docs-text { white-space: pre-wrap; font-family: var(--mono, monospace); }
+.docs-macro-notice { color: var(--muted); margin: 0; }

@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::act_settings::{self, SettingError, SettingErrors};
 use crate::app::Ctx;
+use crate::settings::PlatformPanes;
 use crate::shortcut_recorder::ShortcutRecorder;
 use crate::theme::ThemePicker;
 
@@ -43,6 +44,7 @@ pub fn SettingsPanel(ctx: Ctx) -> impl IntoView {
             <SettingsAttachments ctx=ctx errors=errors />
             <SettingsShortcuts ctx=ctx errors=errors />
             <ThemePicker ctx=ctx errors=errors />
+            <PlatformPanes ctx=ctx />
             <SettingsSystem />
         </section>
     }

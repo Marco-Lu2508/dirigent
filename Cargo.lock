@@ -1916,6 +1916,7 @@ dependencies = [
 name = "dirigent-server"
 version = "0.0.1"
 dependencies = [
+ "age",
  "ammonia",
  "anyhow",
  "argon2",
@@ -1923,6 +1924,7 @@ dependencies = [
  "base64 0.23.1",
  "clap",
  "dirigent-acp",
+ "dirigent-backup",
  "dirigent-browser",
  "dirigent-catalog",
  "dirigent-diff",
@@ -1942,6 +1944,8 @@ dependencies = [
  "dirigent-store",
  "dirigent-term",
  "dirigent-types",
+ "dirigent-update",
+ "ed25519-compact",
  "futures",
  "http-body-util",
  "lru 0.19.2",

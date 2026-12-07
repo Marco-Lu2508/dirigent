@@ -146,6 +146,8 @@ pub struct AppState {
     pub browser: crate::browser::state::BrowserState,
     /// The canvas board shown by the canvas pane: items, camera and selection.
     pub canvas: crate::canvas::state::CanvasState,
+    /// The forge pane: accounts, lists, checks, the merge dialog and the stale forges.
+    pub forge: crate::forge::state::ForgeState,
 }
 
 /// What the browser glue must do after a server message.
@@ -336,6 +338,7 @@ impl AppState {
             GlobalEvent::Logs(event) => self.logs.apply_event(event),
             GlobalEvent::Browser(event) => self.browser.apply_event(event),
             GlobalEvent::Canvas(event) => self.canvas.apply(event),
+            GlobalEvent::Forge(event) => crate::forge::apply(&mut self.forge, event),
             GlobalEvent::Search { .. }
             | GlobalEvent::Desktop(_)
             | GlobalEvent::Forge(_)

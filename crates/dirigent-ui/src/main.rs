@@ -30,6 +30,7 @@ mod controls;
 mod docs_viewer;
 mod editor;
 mod files;
+mod forge;
 mod fork_banner;
 mod git;
 mod history;

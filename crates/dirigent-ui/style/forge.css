@@ -1,0 +1,36 @@
+/* Forge pane (P4 PI13). Logical properties only: the RTL lint in dirigent-i18n checks this file. */
+.forge-pane {
+  margin-block: 1rem;
+}
+
+.forge-account-list,
+.forge-lists,
+.forge-add,
+.forge-token {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+
+.forge-account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-block: 0.25rem;
+  padding-inline: 0.5rem;
+  border-block-end: 1px solid currentColor;
+}
+
+.forge-merge {
+  margin-block-start: 1rem;
+  padding: 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+}
+
+.forge-issues td,
+.forge-pulls td {
+  padding-inline: 0.5rem;
+  text-align: start;
+}

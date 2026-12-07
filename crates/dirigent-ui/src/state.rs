@@ -154,9 +154,212 @@ pub struct AppState {
     pub forge: crate::forge::state::ForgeState,
     /// The usage pane: the views fetched and the revision the server announced.
     pub usage: crate::usage::UsageState,
-            GlobalEvent::Search { .. }
-            | GlobalEvent::Desktop(_)
-            | GlobalEvent::Orch(_) => {}
+    /// The task board: tasks, the project filter and the orchestration events folded into it.
+    pub tasks: crate::tasks::state::TaskBoardState,
+    /// Questions agents asked and the dialogs built from them (CO11).
+    pub ask: crate::ask_state::AskState,
+    /// Delegation progress cards (CO11).
+    pub delegations: crate::delegation::DelegationsState,
+    /// Whether the global halt is engaged (CO11).
+    pub halt: crate::halt_banner::HaltState,
+}
+
+/// What the browser glue must do after a server message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// Nothing.
+    None,
+    /// Send this message on the WebSocket.
+    Send(ClientMessage),
+    /// State is stale: reload bootstrap and the open transcript.
+    Resync,
+}
+
+impl AppState {
+    /// Replaces agents and sessions with the server's view. Loaded transcripts are dropped because they may be stale.
+    pub fn load_bootstrap(&mut self, bootstrap: &BootstrapResponse) {
+        self.agents.clone_from(&bootstrap.agents);
+        self.sessions.clone_from(&bootstrap.sessions);
+        self.transcripts.clear();
+        self.projects.clone_from(&bootstrap.projects);
+        self.settings = bootstrap.settings.clone();
+        self.runs.clone_from(&bootstrap.runs);
+        self.last_seq = Some(bootstrap.event_seq);
+        self.browser.set_own(&bootstrap.browser_session);
+    }
+
+    /// Stores a transcript snapshot for its session.
+    pub fn load_transcript(&mut self, response: &TranscriptResponse) {
+        let mut transcript = Transcript::new();
+        for item in &response.items {
+            transcript.items.push(item.clone());
+        }
+        self.transcripts
+            .insert(response.session.id.clone(), TranscriptView { transcript, seq: response.event_seq });
+        self.details.insert(response.session.id.clone(), response.detail.clone());
+        match self.sessions.iter_mut().find(|s| s.id == response.session.id) {
+            Some(existing) => existing.clone_from(&response.session),
+            None => self.sessions.insert(0, response.session.clone()),
+        }
+    }
+
+    /// Number of sessions needing the user: waiting, or with an unhandled finished, failed or cancelled turn.
+    #[must_use]
+    pub fn attention_count(&self) -> usize {
+        self.sessions.iter().filter(|info| activity_status(info).is_some()).count()
+    }
+
+    /// Folds one server message into the state and says what to do next.
+    ///
+    /// Events must arrive with sequence numbers that increase by one. A duplicate is ignored; a gap, or an event
+    /// before any bootstrap, returns [`Action::Resync`] and is not applied.
+    pub fn on_server_message(&mut self, message: ServerMessage) -> Action {
+        match message {
+            ServerMessage::Hello { .. } => match self.last_seq {
+                Some(since) => Action::Send(ClientMessage::Resume { since }),
+                None => Action::None,
+            },
+            ServerMessage::Event { seq, event } => match self.last_seq {
+                Some(last) if seq <= last => Action::None,
+                Some(last) if seq == last + 1 => {
+                    self.last_seq = Some(seq);
+                    self.apply_event(seq, &event);
+                    Action::None
+                }
+                // Before any bootstrap, or after a gap: the event cannot be applied safely.
+                _ => Action::Resync,
+            },
+            // Global events share the sequence: apply them, then advance the sequence.
+            ServerMessage::Global { seq, event } => match self.last_seq {
+                Some(last) if seq <= last => Action::None,
+                Some(last) if seq == last + 1 => {
+                    self.last_seq = Some(seq);
+                    self.apply_global(&event)
+                }
+                _ => Action::Resync,
+            },
+
+            ServerMessage::Resync { .. } => Action::Resync,
+            ServerMessage::Pong => Action::None,
+        }
+    }
+
+    fn apply_event(&mut self, seq: u64, event: &SessionEvent) {
+        match &event.kind {
+            SessionEventKind::Created(info) => {
+                self.sessions.retain(|s| s.id != info.id);
+                self.sessions.insert(0, info.clone());
+            }
+            SessionEventKind::StateChanged(state) => {
+                if let Some(session) = self.session_mut(&event.session_id) {
+                    session.state = state.clone();
+                }
+            }
+            SessionEventKind::TitleChanged(title) => {
+                if let Some(session) = self.session_mut(&event.session_id) {
+                    title.clone_into(&mut session.title);
+                }
+            }
+            SessionEventKind::Closed => {
+                if let Some(session) = self.session_mut(&event.session_id) {
+                    session.state = dirigent_types::SessionState::Closed;
+                }
+            }
+            SessionEventKind::QueueChanged(queue) => {
+                self.detail_mut(&event.session_id).queue = queue.clone();
+            }
+            SessionEventKind::UsageUpdated(usage) => {
+                self.detail_mut(&event.session_id).usage = Some(usage.clone());
+            }
+            SessionEventKind::CommandsChanged(commands) => {
+                self.detail_mut(&event.session_id).commands.clone_from(commands);
+            }
+            // Prime extras live in the session detail; its own reducer folds them.
+            SessionEventKind::CapabilitiesChanged(_)
+            | SessionEventKind::ControlsChanged(_)
+            | SessionEventKind::GoalUpdated(_)
+            | SessionEventKind::AutonomyUpdated(_)
+            | SessionEventKind::RefinementUpdated(_)
+            | SessionEventKind::HeartbeatUpdated(_)
+            | SessionEventKind::SubagentsUpdated { .. } => {
+                self.detail_mut(&event.session_id).apply(&event.kind);
+            }
+            SessionEventKind::ActivityChanged(mark) => {
+                if let Some(session) = self.session_mut(&event.session_id) {
+                    session.activity = Some(*mark);
+                }
+            }
+            SessionEventKind::ArchivedChanged { archived_at_ms } => {
+                self.apply_archived(&event.session_id, *archived_at_ms);
+            }
+            SessionEventKind::Deleted => {
+                self.sessions.retain(|s| s.id != event.session_id);
+                self.details.remove(&event.session_id);
+                self.transcripts.remove(&event.session_id);
+                if self.open.as_ref() == Some(&event.session_id) {
+                    self.open = None;
+                }
+            }
+            _ => {}
+        }
+        if let Some(view) = self.transcripts.get_mut(&event.session_id) {
+            // Snapshots already reflect events up to their sequence number; applying them again would duplicate items.
+            if seq > view.seq {
+                view.transcript.apply(&event.kind);
+            }
+        }
+    }
+
+    /// Moves a session between the active list and the archived list.
+    fn apply_archived(&mut self, id: &SessionId, archived_at_ms: Option<i64>) {
+        if archived_at_ms.is_some() {
+            if let Some(pos) = self.sessions.iter().position(|s| &s.id == id) {
+                let mut info = self.sessions.remove(pos);
+                info.archived_at_ms = archived_at_ms;
+                self.archived.retain(|s| &s.id != id);
+                self.archived.push(info);
+            }
+        } else if let Some(pos) = self.archived.iter().position(|s| &s.id == id) {
+            let mut info = self.archived.remove(pos);
+            info.archived_at_ms = None;
+            self.sessions.insert(0, info);
+        }
+    }
+
+    /// Applies one global event. Returns the action the glue must take.
+    fn apply_global(&mut self, event: &GlobalEvent) -> Action {
+        match event {
+            GlobalEvent::ProjectUpserted(project) => {
+                self.projects.retain(|p| p.id != project.id);
+                self.projects.push(project.clone());
+                self.projects.sort_by_key(|p| p.sort_order);
+            }
+            GlobalEvent::ProjectRemoved { id } => {
+                self.projects.retain(|p| &p.id != id);
+                for session in &mut self.sessions {
+                    if session.project_id.as_ref() == Some(id) {
+                        session.project_id = None;
+                    }
+                }
+            }
+            GlobalEvent::SettingsChanged(settings) => self.settings = (**settings).clone(),
+            GlobalEvent::ScriptRun(run_event) => return self.apply_run(run_event),
+            GlobalEvent::HistoryChanged { revision } => self.history.apply_revision(*revision),
+            GlobalEvent::Catalog(catalog) => self.catalog.apply_catalog(catalog),
+            GlobalEvent::Agent(agent) => self.catalog.apply_agent(agent),
+            GlobalEvent::Git(event) => return self.git.apply_event(event),
+            GlobalEvent::Terminal(event) => self.terminals.apply_event(event),
+            GlobalEvent::Logs(event) => self.logs.apply_event(event),
+            GlobalEvent::Browser(event) => self.browser.apply_event(event),
+            GlobalEvent::Canvas(event) => self.canvas.apply(event),
+            GlobalEvent::Forge(event) => crate::forge::apply(&mut self.forge, event),
+            GlobalEvent::Usage(event) => crate::usage::apply(&mut self.usage, event),
+            GlobalEvent::Orch(event) => {
+                crate::tasks::apply(&mut self.tasks, event);
+                crate::orch_events::apply_orch(self, event);
+            }
+            GlobalEvent::Search { .. } | GlobalEvent::Desktop(_) => {}
+            GlobalEvent::Voice(event) => self.voice.apply(event),
         }
         Action::None
     }

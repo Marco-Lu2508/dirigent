@@ -213,14 +213,22 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let state = AppState::new_with_logs(config, store, drivers, options, logs);
     // Kept so the terminals can be stopped after the listener has stopped.
     let terminals = Arc::clone(&state.terminals);
+    let sched = state.sched.clone();
     let app = build_app(state);
     let listener =
         tokio::net::TcpListener::bind(listen).await.with_context(|| format!("cannot listen on {listen}"))?;
     tracing::info!(address = %listen, "dirigent listening");
+    if let Some(sched) = &sched {
+        sched.start();
+    }
     let served = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(stop_signal())
         .await
         .context("server stopped");
+    // Stop the scheduler loop and await it, so no fire runs after the listener has stopped.
+    if let Some(sched) = &sched {
+        sched.stop().await;
+    }
     // Stop every terminal's process group, so no shell outlives the server.
     terminals.shutdown_all().await;
     served

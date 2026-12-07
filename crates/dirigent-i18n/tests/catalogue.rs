@@ -8,10 +8,10 @@ const SEED_KEYS: [&str; 4] =
     ["app.title", "settings.docs.title", "settings.backup.title", "settings.update.title"];
 
 #[test]
-fn catalogue_indexes_ten_languages_and_four_english_keys() {
+fn catalogue_indexes_ten_languages_and_thirteen_english_keys() {
     let catalogue = Catalogue::load().expect("bundled catalogues parse");
     assert_eq!(catalogue.language_count(), 10);
-    assert_eq!(catalogue.key_count(Locale::En), 4);
+    assert_eq!(catalogue.key_count(Locale::En), 13);
     for key in SEED_KEYS {
         assert!(catalogue.get(Locale::En, key).is_some(), "en lacks {key}");
     }

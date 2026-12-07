@@ -279,6 +279,7 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
             </Show>
             <div class="composer-footer">
             <AttachButton ctx=ctx entries=attachments />
+            <crate::voice::button::DictationButton ctx=ctx />
             <ControlsBar ctx=ctx />
             <WorktreeSwitcher ctx=ctx />
             <ContextMeter ctx=ctx />

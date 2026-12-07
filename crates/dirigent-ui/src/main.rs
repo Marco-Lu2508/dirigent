@@ -61,6 +61,7 @@ mod theme;
 mod transcript;
 mod usage;
 mod user_message;
+mod voice;
 mod windowing;
 
 fn main() {

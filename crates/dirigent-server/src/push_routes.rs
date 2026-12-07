@@ -114,8 +114,17 @@ pub(crate) fn router() -> Router<AppState> {
 pub(crate) fn open_notifier(
     data_dir: &std::path::Path,
     db: &std::path::Path,
+    sender: Option<std::sync::Arc<dyn dirigent_sched::notify::PushSender>>,
 ) -> Result<std::sync::Arc<dirigent_sched::notify::Notifier>, dirigent_sched::SchedError> {
-    let resolver: std::sync::Arc<dyn dirigent_sched::notify::Resolver> =
-        std::sync::Arc::new(dirigent_sched::notify::SystemResolver);
-    dirigent_sched::notify::Notifier::open(db, data_dir, resolver).map(std::sync::Arc::new)
+    use dirigent_sched::notify::{Notifier, Resolver, SubscriptionStore, SystemResolver, ensure_vapid};
+    let resolver: std::sync::Arc<dyn Resolver> = std::sync::Arc::new(SystemResolver);
+    let Some(sender) = sender else {
+        return Notifier::open(db, data_dir, resolver).map(std::sync::Arc::new);
+    };
+    // An injected sender (tests): the same store and VAPID key as `Notifier::open`, with the sender replaced.
+    let store = SubscriptionStore::open(db)?;
+    let secrets = dirigent_store::SecretStore::open(data_dir, None)
+        .map_err(|e| dirigent_sched::SchedError::Io(format!("secret store: {e}")))?;
+    let vapid = ensure_vapid(&secrets)?;
+    Ok(std::sync::Arc::new(Notifier::with_parts(store, vapid, sender, resolver)))
 }

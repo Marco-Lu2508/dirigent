@@ -73,6 +73,7 @@ url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+chrono.workspace = true
 dirigent-browser = { workspace = true, features = ["testkit"] }
 dirigent-catalog = { workspace = true, features = ["testkit"] }
 dirigent-diff.workspace = true

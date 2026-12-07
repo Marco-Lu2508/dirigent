@@ -51,6 +51,26 @@ pub struct TestOptions {
     pub configure: Option<ConfigureFn>,
     /// Capability probes of the agents. `None` gives an empty registry.
     pub capabilities: Option<dirigent_server::capabilities_registry::CapabilityRegistry>,
+    /// Clock of the scheduler. `None` is the system clock; a test passes a manual one and fires through `tick`.
+    pub clock: Option<Arc<dyn dirigent_sched::scheduler::WallClock>>,
+    /// Sender of the push notifier. `None` is the HTTP sender.
+    pub push_sender: Option<Arc<dyn dirigent_sched::notify::PushSender>>,
+}
+
+impl TestOptions {
+    /// Sets the scheduler's clock (see the `clock` field).
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn dirigent_sched::scheduler::WallClock>) -> Self {
+        self.clock = Some(clock);
+        self
+    }
+
+    /// Sets the push sender (see the `push_sender` field).
+    #[must_use]
+    pub fn with_push_sender(mut self, sender: Arc<dyn dirigent_sched::notify::PushSender>) -> Self {
+        self.push_sender = Some(sender);
+        self
+    }
 }
 
 /// A running server for one test. The temporary directory is removed when this is dropped.
@@ -103,7 +123,8 @@ impl TestServer {
             vec![MockDriver::new("mock", true).arc(), MockDriver::new("broken", false).arc()]
         });
         let capabilities = options.capabilities.unwrap_or_default();
-        let state = AppState::new_with_capabilities(config, store, agents, capabilities);
+        let seams = dirigent_server::app::Seams { clock: options.clock, push_sender: options.push_sender };
+        let state = AppState::new_with_seams(config, store, agents, capabilities, seams);
         let hub = Arc::clone(&state.hub);
         let history = Arc::clone(&state.history);
         let exports = Arc::clone(&state.exports);

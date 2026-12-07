@@ -168,6 +168,13 @@ impl Scheduler {
         }
     }
 
+    /// Runs one tick of the runner at the injected clock's now: sweeps interrupted runs and fires every due
+    /// automation. The fires continue in their own tasks, which the report lists. Tests drive fires through this
+    /// with a manual clock; the runner loop calls the same tick.
+    pub async fn tick(&self) -> runner::TickReport {
+        self.runner().tick(self.clock.now()).await
+    }
+
     /// Runs an automation once now, whether or not it is enabled. See [`runner::Scheduler::run_now`].
     ///
     /// # Errors

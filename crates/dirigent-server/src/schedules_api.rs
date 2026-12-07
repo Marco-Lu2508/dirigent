@@ -13,14 +13,16 @@ use axum::{Json, Router};
 use dirigent_drivers::AgentDriver;
 use dirigent_protocol::CSRF_HEADER;
 use dirigent_protocol::api::{
-    AutomationListResponse, AutomationPreviewResponse, AutomationRunResponse, ErrorCode, ScheduleListResponse,
+    AutomationListResponse, AutomationPreviewResponse, AutomationRunResponse, ErrorCode,
+    ScheduleListResponse, ScheduleSourceError,
 };
 use dirigent_protocol::routes;
 use dirigent_sched::SchedError;
 use dirigent_sched::crud::LIST_MAX;
-use dirigent_sched::scheduler::{Scheduler, SystemWallClock};
+use dirigent_sched::heartbeat::{ReadSource, SourceError, SourceRead, merged_rows, read_sources};
+use dirigent_sched::scheduler::{Scheduler, SystemWallClock, WallClock};
 use dirigent_store::AuthSession;
-use dirigent_types::{Automation, AutomationDraft, ScheduleRow, ScheduleSource};
+use dirigent_types::{AgentProtocol, AgentRef, Automation, AutomationDraft, ScheduleSource};
 use serde::Deserialize;
 
 use crate::app::AppState;
@@ -40,9 +42,11 @@ const LEASE: Duration = Duration::from_mins(15);
 pub(crate) fn open_scheduler(
     config: &ServerConfig,
     agents: Vec<Arc<dyn AgentDriver>>,
+    clock: Option<Arc<dyn WallClock>>,
 ) -> Option<Arc<Scheduler>> {
     let owner = format!("dirigent-{}", std::process::id());
-    match Scheduler::new(&config.database_path(), Arc::new(SystemWallClock), agents, owner, LEASE) {
+    let clock = clock.unwrap_or_else(|| Arc::new(SystemWallClock));
+    match Scheduler::new(&config.database_path(), clock, agents, owner, LEASE) {
         Ok(scheduler) => Some(Arc::new(scheduler)),
         Err(err) => {
             tracing::error!(error = %err, "scheduler could not open; automations are disabled");
@@ -216,24 +220,57 @@ async fn preview(
     Ok(Json(AutomationPreviewResponse { instants: instants.iter().map(|at| at.to_rfc3339()).collect() }))
 }
 
-/// Maps a stored automation to its schedule row.
-fn schedule_row(automation: Automation) -> ScheduleRow {
-    ScheduleRow {
-        source: ScheduleSource::Automation,
-        id: automation.id,
-        label: automation.name,
-        schedule: automation.cron.unwrap_or_else(|| "on demand".to_owned()),
-        next_run_utc: automation.next_run_utc,
-        paused: !automation.enabled,
+/// Longest the driver reads of `GET schedules` may take together. A source that does not answer in time is an error.
+const READ_LIMIT: Duration = Duration::from_secs(5);
+
+/// Text of a failed source in `errors`. Driver text can carry paths and daemon detail, so it is never sent.
+const SOURCE_FAILED: &str = "the schedules of this agent could not be read";
+
+/// The source tag of a driver's rows, as the read path tags them.
+fn source_tag(driver: &dyn AgentDriver) -> ScheduleSource {
+    match driver.info().protocol {
+        AgentProtocol::Prime => ScheduleSource::Prime,
+        _ => ScheduleSource::Hermes,
     }
 }
 
-/// `GET schedules`: the merged list. Only Dirigent automations are merged here, in one bounded page; the Hermes and
-/// Prime sources come from their drivers in later tasks, so `errors` is empty.
+/// `GET schedules`: the merged list of Dirigent automations (one bounded page), Hermes cron jobs and Prime
+/// heartbeats. The agent drivers are read through the read path, with no session started. A failing source adds one
+/// fixed entry to `errors` and the other rows are still listed.
 async fn schedules(State(state): State<AppState>) -> Result<Json<ScheduleListResponse>, HttpError> {
     let page = scheduler(&state)?.list(None, LIST_MAX).await.map_err(sched_error)?;
-    let rows = page.items.into_iter().map(schedule_row).collect();
-    Ok(Json(ScheduleListResponse { rows, errors: Vec::new() }))
+    let refs: Vec<AgentRef> = state
+        .agents
+        .iter()
+        .map(|driver| AgentRef { agent: driver.info().id.clone(), profile: None })
+        .collect();
+    let sources: Vec<ReadSource<'_>> = state
+        .agents
+        .iter()
+        .zip(refs.iter())
+        .map(|(driver, agent)| ReadSource { driver: driver.as_ref(), agent, heartbeats: true })
+        .collect();
+    let read = match tokio::time::timeout(READ_LIMIT, read_sources(&sources)).await {
+        Ok(read) => read,
+        Err(_) => SourceRead {
+            rows: Vec::new(),
+            errors: state
+                .agents
+                .iter()
+                .map(|driver| SourceError { source: source_tag(driver.as_ref()), message: String::new() })
+                .collect(),
+        },
+    };
+    let rows = merged_rows(&page.items, &read.rows, &[]);
+    let errors = read
+        .errors
+        .into_iter()
+        .map(|err| {
+            tracing::warn!(source = ?err.source, "schedule source could not be read");
+            ScheduleSourceError { source: err.source, message: SOURCE_FAILED.to_owned() }
+        })
+        .collect();
+    Ok(Json(ScheduleListResponse { rows, errors }))
 }
 
 /// The automation and schedule routes.

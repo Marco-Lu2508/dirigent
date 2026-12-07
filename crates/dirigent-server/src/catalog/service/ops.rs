@@ -158,8 +158,15 @@ impl CatalogService {
     /// `NotFound` for an unknown agent or version.
     pub fn pin(self: &Arc<Self>, req: PinRequest) -> Result<CatalogEntry, HttpError> {
         let (spec, mut state, editable) = self.snapshot(&req.agent_id)?;
-        if let Some(version) = &req.version {
-            self.installer.set_active(&req.agent_id, version).map_err(|err| install_error(&err))?;
+        match &req.version {
+            Some(version) => {
+                crate::catalog::pin::validate_version(version)?;
+                self.installer.set_active(&req.agent_id, version).map_err(|err| install_error(&err))?;
+            }
+            None if state.pinned_version.is_some() => {
+                crate::catalog::pin::check_unpin(&req.agent_id, req.confirm.as_deref())?;
+            }
+            None => {}
         }
         state.pinned_version = req.version;
         state.hold = req.hold;
@@ -176,6 +183,7 @@ impl CatalogService {
         if !state.enabled {
             return Err(HttpError::new(ErrorCode::Conflict, "the agent is disabled"));
         }
+        crate::catalog::pin::check_install(state.pinned_version.as_deref(), req.version.as_deref())?;
         let opts = InstallOptions {
             method: req.method.or(state.method),
             offline: false,
@@ -237,7 +245,11 @@ impl CatalogService {
         let targets: Vec<Entry> = self
             .lock()
             .iter()
-            .filter(|e| req.agent_id.as_ref().is_none_or(|id| *id == e.spec.id) && !e.state.hold)
+            .filter(|e| {
+                req.agent_id.as_ref().is_none_or(|id| *id == e.spec.id)
+                    && !e.state.hold
+                    && e.state.pinned_version.is_none()
+            })
             .cloned()
             .collect();
         for entry in targets {

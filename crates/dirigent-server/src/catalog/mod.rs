@@ -11,6 +11,7 @@ mod auth;
 pub mod directory;
 pub mod events;
 mod logins;
+pub mod pin;
 pub mod sandbox;
 pub mod secrets;
 pub mod service;

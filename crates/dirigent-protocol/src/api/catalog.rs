@@ -198,6 +198,9 @@ pub struct PinRequest {
     /// Hide update offers.
     #[serde(default)]
     pub hold: bool,
+    /// Must equal `unpin <agent id>` to remove an existing pin.
+    #[serde(default)]
+    pub confirm: Option<String>,
 }
 
 /// Body of [`crate::routes::AGENTS_UPDATES`].

@@ -9,6 +9,7 @@ use dirigent_browser::BrowserService;
 use dirigent_drivers::AgentDriver;
 use dirigent_protocol::routes;
 use dirigent_sched::notify::PushSender;
+use dirigent_sched::notify::Resolver;
 use dirigent_sched::scheduler::{Scheduler, WallClock};
 use dirigent_store::Store;
 use dirigent_types::{AgentId, AgentProtocol};
@@ -27,14 +28,18 @@ use crate::sessions::SessionManager;
 use crate::settings::SettingsService;
 use crate::share_limiter::ShareLimiter;
 
-/// Test seams of the state: the scheduler's clock and the push sender. `Default` is the system clock and the HTTP
-/// sender, which is what the binary uses. Each seam changes only what its name says.
+/// Test seams of the state: the scheduler's clock, the push sender and the push address resolver. `Default` is the
+/// system clock, the HTTP sender and the system resolver, which is what the binary uses. Each seam changes only what
+/// its name says. The resolver answers the address check of a push endpoint; a test passes a fixed answer so that no
+/// real DNS lookup happens.
 #[derive(Default)]
 pub struct Seams {
     /// Clock of the scheduler; `None` is the system clock.
     pub clock: Option<Arc<dyn WallClock>>,
     /// Sender of the Web Push notifier; `None` is the HTTP sender.
     pub push_sender: Option<Arc<dyn PushSender>>,
+    /// Resolver of push endpoint host names; `None` is the system resolver.
+    pub resolver: Option<Arc<dyn Resolver>>,
 }
 
 /// Shared state of the server, cloned into every handler and middleware: a cheap handle to [`AppParts`].
@@ -300,6 +305,7 @@ impl AppState {
             &config.data_dir,
             &config.database_path(),
             seams.push_sender,
+            seams.resolver.unwrap_or_else(|| Arc::new(dirigent_sched::notify::SystemResolver)),
         ) {
             Ok(notifier) => Some(notifier),
             Err(error) => {

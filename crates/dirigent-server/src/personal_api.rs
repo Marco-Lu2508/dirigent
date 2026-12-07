@@ -4,24 +4,29 @@
 
 use std::path::PathBuf;
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
+use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use dirigent_protocol::api::HandOffTarget;
 use dirigent_protocol::api::{
-    BrainRefBody, ErrorCode, PersonalAgentBody, PersonalCreateRequest, PersonalHandOffRequest,
-    PersonalHandOffResponse, PersonalListResponse, PersonalTimelineResponse, TimelineEntryBody,
+    BrainRefBody, ErrorCode, PersonalAgentBody, PersonalCompactRequest, PersonalCreateRequest,
+    PersonalHandOffRequest, PersonalHandOffResponse, PersonalListResponse, PersonalTimelineResponse,
+    PersonalUpdateRequest, TimelineEntryBody,
 };
 use dirigent_protocol::routes;
 use dirigent_sched::SchedError;
 use dirigent_sched::personal::handoff::{HandOff, hand_off};
-use dirigent_sched::personal::{BrainRef, NewPersonalAgent, PersonalAgent, PersonalStore, TimelineEntry};
+use dirigent_sched::personal::{
+    BrainRef, NewPersonalAgent, PersonalAgent, PersonalStore, TimelineEntry, compact_entry,
+};
+use dirigent_store::AuthSession;
 use dirigent_types::AgentId;
 use serde::Deserialize;
 
 use crate::app::AppState;
 use crate::error::HttpError;
-use crate::schedules_api::{resolve_cwd, sched_error};
+use crate::schedules_api::{check_csrf, resolve_cwd, sched_error};
 
 /// Page size of `GET personal` when the request gives no limit.
 const AGENTS_DEFAULT: usize = 50;
@@ -180,12 +185,50 @@ async fn hand_off_route(
     Ok(Json(PersonalHandOffResponse { session_id: report.session_id, entry: entry_body(report.entry) }))
 }
 
+/// `PUT personal`: changes the persona, the rules and the brain of an agent. The timeline and memory are kept. The
+/// route is not `POST`, so the CSRF header is checked here.
+async fn update(
+    State(state): State<AppState>,
+    Extension(auth): Extension<AuthSession>,
+    headers: HeaderMap,
+    Json(req): Json<PersonalUpdateRequest>,
+) -> Result<Json<PersonalAgentBody>, HttpError> {
+    check_csrf(&headers, &auth)?;
+    let brain = BrainRef { agent_id: req.brain.agent_id, profile: req.brain.profile };
+    let (db, data) = store_paths(&state);
+    let agent = blocking(move || {
+        PersonalStore::open(&db, &data)?.update_agent(&req.id, &req.persona, &req.rules, &brain)
+    })
+    .await?;
+    Ok(Json(agent_body(agent)))
+}
+
+/// `POST personal/compact`: compacts the timeline of an agent. The brain writes a summary, which is stored as a memory
+/// file and named by a `summary` timeline entry. The brain's driver must be available.
+async fn compact_route(
+    State(state): State<AppState>,
+    Json(req): Json<PersonalCompactRequest>,
+) -> Result<Json<TimelineEntryBody>, HttpError> {
+    let (db, data) = store_paths(&state);
+    let agent_id = req.agent_id;
+    let agent = blocking(move || PersonalStore::open(&db, &data)?.get_agent(&agent_id)).await?;
+    let driver = state
+        .sessions
+        .driver(&AgentId::new(agent.brain.agent_id.clone()))
+        .ok_or_else(|| HttpError::new(ErrorCode::AgentUnavailable, "the brain agent is not available"))?;
+    let (db, data) = store_paths(&state);
+    let store = blocking(move || PersonalStore::open(&db, &data)).await?;
+    let (_, entry) = compact_entry(&store, driver.as_ref(), &agent).await.map_err(sched_error)?;
+    Ok(Json(entry_body(entry)))
+}
+
 /// The personal agent routes.
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route(routes::PERSONAL, get(list))
+        .route(routes::PERSONAL, get(list).put(update))
         .route(routes::PERSONAL_CREATE, post(create))
         .route(routes::PERSONAL_AGENT, get(get_one))
+        .route(routes::PERSONAL_COMPACT, post(compact_route))
         .route(routes::PERSONAL_HANDOFF, post(hand_off_route))
         .route(routes::PERSONAL_TIMELINE, get(timeline))
 }

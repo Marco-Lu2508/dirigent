@@ -16,9 +16,10 @@ pub mod handoff;
 mod list;
 pub mod memory;
 pub mod turn;
+mod update;
 
 pub use handoff::{HandOff, HandOffReport};
-pub use turn::{TurnReport, compact, compaction_due, turn};
+pub use turn::{TurnReport, compact, compact_entry, compaction_due, turn};
 
 /// Fixed prompt that asks the brain to compact the conversation. A constant, never user input.
 pub const COMPACTION_PROMPT: &str = "Summarise this conversation so far in at most 2,000 words. Keep the decisions, \

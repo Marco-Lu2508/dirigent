@@ -82,6 +82,7 @@ fn run_action(
             TaskAction::Run => net::run_task(&csrf, &key, &task).await.map(|_| ()),
             TaskAction::Approve => net::approve_task(&csrf, &key, &task).await.map(|_| ()),
             TaskAction::Reject => net::reject_task(&csrf, &key, &task).await,
+            TaskAction::Release => net::release_task(&csrf, &key, &task).await,
             TaskAction::Diff | TaskAction::Answer => Ok(()),
         };
         if let Err(err) = result {
@@ -126,6 +127,7 @@ pub fn TasksPage(ctx: Ctx) -> impl IntoView {
                                 TaskAction::Approve => "Approve",
                                 TaskAction::Reject => "Reject",
                                 TaskAction::Answer => "Answer",
+                                TaskAction::Release => "Release",
                             };
                             view! {
                                 <button type="button" on:click=move |_| run_action(ctx, keys, info, id.clone(), action)>

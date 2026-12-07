@@ -5,6 +5,7 @@
 
 pub mod logic;
 pub mod push;
+pub mod subscription;
 pub mod timeline;
 
 use dirigent_protocol::CSRF_HEADER;

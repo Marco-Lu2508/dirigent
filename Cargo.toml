@@ -172,6 +172,12 @@ zeroize = "1.9.2"
 url = "=2.5.9"
 # P1-CAT20 (secrets): OS random generator for keys and nonces.
 getrandom = "0.4.3"
+# P3-CS12 (push): P-256 ECDH and ECDSA for Web Push (RFC 8291) and the VAPID JWT (RFC 8292). Pinned exactly.
+p256 = { version = "=0.14.0", default-features = false, features = ["alloc", "arithmetic", "ecdh", "ecdsa"] }
+# P3-CS12 (push): HKDF-SHA256 for the aes128gcm content coding (RFC 8188, RFC 8291). Same digest 0.11 family as sha2 0.11.
+hkdf = "=0.13.0"
+# P3-CS12 (push): AES-128-GCM for the Web Push payload. Only the software AES backend, no getrandom feature.
+aes-gcm = { version = "=0.11.1", default-features = false, features = ["aes"] }
 # P0-T8 (bench): the server library, started in-process for the event latency and transcript measurements.
 dirigent-server = { path = "crates/dirigent-server", version = "0.0.1" }
 # P0-T7 (server): parses the agents file (`agents.toml`); the only format the operator edits by hand.

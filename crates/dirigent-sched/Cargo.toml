@@ -13,14 +13,26 @@ authors.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 croner.workspace = true
+futures.workspace = true
+getrandom.workspace = true
 dirigent-drivers.workspace = true
 dirigent-store.workspace = true
 dirigent-types.workspace = true
+aes-gcm.workspace = true
+base64.workspace = true
+hkdf.workspace = true
+p256.workspace = true
+reqwest = { workspace = true, features = ["rustls"] }
 rusqlite.workspace = true
+serde.workspace = true
+sha2.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+zeroize.workspace = true
 tokio.workspace = true
+url.workspace = true
 uuid.workspace = true
+rand.workspace = true
 
 [dev-dependencies]
 dirigent-fake-prime.workspace = true

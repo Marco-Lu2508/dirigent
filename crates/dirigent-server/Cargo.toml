@@ -35,6 +35,7 @@ dirigent-prime.workspace = true
 dirigent-redact.workspace = true
 dirigent-scaffold.workspace = true
 dirigent-search.workspace = true
+dirigent-sched.workspace = true
 dirigent-history.workspace = true
 dirigent-store.workspace = true
 dirigent-term.workspace = true

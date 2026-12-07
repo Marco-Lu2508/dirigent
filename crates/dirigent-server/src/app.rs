@@ -81,6 +81,8 @@ pub struct AppParts {
     pub forge: crate::forge::ForgeState,
     /// The list-price table of the usage costs, loaded once at startup; `None` when the embedded file does not load.
     pub prices: Option<Arc<dirigent_history::prices::PriceTable>>,
+    /// Web Push: the notifier, or `None` when the subscription store or the VAPID key did not open at start-up.
+    pub notifier: Option<Arc<dirigent_sched::notify::Notifier>>,
 }
 
 impl AppState {
@@ -207,6 +209,13 @@ impl AppState {
         let git =
             crate::git::GitService::new(dirigent_git::GitRunner::new(config.git.clone()), Arc::clone(&hub));
         let forge = crate::forge::ForgeState::open(&config.data_dir);
+        let notifier = match crate::push_routes::open_notifier(&config.data_dir, &config.database_path()) {
+            Ok(notifier) => Some(notifier),
+            Err(error) => {
+                tracing::error!(error = %error, "push notifier could not open; push is disabled");
+                None
+            }
+        };
         let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,
@@ -228,6 +237,7 @@ impl AppState {
             browser,
             forge,
             prices: crate::usage_map::load_prices().map(Arc::new),
+            notifier,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -283,6 +293,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::lifecycle::router())
         .merge(crate::logs::routes::router())
         .merge(crate::passthrough::router())
+        .merge(crate::push_routes::router())
         .merge(crate::projects::router())
         .merge(crate::quick_message_routes::router())
         .merge(crate::queue::router())

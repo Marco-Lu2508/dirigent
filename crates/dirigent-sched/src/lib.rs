@@ -17,6 +17,7 @@ pub mod error;
 pub mod halt;
 pub mod heartbeat;
 pub mod history;
+pub mod notify;
 pub mod personal;
 pub mod runner;
 pub mod source;
@@ -53,6 +54,9 @@ pub enum SchedError {
     /// The store failed.
     #[error(transparent)]
     Store(#[from] dirigent_store::StoreError),
+    /// A push endpoint failed the address or scheme checks (SSRF guard).
+    #[error("unsafe push endpoint: {0}")]
+    UnsafeEndpoint(String),
     /// The agent driver failed.
     #[error(transparent)]
     Driver(#[from] dirigent_drivers::DriverError),

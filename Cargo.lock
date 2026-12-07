@@ -1978,6 +1978,7 @@ dependencies = [
  "croner",
  "dirigent-drivers",
  "dirigent-fake-prime",
+ "dirigent-git",
  "dirigent-prime",
  "dirigent-redact",
  "dirigent-store",

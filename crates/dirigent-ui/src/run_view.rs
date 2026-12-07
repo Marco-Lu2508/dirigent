@@ -1,25 +1,15 @@
-//! Output of a project script run: offset merging, the run header and the output pane.
-
-mod ansi;
+//! Script runs in the projects panel: offset merging of the output kept in the state, the run header and the run
+//! list. The output of a run is shown in a read-only terminal tab (`terminal::script`), not here.
 
 use std::time::Duration;
 
-use dirigent_types::{ScriptRun, ScriptRunId, ScriptRunStatus};
-use leptos::html;
+use dirigent_types::{ProjectId, ScriptRun, ScriptRunId, ScriptRunStatus};
 use leptos::prelude::*;
-
-pub use ansi::{render_text, strip_all};
 
 use crate::act_projects;
 use crate::app::Ctx;
 use crate::state::RunOutput;
-
-/// Label of the output pane. Screen readers read it once; the output itself is not a live region.
-pub const OUTPUT_LABEL: &str =
-    "Output pane. Programs run without a terminal; keyboard input is not available.";
-
-/// Distance from the bottom, in pixels, that still counts as "at the bottom" for auto-scroll.
-const BOTTOM_SLACK_PX: i32 = 8;
+use crate::terminal::script::open_run;
 
 /// Result of merging one chunk of output into what the UI already holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,10 +86,18 @@ pub fn format_elapsed(ms: i64) -> String {
     if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }
 }
 
-/// True when the pane shows its last line, so new output may follow it automatically.
+/// Whether a run can be opened in a terminal tab: only a run whose terminal the server created.
 #[must_use]
-pub fn is_at_bottom(scroll_height: i32, scroll_top: i32, client_height: i32) -> bool {
-    scroll_height - scroll_top - client_height <= BOTTOM_SLACK_PX
+pub fn can_open_in_terminal(run: &ScriptRun) -> bool {
+    run.terminal_id.is_some()
+}
+
+/// Text of one entry of the run list: the script name, the status and the exit. The name is the user's own text and
+/// only ever reaches the page as a text node.
+#[must_use]
+pub fn run_entry_label(run: &ScriptRun) -> String {
+    let header = run_header(run, run.started_at_ms);
+    format!("{}: {}, {}", run.name, header.status, header.exit)
 }
 
 #[allow(clippy::cast_possible_truncation)] // Milliseconds since 1970 fit in i64 for any real clock.
@@ -107,11 +105,69 @@ fn now_ms() -> i64 {
     web_sys::js_sys::Date::now() as i64
 }
 
-/// Output pane of the selected run. Shows a hint when no run is selected.
+/// The runs of the project `project`, newest first. Each entry selects the run; "Open in terminal" shows its output in
+/// a read-only terminal tab titled with the script name.
+#[component]
+pub fn RunList(
+    ctx: Ctx,
+    project: Signal<Option<ProjectId>>,
+    run_selected: RwSignal<Option<ScriptRunId>>,
+) -> impl IntoView {
+    let runs = move || {
+        let id = project.get();
+        ctx.state.with(|s| {
+            s.runs.iter().filter(|r| Some(&r.project_id) == id.as_ref()).cloned().collect::<Vec<_>>()
+        })
+    };
+    view! {
+        <ul class="run-list" aria-label="Script runs">
+            <For
+                each=runs
+                key=|r| (r.id.clone(), format!("{:?}", r.status), r.terminal_id.clone())
+                children=move |r: ScriptRun| {
+                    let select_id = r.id.clone();
+                    let pressed_id = r.id.clone();
+                    let label = run_entry_label(&r);
+                    let openable = can_open_in_terminal(&r);
+                    let open_label = format!("Open {} in terminal", r.name);
+                    view! {
+                        <li>
+                            <button
+                                type="button"
+                                class="run-select"
+                                aria-pressed=move || (run_selected.get().as_ref() == Some(&pressed_id)).to_string()
+                                on:click=move |_| run_selected.set(Some(select_id.clone()))
+                            >
+                                {label}
+                            </button>
+                            <Show when=move || openable>
+                                <button
+                                    type="button"
+                                    class="run-open-terminal"
+                                    aria-label=open_label.clone()
+                                    on:click={
+                                        let run = r.clone();
+                                        move |_| {
+                                            run_selected.set(Some(run.id.clone()));
+                                            open_run(ctx, &run);
+                                        }
+                                    }
+                                >
+                                    "Open in terminal"
+                                </button>
+                            </Show>
+                        </li>
+                    }
+                }
+            />
+        </ul>
+    }
+}
+
+/// Header of the selected run (status, elapsed time, exit code) with the actions that open its output in a terminal tab
+/// or attach selected text. The output itself is shown by the terminal tab, never here.
 #[component]
 pub fn RunView(ctx: Ctx, run_id: Signal<Option<ScriptRunId>>) -> impl IntoView {
-    let pre_ref = NodeRef::<html::Pre>::new();
-    let follow = RwSignal::new(true);
     // Ticks each second so the elapsed time of a running run advances.
     let tick = RwSignal::new(0u64);
     if let Ok(handle) = set_interval_with_handle(move || tick.update(|t| *t += 1), Duration::from_secs(1)) {
@@ -126,26 +182,13 @@ pub fn RunView(ctx: Ctx, run_id: Signal<Option<ScriptRunId>>) -> impl IntoView {
         let _ = tick.get();
         run().map(|r| run_header(&r, now_ms()))
     };
-    let text = move || {
-        let id = run_id.get()?;
-        ctx.state.with(|s| s.run_output.get(&id).map(|o| render_text(&strip_all(&o.text))))
-    };
-
-    // Keep the newest line in view while the user has not scrolled up.
-    Effect::new(move |_| {
-        let _ = text();
-        if follow.get_untracked()
-            && let Some(el) = pre_ref.get()
-        {
-            el.set_scroll_top(el.scroll_height());
-        }
-    });
+    let openable = move || run().is_some_and(|r| can_open_in_terminal(&r));
 
     view! {
         <section class="run-view" aria-label="Run output">
             <Show
                 when=move || header().is_some()
-                fallback=|| view! { <p class="muted empty">"Select a run to see its output."</p> }
+                fallback=|| view! { <p class="muted empty">"Select a run to see its status."</p> }
             >
                 <header class="run-header">
                     <p class="run-status">
@@ -159,6 +202,19 @@ pub fn RunView(ctx: Ctx, run_id: Signal<Option<ScriptRunId>>) -> impl IntoView {
                         {move || header().map_or_else(String::new, |h| h.elapsed)}
                     </p>
                     <p class="run-exit">{move || header().map_or_else(String::new, |h| h.exit)}</p>
+                    <Show when=openable>
+                        <button
+                            type="button"
+                            class="run-open-terminal"
+                            on:click=move |_| {
+                                if let Some(r) = run() {
+                                    open_run(ctx, &r);
+                                }
+                            }
+                        >
+                            "Open in terminal"
+                        </button>
+                    </Show>
                     <button
                         type="button"
                         class="attach-selection"
@@ -171,19 +227,6 @@ pub fn RunView(ctx: Ctx, run_id: Signal<Option<ScriptRunId>>) -> impl IntoView {
                         "Attach selection to next prompt"
                     </button>
                 </header>
-                <pre
-                    class="run-output"
-                    tabindex="0"
-                    aria-label=OUTPUT_LABEL
-                    node_ref=pre_ref
-                    on:scroll=move |_| {
-                        if let Some(el) = pre_ref.get() {
-                            follow.set(is_at_bottom(el.scroll_height(), el.scroll_top(), el.client_height()));
-                        }
-                    }
-                >
-                    {move || text().unwrap_or_default()}
-                </pre>
             </Show>
         </section>
     }
@@ -266,9 +309,16 @@ mod tests {
     }
 
     #[test]
-    fn bottom_detection_allows_small_slack() {
-        assert!(is_at_bottom(500, 400, 100));
-        assert!(is_at_bottom(500, 392, 100));
-        assert!(!is_at_bottom(500, 300, 100));
+    fn only_a_run_with_a_terminal_opens_in_one() {
+        let mut r = run(ScriptRunStatus::Running, None, None);
+        assert!(!can_open_in_terminal(&r), "no terminal id, no tab");
+        r.terminal_id = Some(dirigent_types::TerminalId::new("t1"));
+        assert!(can_open_in_terminal(&r));
+    }
+
+    #[test]
+    fn entry_label_names_the_script_status_and_exit() {
+        let r = run(ScriptRunStatus::Failed, Some(2_000), Some(3));
+        assert_eq!(run_entry_label(&r), "build: Failed, exit 3");
     }
 }

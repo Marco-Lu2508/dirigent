@@ -83,19 +83,25 @@
   margin: 0;
 }
 
-.run-output {
+.run-list {
+  display: grid;
+  gap: 0.25rem;
   margin: 0;
-  max-height: 24rem;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  padding: 0.5rem;
-  border: 1px solid currentColor;
-  border-radius: 4px;
+  padding-inline-start: 0;
+  list-style: none;
 }
 
-.run-output:focus-visible,
+.run-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.run-select[aria-pressed="true"] {
+  font-weight: bold;
+}
+
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {

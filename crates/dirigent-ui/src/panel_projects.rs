@@ -7,7 +7,7 @@ use leptos::prelude::*;
 
 use crate::act_projects;
 use crate::app::Ctx;
-use crate::run_view::RunView;
+use crate::run_view::{RunList, RunView};
 use scripts::ScriptEditor;
 
 /// The project with `id`, if the state still holds it.
@@ -98,6 +98,7 @@ pub fn ProjectsPanel(ctx: Ctx) -> impl IntoView {
                     "Stop run"
                 </button>
             </Show>
+            <RunList ctx=ctx project=Signal::derive(move || selected.get()) run_selected=run_selected />
             <RunView ctx=ctx run_id=Signal::derive(move || run_selected.get()) />
         </section>
     }

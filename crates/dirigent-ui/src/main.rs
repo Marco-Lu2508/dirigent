@@ -57,6 +57,7 @@ mod state;
 mod terminal;
 mod theme;
 mod transcript;
+mod usage;
 mod user_message;
 mod windowing;
 

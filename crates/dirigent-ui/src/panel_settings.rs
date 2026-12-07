@@ -46,6 +46,7 @@ pub fn SettingsPanel(ctx: Ctx) -> impl IntoView {
             <ThemePicker ctx=ctx errors=errors />
             <PlatformPanes ctx=ctx />
             <crate::forge::ForgePane ctx=ctx />
+            <crate::usage::view::UsagePane ctx=ctx />
             <SettingsSystem />
         </section>
     }

@@ -24,6 +24,7 @@ pub mod personal;
 pub mod runner;
 pub mod scheduler;
 pub mod source;
+pub mod spawn;
 pub mod store;
 pub mod tasks;
 pub mod zone;

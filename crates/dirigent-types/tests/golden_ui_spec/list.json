@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "list",
+    "items": [
+      {
+        "kind": "text",
+        "value": "one"
+      },
+      {
+        "kind": "badge",
+        "label": "ok",
+        "tone": "ok"
+      }
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "iframe",
+    "src": "https://example.com"
+  }
+}

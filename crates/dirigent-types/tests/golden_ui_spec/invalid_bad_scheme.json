@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "link",
+    "label": "x",
+    "href": "javascript:alert(1)"
+  }
+}

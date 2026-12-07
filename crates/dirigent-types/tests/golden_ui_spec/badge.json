@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "badge",
+    "label": "Failing",
+    "tone": "error"
+  }
+}

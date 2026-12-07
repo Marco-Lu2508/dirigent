@@ -4,6 +4,11 @@
 
 use serde::{Deserialize, Serialize};
 
+mod limits;
+mod parse;
+
+pub use parse::UiSpecError;
+
 /// Deepest nesting of nodes a spec may have.
 pub const MAX_DEPTH: usize = 8;
 /// Most nodes a spec may have in total.
@@ -18,6 +23,21 @@ pub struct UiSpec {
     pub version: u32,
     /// The root node.
     pub root: UiNode,
+}
+
+impl UiSpec {
+    /// Parses and checks the body of a fenced `dirigent-ui` block.
+    ///
+    /// Refuses, before building the tree: input over 64 KiB, a version other than 1, unknown tags or fields, a
+    /// link scheme outside http, https and mailto, nesting deeper than [`MAX_DEPTH`], more than [`MAX_NODES`]
+    /// nodes, strings over [`MAX_TEXT`] characters, and any schema mismatch.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UiSpecError`] for every refusal. The caller renders the raw block as plain text.
+    pub fn parse(block: &str) -> Result<Self, UiSpecError> {
+        parse::parse_spec(block)
+    }
 }
 
 /// Kind of a chart.

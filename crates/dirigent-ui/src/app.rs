@@ -88,6 +88,7 @@ pub fn App() -> impl IntoView {
             <Show when=move || ctx.gate.get() == Gate::Ready>
                 <Workspace ctx=ctx />
             </Show>
+            <crate::orch_ui::OrchOverlay ctx=ctx />
             <Show when=move || ctx.error.get().is_some()>
                 <div role="alert" class="banner banner-error">
                     {move || ctx.error.get().unwrap_or_default()}

@@ -1,0 +1,23 @@
+[package]
+name = "dirigent-docs"
+description = "Document preview for Dirigent: OOXML text with bounded ZIP and XML reading, PDF text through an external poppler tool."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-types.workspace = true
+quick-xml.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

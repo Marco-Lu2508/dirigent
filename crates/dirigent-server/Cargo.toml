@@ -23,6 +23,7 @@ dirigent-browser.workspace = true
 dirigent-catalog.workspace = true
 dirigent-types.workspace = true
 dirigent-protocol.workspace = true
+dirigent-docs.workspace = true
 dirigent-drivers.workspace = true
 dirigent-files.workspace = true
 dirigent-forge.workspace = true

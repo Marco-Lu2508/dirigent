@@ -171,7 +171,7 @@ pub fn SessionList(ctx: Ctx) -> impl IntoView {
                         <ul class="sessions">
                             <For
                                 each=move || {
-                                    groups().into_iter().find(|g| g.key == key).map(|g| g.sessions).unwrap_or_default()
+                                    groups().into_iter().find(|g| g.key == key).map_or_else(Vec::new, |g| g.sessions)
                                 }
                                 key=|session| session.id.clone()
                                 children=move |session| {

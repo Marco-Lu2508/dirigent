@@ -4,15 +4,27 @@
 
 #![allow(dead_code)] // The wasm-only wiring and the create action are called from the browser build only.
 
+pub mod body;
+pub mod commands;
 pub mod extract;
+pub mod geometry;
 pub mod grid;
 pub mod input;
+pub mod keys;
 pub mod mirror;
+pub mod net;
+pub mod observe;
+mod pane;
+pub mod pointer;
+pub mod queue;
+pub mod resize;
 pub mod state;
 pub mod stream;
 pub mod tabs;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_wiring;
 pub mod wire;
 
 use dirigent_protocol::api::TerminalCreate;
@@ -23,7 +35,7 @@ use leptos::task::spawn_local;
 
 use crate::api::post;
 use crate::app::Ctx;
-use grid::Run;
+use grid::{Run, Selection};
 use stream::StreamEvent;
 
 /// Inline style of one run: colours from the palette, attributes as CSS. Built only from fixed strings and numbers.
@@ -72,7 +84,8 @@ pub fn create_terminal(ctx: Ctx) {
     });
 }
 
-/// Tab bar of the terminal panel: one button per terminal, the active one marked; a button creates a terminal.
+/// Tab bar of the terminal panel: one button per terminal with its close button, the active one marked, and a button
+/// that creates a terminal.
 #[component]
 fn TabBar(ctx: Ctx) -> impl IntoView {
     let tabs = move || ctx.state.with(|s| s.terminals.tabs.items.clone());
@@ -86,17 +99,29 @@ fn TabBar(ctx: Ctx) -> impl IntoView {
                     .map(|tab| {
                         let is_active = current.as_ref() == Some(&tab.id);
                         let id = tab.id.clone();
+                        let close_id = tab.id.clone();
+                        let close_label = format!("Close {}", tab.title);
                         view! {
-                            <button
-                                type="button"
-                                class="terminal-tab"
-                                aria-current=if is_active { "page" } else { "false" }
-                                on:click=move |_| ctx.state.update(|s| {
-                                    s.terminals.tabs.activate(&id);
-                                })
-                            >
-                                {tab.title}
-                            </button>
+                            <span class="terminal-tab-wrap">
+                                <button
+                                    type="button"
+                                    class="terminal-tab"
+                                    aria-current=if is_active { "page" } else { "false" }
+                                    on:click=move |_| ctx.state.update(|s| {
+                                        s.terminals.tabs.activate(&id);
+                                    })
+                                >
+                                    {tab.title}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="terminal-tab-close"
+                                    aria-label=close_label
+                                    on:click=move |_| net::close_terminal(ctx, close_id.clone())
+                                >
+                                    "\u{d7}"
+                                </button>
+                            </span>
                         }
                     })
                     .collect_view()
@@ -108,50 +133,61 @@ fn TabBar(ctx: Ctx) -> impl IntoView {
     }
 }
 
-/// The screen of the active terminal as rows of runs. Rows are text nodes; the cursor is not drawn yet (see the
-/// deviations in the commit body).
+/// The attach row: "Attach to next prompt" sends the selected range to `TERM_EXTRACT`; "Remove attachment" clears the
+/// pending attachment of the session. A status line tells what happened (also paste cuts and dropped input).
 #[component]
-fn Screen(ctx: Ctx) -> impl IntoView {
-    let rows = move || {
-        ctx.state.with(|s| {
-            let id = s.terminals.tabs.active.clone()?;
-            let entry = s.terminals.entries.get(&id)?;
-            Some(grid::grid_runs_overlay(&entry.mirror, None))
-        })
-    };
+fn AttachBar(ctx: Ctx, selection: RwSignal<Option<Selection>>, notice: RwSignal<String>) -> impl IntoView {
+    let attached = RwSignal::new(false);
+    let has_selection = move || selection.with(Option::is_some);
     view! {
-        <div class="terminal-grid" role="region" aria-label="Terminal screen">
-            {move || {
-                rows().map(|rows| {
-                    rows.into_iter()
-                        .map(|runs| {
-                            view! {
-                                <div class="term-row">
-                                    {runs
-                                        .into_iter()
-                                        .map(|run| {
-                                            let style = run_style(&run);
-                                            view! { <span style=style>{run.text}</span> }
-                                        })
-                                        .collect_view()}
-                                </div>
-                            }
-                        })
-                        .collect_view()
-                })
-            }}
+        <div class="terminal-actions">
+            <button
+                type="button"
+                class="terminal-attach"
+                prop:disabled=move || !has_selection()
+                on:click=move |_| {
+                    let id = ctx.state.with_untracked(|s| s.terminals.tabs.active.clone());
+                    let sel = selection.get_untracked();
+                    if let (Some(id), Some(sel)) = (id, sel) {
+                        net::attach_selection(ctx, id, &sel, notice, attached);
+                    }
+                }
+            >
+                "Attach to next prompt"
+            </button>
+            <Show when=move || attached.get()>
+                <button
+                    type="button"
+                    class="terminal-attach-clear"
+                    on:click=move |_| {
+                        let session = ctx.state.with_untracked(|s| {
+                            let id = s.terminals.tabs.active.clone()?;
+                            s.terminals.entries.get(&id)?.info.as_ref().map(|info| info.session.clone())
+                        });
+                        if let Some(session) = session {
+                            net::clear_attachment(ctx, session, notice, attached);
+                        }
+                    }
+                >
+                    "Remove attachment"
+                </button>
+            </Show>
+            <p class="terminal-notice" role="status">{move || notice.get()}</p>
         </div>
     }
 }
 
-/// The terminal panel: tab bar, then the screen of the active terminal.
+/// The terminal panel: tab bar, attach row, then the viewport of the active terminal.
 #[component]
 pub fn TerminalPanel(ctx: Ctx) -> impl IntoView {
+    let selection = RwSignal::new(None::<Selection>);
+    let notice = RwSignal::new(String::new());
     view! {
         <section class="terminal-panel" aria-label="Terminal">
             <h2>"Terminal"</h2>
             <TabBar ctx=ctx />
-            <Screen ctx=ctx />
+            <AttachBar ctx=ctx selection=selection notice=notice />
+            <pane::Viewport ctx=ctx selection=selection notice=notice />
         </section>
     }
 }

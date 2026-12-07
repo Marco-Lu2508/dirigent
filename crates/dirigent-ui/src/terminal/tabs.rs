@@ -66,4 +66,29 @@ impl Tabs {
             false
         }
     }
+
+    /// Makes the tab after the active one active, wrapping to the first. Returns whether a tab is active afterwards.
+    pub fn next(&mut self) -> bool {
+        self.step(1)
+    }
+
+    /// Makes the tab before the active one active, wrapping to the last. Returns whether a tab is active afterwards.
+    pub fn prev(&mut self) -> bool {
+        self.step(-1)
+    }
+
+    /// Moves the active tab by one place in either direction, wrapping. Without an active tab the first one is taken.
+    fn step(&mut self, delta: isize) -> bool {
+        let count = self.items.len();
+        if count == 0 {
+            return false;
+        }
+        let current = self.active.as_ref().and_then(|id| self.items.iter().position(|tab| &tab.id == id));
+        let target = match current {
+            Some(index) => (index + count).saturating_add_signed(delta) % count,
+            None => 0,
+        };
+        self.active = Some(self.items[target].id.clone());
+        true
+    }
 }

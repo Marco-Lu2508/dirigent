@@ -22,6 +22,7 @@ members = [
     "crates/dirigent-fake-hermes",
     "crates/dirigent-fake-llm",
     "crates/dirigent-diff",
+    "crates/dirigent-docs",
     "crates/dirigent-git",
     "crates/dirigent-i18n",
     "crates/dirigent-editor",
@@ -67,6 +68,11 @@ dirigent-catalog = { path = "crates/dirigent-catalog", version = "0.0.1" }
 dirigent-hermes = { path = "crates/dirigent-hermes", version = "0.0.1" }
 # P2-GIT0b (git): pure text algorithms, builds for wasm32 so the UI can use it.
 dirigent-diff = { path = "crates/dirigent-diff", version = "0.0.1" }
+# PFP1 (docs): document preview (OOXML text, PDF text via poppler), std-only runner. Pinned exactly; MIT (crates.io
+# 0.42.0, Cargo.toml license field). Used by dirigent-docs for XML parsing without entity expansion.
+quick-xml = "=0.42.0"
+# PFP1 (docs): document preview crate, used by the server docs routes.
+dirigent-docs = { path = "crates/dirigent-docs", version = "0.0.1" }
 dirigent-i18n = { path = "crates/dirigent-i18n", version = "0.0.1" }
 # P2-GIT0b (git): git CLI runner, repository operations and change watcher.
 dirigent-git = { path = "crates/dirigent-git", version = "0.0.1" }

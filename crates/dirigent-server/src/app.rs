@@ -8,7 +8,8 @@ use axum::routing::{get, post};
 use dirigent_browser::BrowserService;
 use dirigent_drivers::AgentDriver;
 use dirigent_protocol::routes;
-use dirigent_sched::scheduler::Scheduler;
+use dirigent_sched::notify::PushSender;
+use dirigent_sched::scheduler::{Scheduler, WallClock};
 use dirigent_store::Store;
 use dirigent_types::{AgentId, AgentProtocol};
 
@@ -25,6 +26,16 @@ use crate::scripts::ScriptRunner;
 use crate::sessions::SessionManager;
 use crate::settings::SettingsService;
 use crate::share_limiter::ShareLimiter;
+
+/// Test seams of the state: the scheduler's clock and the push sender. `Default` is the system clock and the HTTP
+/// sender, which is what the binary uses. Each seam changes only what its name says.
+#[derive(Default)]
+pub struct Seams {
+    /// Clock of the scheduler; `None` is the system clock.
+    pub clock: Option<Arc<dyn WallClock>>,
+    /// Sender of the Web Push notifier; `None` is the HTTP sender.
+    pub push_sender: Option<Arc<dyn PushSender>>,
+}
 
 /// Shared state of the server, cloned into every handler and middleware: a cheap handle to [`AppParts`].
 #[derive(Clone)]
@@ -89,6 +100,8 @@ pub struct AppParts {
     pub sched: Option<Arc<Scheduler>>,
     /// Per-agent capability snapshots (P4 PB16): a probe where the agent lists its capabilities, empty otherwise.
     pub capabilities: Arc<CapabilityRegistry>,
+    /// The agent drivers the read path of `GET schedules` asks for their scheduled jobs.
+    pub agents: Vec<Arc<dyn AgentDriver>>,
 }
 
 impl AppState {
@@ -125,6 +138,26 @@ impl AppState {
             Vec::new(),
             (None, LogHandles::default(), browser),
             CapabilityRegistry::default(),
+        )
+    }
+
+    /// Like [`AppState::new_with_capabilities`], with the test seams of [`Seams`].
+    #[must_use]
+    pub fn new_with_seams(
+        config: ServerConfig,
+        store: Store,
+        agents: Vec<Arc<dyn AgentDriver>>,
+        capabilities: CapabilityRegistry,
+        seams: Seams,
+    ) -> Self {
+        Self::assemble_with(
+            config,
+            store,
+            agents,
+            Vec::new(),
+            (None, LogHandles::default(), None),
+            capabilities,
+            seams,
         )
     }
 
@@ -199,6 +232,18 @@ impl AppState {
         wiring: (Option<CatalogOptions>, LogHandles, Option<Arc<BrowserService>>),
         capabilities: CapabilityRegistry,
     ) -> Self {
+        Self::assemble_with(config, store, agents, extra_hooks, wiring, capabilities, Seams::default())
+    }
+
+    fn assemble_with(
+        config: ServerConfig,
+        store: Store,
+        agents: Vec<Arc<dyn AgentDriver>>,
+        extra_hooks: Vec<Arc<dyn SessionHook>>,
+        wiring: (Option<CatalogOptions>, LogHandles, Option<Arc<BrowserService>>),
+        capabilities: CapabilityRegistry,
+        seams: Seams,
+    ) -> Self {
         let (catalog_options, logs, browser) = wiring;
         // Sessions left busy by a previous process cannot continue; mark them failed before serving anything.
         // A failure here is logged, not fatal: the server still starts and the affected sessions stay visible.
@@ -231,7 +276,8 @@ impl AppState {
                 crate::catalog::sandbox::instance_id(&config.data_dir),
             ))
         });
-        let sched = crate::schedules_api::open_scheduler(&config, agents.clone());
+        let sched = crate::schedules_api::open_scheduler(&config, agents.clone(), seams.clock);
+        let read_agents = agents.clone();
         let directory: Arc<dyn AgentDirectory> = match (&catalog, &sandbox) {
             (Some(service), Some(sandbox)) => {
                 Arc::new(CatalogDirectory::new(agents, Arc::clone(service)).with_sandbox(Arc::clone(sandbox)))
@@ -250,7 +296,11 @@ impl AppState {
         let git =
             crate::git::GitService::new(dirigent_git::GitRunner::new(config.git.clone()), Arc::clone(&hub));
         let forge = crate::forge::ForgeState::open(&config.data_dir);
-        let notifier = match crate::push_routes::open_notifier(&config.data_dir, &config.database_path()) {
+        let notifier = match crate::push_routes::open_notifier(
+            &config.data_dir,
+            &config.database_path(),
+            seams.push_sender,
+        ) {
             Ok(notifier) => Some(notifier),
             Err(error) => {
                 tracing::error!(error = %error, "push notifier could not open; push is disabled");
@@ -281,6 +331,7 @@ impl AppState {
             notifier,
             sched,
             capabilities: Arc::new(capabilities),
+            agents: read_agents,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));

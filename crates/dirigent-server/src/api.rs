@@ -117,6 +117,7 @@ pub async fn bootstrap(
     Extension(session): Extension<AuthSession>,
 ) -> Result<Json<BootstrapResponse>, HttpError> {
     let sessions = list_sessions_blocking(&state).await?;
+    let browser_session = crate::browser::guard::browser_session(&session).to_string();
     Ok(Json(BootstrapResponse {
         server_version: env!("CARGO_PKG_VERSION").to_owned(),
         protocol_version: PROTOCOL_VERSION,
@@ -128,6 +129,7 @@ pub async fn bootstrap(
         projects: crate::projects::snapshot(&state),
         settings: (*state.settings.get()).clone(),
         runs: crate::scripts::snapshot(&state),
+        browser_session,
     }))
 }
 

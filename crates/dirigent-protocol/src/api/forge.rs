@@ -2,7 +2,7 @@
 //! Serialize, Deserialize`, except the token body, whose `Debug` is written by hand so a token never reaches a log.
 
 use dirigent_types::{
-    CheckRun, ForgeConfig, ForgeId, ForgeRef, IssueSummary, MergeMethod, ProjectId, PullSummary,
+    CheckRun, ForgeConfig, ForgeId, ForgeRef, IssueSummary, MergeMethod, ProjectId, PullSummary, TaskId,
 };
 use serde::{Deserialize, Serialize};
 
@@ -102,11 +102,20 @@ pub struct ForgeMergeRequest {
     pub method: MergeMethod,
 }
 
-/// Body of [`crate::routes::FORGE_TO_TASK`]: makes a task of an issue or pull request in a project. Response: `Ack`.
+/// Body of [`crate::routes::FORGE_TO_TASK`]: makes a task of an issue or pull request in a project. Response:
+/// [`ForgeToTaskResponse`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ForgeToTaskRequest {
     /// The item to turn into a task.
     pub item: ForgeRef,
     /// The project the task belongs to.
     pub project_id: ProjectId,
+}
+
+/// Response of [`crate::routes::FORGE_TO_TASK`]: the task made of the item. It is the existing task when the item already
+/// has one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ForgeToTaskResponse {
+    /// Identifier of the task.
+    pub task_id: TaskId,
 }

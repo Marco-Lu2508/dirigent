@@ -30,6 +30,7 @@ pub mod extras;
 pub mod files;
 pub mod forge;
 pub mod forge_items;
+pub mod forge_source;
 pub mod git;
 pub mod global;
 pub mod history;
@@ -100,6 +101,7 @@ pub use files::{DirEntry, FileKind, FileVersion, FilesSettings, PathError, Works
 pub use forge::{
     ForgeConfig, ForgeEvent, ForgeId, ForgeIdError, ForgeItemKind, ForgeKind, ForgeRef, ForgeSettings,
 };
+pub use forge_source::{ForgeSource, ForgeSourceError};
 pub use forge_items::{
     CheckRun, CheckState, IssueSummary, ItemState, MergeMethod, MergeOutcome, PullSummary,
 };

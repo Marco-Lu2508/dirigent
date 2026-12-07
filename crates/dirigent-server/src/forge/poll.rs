@@ -166,7 +166,11 @@ async fn tick(
         }
         let repo_memory = memory.entry((owner.clone(), repo.clone())).or_default();
         match poll_repo(&adapter, &owner, &repo, repo_memory).await {
-            Ok(changed) => changed_any |= changed,
+            Ok(changed) => {
+                changed_any |= changed;
+                let issues = repo_memory.issues.clone().unwrap_or_default();
+                super::pickup::on_issues(app, id, &issues).await;
+            }
             Err(ForgeError::RateLimited { retry_after_secs }) => {
                 return Err(TickError::RateLimited(retry_after_secs));
             }

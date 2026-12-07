@@ -15,7 +15,7 @@ use dirigent_forge::{Forge, ForgeError, ForgeToken};
 use dirigent_protocol::api::{
     Ack, ErrorCode, ForgeAddRequest, ForgeChecksRequest, ForgeChecksResponse, ForgeIssuesResponse,
     ForgeListResponse, ForgeMergeRequest, ForgePullsResponse, ForgeRemoveRequest, ForgeRepoRequest,
-    ForgeTokenSetRequest,
+    ForgeTokenSetRequest, ForgeToTaskRequest, ForgeToTaskResponse,
 };
 use dirigent_protocol::routes;
 use dirigent_store::forge_accounts::{ForgeAccount, has_token};
@@ -23,6 +23,7 @@ use dirigent_store::{SecretError, StoreError};
 use dirigent_types::{ForgeConfig, ForgeId, ForgeItemKind, ForgeKind};
 use serde::{Deserialize, Serialize};
 
+use super::pickup::{ItemRef, make_task, user_actor};
 use super::state::{TOKEN_NAME, load_token, scope_of};
 use crate::app::AppState;
 use crate::error::HttpError;
@@ -356,9 +357,30 @@ async fn merge(State(state): State<AppState>, Json(call): Json<MergeCall>) -> Re
     Ok(Json(outcome).into_response())
 }
 
-/// `POST FORGE_TO_TASK`: not built yet; PI14 implements it. Answers 501 with no body.
-async fn to_task() -> StatusCode {
-    StatusCode::NOT_IMPLEMENTED
+/// `POST FORGE_TO_TASK`: fetches one issue or pull request and makes a draft task of it in the given project. The same
+/// item twice returns the task it already has. The task then follows the MA-04 flow: nothing is approved here.
+async fn to_task(State(state): State<AppState>, Json(body): Json<ForgeToTaskRequest>) -> Reply {
+    let item = body.item;
+    let client = open_client(&state, &item.forge).await?;
+    let (url, title) = match item.kind {
+        ForgeItemKind::Issue => {
+            let found = on_adapter!(client, forge => forge.get_issue(&item))?;
+            (found.url, found.title)
+        }
+        ForgeItemKind::Pull => {
+            let found = on_adapter!(client, forge => forge.get_pull(&item))?;
+            (found.url, found.title)
+        }
+    };
+    let made = ItemRef {
+        forge: item.forge.clone(),
+        kind: item.kind,
+        number: item.number,
+        url,
+        title,
+    };
+    let task_id = make_task(&state, user_actor(), body.project_id, made).await?;
+    Ok(Json(ForgeToTaskResponse { task_id }).into_response())
 }
 
 /// The forge routes. The caller puts them behind the session guard.

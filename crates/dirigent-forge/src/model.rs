@@ -16,3 +16,14 @@ pub struct Page<T> {
     /// True when more items exist than were fetched.
     pub truncated: bool,
 }
+
+/// Most labels kept per issue.
+pub const MAX_LABELS: usize = 50;
+/// Longest label kept, in characters; longer names are cut.
+pub const MAX_LABEL_CHARS: usize = 100;
+
+/// Bounds the label names of one issue: at most [`MAX_LABELS`] names, each cut to [`MAX_LABEL_CHARS`] characters.
+#[must_use]
+pub fn bounded_labels(names: impl IntoIterator<Item = String>) -> Vec<String> {
+    names.into_iter().take(MAX_LABELS).map(|name| name.chars().take(MAX_LABEL_CHARS).collect()).collect()
+}

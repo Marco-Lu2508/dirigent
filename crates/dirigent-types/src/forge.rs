@@ -6,6 +6,7 @@ use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::ids::ProjectId;
 use crate::settings::SettingsError;
 
 /// Default number of pages a list request fetches.
@@ -138,7 +139,25 @@ const fn default_max_pages() -> u32 {
     DEFAULT_MAX_PAGES
 }
 
-/// Forge integrations: the configured forges and the polling interval.
+/// Longest auto-pickup label, in characters.
+pub const PICKUP_LABEL_MAX: usize = 100;
+
+/// Opt-in auto-pickup rule of one forge (PI14). Issues of `forge` that carry `label` become tasks of `project`, but only
+/// while `enabled` is true. Off by default: no rule, or a rule with `enabled` false, creates nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PickupRule {
+    /// The forge whose issues are picked up.
+    pub forge: ForgeId,
+    /// The project the new tasks belong to.
+    pub project: ProjectId,
+    /// The label an issue must carry; 1 to 100 characters.
+    pub label: String,
+    /// True when the rule is active.
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+/// Forge integrations: the configured forges, the polling interval and the auto-pickup rules.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ForgeSettings {
@@ -146,11 +165,13 @@ pub struct ForgeSettings {
     pub forges: Vec<ForgeConfig>,
     /// Seconds between two polls of a forge, 60 or more. Default 300.
     pub poll_interval_secs: u64,
+    /// Auto-pickup rules; empty by default.
+    pub pickup: Vec<PickupRule>,
 }
 
 impl Default for ForgeSettings {
     fn default() -> Self {
-        Self { forges: Vec::new(), poll_interval_secs: DEFAULT_POLL_SECS }
+        Self { forges: Vec::new(), poll_interval_secs: DEFAULT_POLL_SECS, pickup: Vec::new() }
     }
 }
 
@@ -167,6 +188,14 @@ impl ForgeSettings {
                 "forge.poll_interval_secs: {} is below {MIN_POLL_SECS}",
                 self.poll_interval_secs
             )));
+        }
+        for (index, rule) in self.pickup.iter().enumerate() {
+            let len = rule.label.chars().count();
+            if len == 0 || len > PICKUP_LABEL_MAX {
+                return Err(SettingsError(format!(
+                    "forge.pickup[{index}].label: must be 1 to {PICKUP_LABEL_MAX} characters"
+                )));
+            }
         }
         for (index, forge) in self.forges.iter().enumerate() {
             if !(1..=MAX_PAGES_CAP).contains(&forge.max_pages) {

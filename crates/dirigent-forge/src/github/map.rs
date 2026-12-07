@@ -7,11 +7,18 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::error::ForgeError;
-use crate::model::{CheckRun, CheckState, IssueSummary, ItemState, MergeMethod, MergeOutcome, PullSummary};
+use crate::model::{
+    CheckRun, CheckState, IssueSummary, ItemState, MergeMethod, MergeOutcome, PullSummary, bounded_labels,
+};
 
 #[derive(Deserialize)]
 struct RawUser {
     login: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawLabel {
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -33,6 +40,7 @@ struct RawItem {
     /// Present on issues that are pull requests; those are dropped from issue lists.
     pull_request: Option<IgnoredAny>,
     head: Option<RawHead>,
+    labels: Option<Vec<RawLabel>>,
 }
 
 #[derive(Deserialize)]
@@ -107,7 +115,13 @@ fn issue_from(raw: RawItem) -> Result<IssueSummary, ForgeError> {
         author: author(raw.user),
         updated_at_ms: to_ms(raw.updated_at)?,
         url: required(raw.html_url, "html_url")?,
+        labels: label_names(raw.labels),
     })
+}
+
+/// The label names of an issue, bounded; entries without a name are skipped.
+fn label_names(labels: Option<Vec<RawLabel>>) -> Vec<String> {
+    bounded_labels(labels.unwrap_or_default().into_iter().filter_map(|label| label.name))
 }
 
 fn pull_from(raw: RawItem) -> Result<PullSummary, ForgeError> {

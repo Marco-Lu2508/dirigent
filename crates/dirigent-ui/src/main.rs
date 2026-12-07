@@ -56,6 +56,7 @@ mod sidebar;
 mod sidebar_sessions;
 mod socket;
 mod state;
+mod tasks;
 mod terminal;
 mod theme;
 mod transcript;

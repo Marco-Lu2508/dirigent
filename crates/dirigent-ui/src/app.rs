@@ -90,6 +90,7 @@ pub fn App() -> impl IntoView {
             </Show>
             <crate::orch_ui::OrchOverlay ctx=ctx />
             <crate::search::SearchLayer ctx=ctx />
+            <crate::palette::Palette />
             <Show when=move || ctx.error.get().is_some()>
                 <div role="alert" class="banner banner-error">
                     {move || ctx.error.get().unwrap_or_default()}

@@ -44,6 +44,7 @@ mod markdown;
 mod message_actions;
 mod orch_events;
 mod orch_ui;
+mod palette;
 mod panel_activity;
 mod panel_projects;
 mod panel_settings;

@@ -7,6 +7,7 @@ use dirigent_types::transcript::{NoticeLevel, TranscriptItem};
 use dirigent_types::{SessionEventKind, SessionState, StopReason};
 use tokio::time::{Instant, timeout};
 
+use super::clarify::is_clarify;
 use super::{Actor, TurnResult};
 
 /// How long a failed turn waits for the events the client emitted with the error.
@@ -103,6 +104,20 @@ impl Actor {
     /// Forwards one agent update, keeping `AwaitingPermission` and `Running` in step with the pending requests.
     async fn forward_update(&mut self, kind: SessionEventKind) -> bool {
         match &kind {
+            // A clarify question with a registered dialog becomes a question item (`dialog.rs`).
+            SessionEventKind::ItemAdded(TranscriptItem::PermissionRequest(request))
+                if is_clarify(request) && !self.dialogs.is_empty() =>
+            {
+                self.open_dialog(request).await
+            }
+            // The permission request of a dialog the actor answered: the transcript never held it.
+            SessionEventKind::PermissionResolved { id, .. } if self.answered.remove(id) => true,
+            // The agent side ended the permission request of an open dialog (turn cancelled): the dialog is dismissed.
+            SessionEventKind::PermissionResolved { id, .. }
+                if self.dialog.as_ref().is_some_and(|dialog| &dialog.permission == id) =>
+            {
+                self.dismiss_dialog().await
+            }
             SessionEventKind::ItemAdded(TranscriptItem::PermissionRequest(request)) => {
                 self.pending.insert(request.id.clone());
                 if !self.emit(kind.clone()).await {

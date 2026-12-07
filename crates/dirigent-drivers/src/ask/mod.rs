@@ -7,6 +7,8 @@
 pub mod policy;
 pub mod resolve;
 
+use std::sync::Arc;
+
 use dirigent_types::{AskPolicy, QuestionId, QuestionKind, QuestionRequest};
 
 /// Source of the time the dialog timeout is measured with. Actors take it injected so tests never sleep.
@@ -24,6 +26,60 @@ impl Clock for SystemClock {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
+    }
+}
+
+/// What a driver needs to run question dialogs: the clock the timeout is measured with, the ask policy and its explicit
+/// default option, and the timeout. The defaults are the wall clock, [`AskPolicy::AskUser`] and
+/// [`resolve::DIALOG_TIMEOUT_MS`].
+#[derive(Clone)]
+pub struct AskSettings {
+    /// Source of the time of the timeout; tests inject a manual clock.
+    pub clock: Arc<dyn Clock>,
+    /// How questions are handled.
+    pub policy: AskPolicy,
+    /// The explicit default option id `AutoDefault` answers with; it only counts if the question offers it.
+    pub default_option: Option<String>,
+    /// How long a dialog waits for the user, in milliseconds.
+    pub timeout_ms: i64,
+    /// How often an open dialog checks the clock, in milliseconds (real time of the actor's own timer).
+    pub poll_ms: u64,
+}
+
+impl Default for AskSettings {
+    fn default() -> Self {
+        Self::with_clock(Arc::new(SystemClock))
+    }
+}
+
+impl std::fmt::Debug for AskSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AskSettings")
+            .field("policy", &self.policy)
+            .field("timeout_ms", &self.timeout_ms)
+            .finish_non_exhaustive()
+    }
+}
+
+impl AskSettings {
+    /// Settings that measure time with `clock` and use the defaults otherwise.
+    #[must_use]
+    pub fn with_clock(clock: Arc<dyn Clock>) -> Self {
+        Self {
+            clock,
+            policy: AskPolicy::AskUser,
+            default_option: None,
+            timeout_ms: resolve::DIALOG_TIMEOUT_MS,
+            poll_ms: 1_000,
+        }
+    }
+
+    /// The same settings under another policy, with the explicit default option `AutoDefault` uses.
+    #[must_use]
+    pub fn with_policy(mut self, policy: AskPolicy, default_option: Option<String>) -> Self {
+        self.policy = policy;
+        self.default_option = default_option;
+        self
     }
 }
 

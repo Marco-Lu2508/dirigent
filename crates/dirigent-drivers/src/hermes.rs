@@ -24,6 +24,7 @@ pub use dirigent_hermes::{HermesInstance, HermesInstanceConfig, ProfileFilter, S
 
 use self::actor::{Actor, Start};
 use self::spare::{SpareKey, Spares};
+use crate::ask::AskSettings;
 use crate::{AgentDriver, AgentRequest, AgentResponse, DriverError, SessionHandle, StartSession};
 
 /// Capacity of the command channel into a session.
@@ -38,6 +39,7 @@ pub struct HermesDriver {
     info: AgentInfo,
     instance: Arc<HermesInstance>,
     spares: Spares,
+    ask: AskSettings,
 }
 
 impl std::fmt::Debug for HermesDriver {
@@ -61,7 +63,14 @@ impl HermesDriver {
             runtime: None,
         };
         let spares = Spares::new(cfg.warm_spare);
-        Self { info, instance, spares }
+        Self { info, instance, spares, ask: AskSettings::default() }
+    }
+
+    /// The same driver with other question-dialog settings (clock, policy, timeout) for its sessions.
+    #[must_use]
+    pub fn with_ask(mut self, ask: AskSettings) -> Self {
+        self.ask = ask;
+        self
     }
 
     /// Like [`HermesDriver::new`], with `available` decided by running `hermes --version` on the instance's transport.
@@ -125,7 +134,8 @@ impl HermesDriver {
         let agent_session_id = Some(session.agent_session_id().to_owned());
         let (command_tx, commands) = mpsc::channel(COMMAND_BUFFER);
         let (event_tx, events) = mpsc::channel(EVENT_BUFFER);
-        let actor = Actor::new(session, agent_events, commands, event_tx, self.instance.clone());
+        let actor =
+            Actor::new(session, agent_events, commands, event_tx, self.instance.clone(), self.ask.clone());
         tokio::spawn(actor.run(start));
         Ok(SessionHandle { capabilities, agent_session_id, commands: command_tx, events })
     }

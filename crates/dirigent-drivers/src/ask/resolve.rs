@@ -9,6 +9,15 @@ pub const DISMISSED_RESULT: &str = r#"{"status":"dismissed"}"#;
 /// The time a dialog waits for the user before it resolves to the safe default, in milliseconds.
 pub const DIALOG_TIMEOUT_MS: i64 = 300_000;
 
+/// Text of the notice a driver adds after a question that nobody answered in time (resolved `Declined`). The server
+/// recognises the defaulted resolutions by these texts and audits them (CO2c/CS), because `QuestionResolution` has no
+/// room for a marker without changing its wire form.
+pub const TIMEOUT_NOTICE: &str = "The question timed out and was declined.";
+/// Text of the notice after a question the ask policy answered with its explicit default.
+pub const POLICY_DEFAULT_NOTICE: &str = "The question was answered with the policy default.";
+/// Text of the notice after a question the ask policy refused without asking the user.
+pub const POLICY_REFUSED_NOTICE: &str = "The question was declined by the ask policy.";
+
 /// Why a reply cannot be an answer to a question.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ResolveError {

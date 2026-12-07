@@ -1,0 +1,10 @@
+User packages:
+  npm:@earendil-works/pi-telemetry
+    /home/user/.pi/agent/npm/node_modules/@earendil-works/pi-telemetry
+  npm:pi-agent-extensions@1.4.2
+    /home/user/.pi/agent/npm/node_modules/pi-agent-extensions
+  git:github.com/example/pi-review-tools
+    /home/user/.pi/agent/git/github.com/example/pi-review-tools
+Project packages:
+  ./pi-local-theme
+    /work/shared/pi-local-theme

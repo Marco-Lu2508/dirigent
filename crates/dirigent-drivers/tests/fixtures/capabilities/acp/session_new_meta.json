@@ -1,0 +1,13 @@
+{
+  "_meta": {
+    "capabilities": {
+      "skills": [
+        "code-review",
+        { "name": "release-notes", "version": "0.3.1", "source": "pack:team", "enabled": false }
+      ],
+      "plugins": [{ "name": "git-tools", "version": "2.0.0" }],
+      "mcpServers": [{ "name": "filesystem", "source": "~/.config/agent/mcp.json" }],
+      "prompts": ["standup"]
+    }
+  }
+}

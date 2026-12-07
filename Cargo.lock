@@ -1728,6 +1728,7 @@ dependencies = [
  "dirigent-types",
  "futures",
  "rcgen",
+ "rustix",
  "semver",
  "serde",
  "serde_json",

@@ -49,6 +49,7 @@ pub fn SettingsPanel(ctx: Ctx) -> impl IntoView {
             <crate::schedules::SchedulesPanel ctx=ctx />
             <crate::personal::PersonalPane ctx=ctx />
             <crate::usage::view::UsagePane ctx=ctx />
+            <crate::capabilities::CapabilitiesPanel ctx=ctx />
             <SettingsSystem />
         </section>
     }

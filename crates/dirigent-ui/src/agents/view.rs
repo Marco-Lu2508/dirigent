@@ -54,7 +54,7 @@ fn run(ctx: Ctx, card: &CardVm, action: CardAction, echo: Option<String>) {
                 api::uninstall(&csrf, &request).await.map(|_| ())
             }
             CardAction::Pin => {
-                let request = PinRequest { agent_id, version: installed, hold: true };
+                let request = PinRequest { agent_id, version: installed, hold: true, confirm: None };
                 api::pin(&csrf, &request).await.map(|_| ())
             }
             CardAction::Check => api::updates(&csrf, Some(agent_id)).await.map(|_| ()),

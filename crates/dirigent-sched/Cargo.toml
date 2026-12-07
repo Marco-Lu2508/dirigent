@@ -17,6 +17,7 @@ dirigent-drivers.workspace = true
 dirigent-store.workspace = true
 dirigent-types.workspace = true
 rusqlite.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 uuid.workspace = true

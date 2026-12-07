@@ -12,7 +12,16 @@ use uuid::Uuid;
 
 use crate::SchedError;
 
+pub mod handoff;
 pub mod memory;
+pub mod turn;
+
+pub use handoff::{HandOff, HandOffReport};
+pub use turn::{TurnReport, compact, compaction_due, turn};
+
+/// Fixed prompt that asks the brain to compact the conversation. A constant, never user input.
+pub const COMPACTION_PROMPT: &str = "Summarise this conversation so far in at most 2,000 words. Keep the decisions, \
+the open questions and the owner's stated preferences. Reply with the summary only.";
 
 /// Longest persona, in characters.
 pub const MAX_PERSONA_CHARS: usize = 4_000;
@@ -273,6 +282,12 @@ impl PersonalStore {
             })
             .map_err(db)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(db)
+    }
+
+    /// Root of the data directory, where memory files live.
+    #[must_use]
+    pub fn data_root(&self) -> &Path {
+        &self.data_root
     }
 
     /// Writes a memory file for the agent. See [`memory::write`].

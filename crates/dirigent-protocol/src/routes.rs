@@ -323,6 +323,7 @@ pub const ALL: &[&str] = &[
     TASK_APPROVE,
     TASK_REJECT,
     TASK_ANSWER,
+    TASK_RELEASE,
     ORCH_HALT,
     FORGE_LIST,
     FORGE_ADD,
@@ -430,7 +431,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 262);
+        assert_eq!(ALL.len(), 263);
     }
 
     /// The forge, usage and CLI routes of P4 (PI0): each is versioned and listed in `ALL`.

@@ -40,7 +40,7 @@ A Cargo workspace with a one-way dependency graph that CI enforces (`cargo deny`
 | `dirigent-forge` | Forge clients (GitHub, GitLab, Gitea, Forgejo): base URL validation, tokens, paging, adapters to the forge item types | types |
 | `dirigent-term` | PTY management and VT emulation (alacritty_terminal), screen-diff streaming; depends on dirigent-types | types |
 | `dirigent-redact` | Secret redaction for logs and terminals; no dependencies | none |
-| `dirigent-browser` | Headless Chromium over CDP, screencast, annotations | types |
+| `dirigent-browser` | Headless Chromium over CDP, screencast, annotations; SSRF policy; testkit with fake CDP server | types |
 | `dirigent-desktop` | Computer use: Xvfb supervision, frame capture, JPEG encode, XTEST input (P5 PFM1 to PFM2) | types |
 | `dirigent-voice` | Dictation: `Transcriber` trait and providers, audio decode, realtime relay (P5 PFM3, PFM5) | types |
 | `dirigent-sched` | Automations, tasks (kanban), personal agent timeline, heartbeats | drivers, store |

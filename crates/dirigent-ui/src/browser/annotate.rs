@@ -1,5 +1,5 @@
 //! Annotate mode of the browser pane: a drag draws a box, a note field takes the text, and submit posts the annotation
-//! to the PB9b route with the agent session id. The draft checks mirror the server limits (`dirigent-browser`
+//! to the `PB9b` route with the agent session id. The draft checks mirror the server limits (`dirigent-browser`
 //! `annotate.rs`: 2,000 note characters, 50 pending annotations per agent session, finite box inside the viewport).
 
 use dirigent_types::Rect;
@@ -41,7 +41,12 @@ impl DraftError {
 /// # Errors
 ///
 /// The first failing check, in the order of [`DraftError`].
-pub fn validate_draft(pending: usize, note: &str, rect: &Rect, viewport: (f64, f64)) -> Result<(), DraftError> {
+pub fn validate_draft(
+    pending: usize,
+    note: &str,
+    rect: &Rect,
+    viewport: (f64, f64),
+) -> Result<(), DraftError> {
     if pending >= MAX_PENDING {
         return Err(DraftError::TooMany);
     }

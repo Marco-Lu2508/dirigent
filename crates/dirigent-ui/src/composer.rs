@@ -10,6 +10,7 @@ use leptos::prelude::*;
 use crate::act_queue::{self, SendKind};
 use crate::app::Ctx;
 use crate::attach::{AttachButton, AttachmentTray};
+use crate::browser::chips::AnnotationChips;
 use crate::composer_input::{ComposerInput, KeyInfo, chord_matches, is_mac};
 use crate::context::{CompactButton, ContextMeter};
 use crate::controls::ControlsBar;
@@ -268,6 +269,7 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
 
     view! {
         <form class="composer" on:submit=on_submit on:paste=on_paste>
+            <AnnotationChips ctx=ctx />
             <QueueView ctx=ctx />
             <AttachmentTray ctx=ctx entries=attachments />
             <ComposerInput text=text on_key=on_key />

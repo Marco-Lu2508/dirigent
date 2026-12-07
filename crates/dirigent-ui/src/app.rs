@@ -14,6 +14,7 @@ use crate::actions::{bootstrap, reload};
 use crate::admin::AdminPage;
 use crate::agents::view::AgentsPage;
 use crate::api::post_empty;
+use crate::browser::BrowserPane;
 use crate::composer::Composer;
 use crate::fork_banner::ForkBanner;
 use crate::git::GitPanel;
@@ -118,8 +119,13 @@ fn pair(ctx: Ctx, token: String) {
 
 /// Handles one message or notification from the event socket.
 fn on_socket(ctx: Ctx, event: SocketEvent) {
-    let SocketEvent::Message(message) = event else {
-        return;
+    let message = match event {
+        SocketEvent::Message(message) => message,
+        SocketEvent::Browser(wire) => {
+            ctx.state.update(|s| s.browser.apply_wire(wire));
+            return;
+        }
+        SocketEvent::Closed => return,
     };
     let mut action = Action::None;
     ctx.state.update(|s| action = s.on_server_message(*message));
@@ -185,6 +191,7 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                         Panel::Admin => view! { <AdminPage ctx=ctx /> }.into_any(),
                         Panel::Settings => view! { <SettingsPanel ctx=ctx /> }.into_any(),
                         Panel::Git => view! { <GitPanel ctx=ctx /> }.into_any(),
+                        Panel::Browser => view! { <BrowserPane ctx=ctx /> }.into_any(),
                     }}
                 </section>
             </div>
@@ -239,6 +246,7 @@ fn Nav(ctx: Ctx) -> impl IntoView {
             {tab(Panel::Projects, "Projects")}
             {git_tab(ctx)}
             {tab(Panel::Agents, "Agents")}
+            {tab(Panel::Browser, "Browser")}
             {tab(Panel::History, "History")}
             {tab(Panel::Admin, "Admin")}
             {tab(Panel::Settings, "Settings")}

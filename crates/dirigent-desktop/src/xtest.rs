@@ -61,9 +61,7 @@ impl SinkCache {
 pub struct X11XTestSink {
     conn: RustConnection,
     root: Window,
-    first_keycode: u8,
-    /// One flag per keycode from `first_keycode`: `true` when the server binds a keysym to it. Read once at connect.
-    bound: Vec<bool>,
+    keycodes: KeycodeMap,
 }
 
 /// The `XTestFakeInput` request for one event: `type_` is the event type, `detail` the keycode or button (or 0 for an
@@ -79,21 +77,48 @@ pub fn fake_input_request(type_: u8, detail: u8, root: Window, x: i16, y: i16) -
 /// [`InputError::SinkFailed`] when the connection refuses the request.
 pub fn send(conn: &RustConnection, request: FakeInputRequest) -> Result<(), InputError> {
     let FakeInputRequest { type_, detail, time, root, root_x, root_y, deviceid } = request;
-    fake_input(conn, type_, detail, time, root, root_x, root_y, deviceid).map_err(|_| InputError::SinkFailed)?;
+    fake_input(conn, type_, detail, time, root, root_x, root_y, deviceid)
+        .map_err(|_| InputError::SinkFailed)?;
     conn.flush().map_err(|_| InputError::SinkFailed)
 }
 
-/// Reads the bound-keycode flags of the server: one `GetKeyboardMapping` for the whole keycode range.
-fn bound_keycodes(conn: &RustConnection, min: u8, max: u8) -> Result<(u8, Vec<bool>), InputError> {
+/// The keycodes the server binds, read from one `GetKeyboardMapping` reply. Pure: the tests build it from canned data.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeycodeMap {
+    first: u8,
+    /// One flag per keycode from `first`: `true` when at least one keysym of the keycode is set.
+    bound: Vec<bool>,
+}
+
+impl KeycodeMap {
+    /// Builds the map from the reply fields: `keysyms` holds `keysyms_per_keycode` entries per keycode, from `first`.
+    #[must_use]
+    pub fn from_mapping(first: u8, keysyms_per_keycode: u8, keysyms: &[u32]) -> Self {
+        let per = usize::from(keysyms_per_keycode.max(1));
+        let bound = keysyms.chunks(per).map(|chunk| chunk.iter().any(|&sym| sym != 0)).collect();
+        Self { first, bound }
+    }
+
+    /// Whether the server binds a keysym to `keycode`. Keycodes outside the read range are unbound.
+    #[must_use]
+    pub fn is_bound(&self, keycode: u8) -> bool {
+        keycode
+            .checked_sub(self.first)
+            .and_then(|offset| self.bound.get(usize::from(offset)))
+            .copied()
+            .unwrap_or(false)
+    }
+}
+
+/// Reads the keycode map of the server: one `GetKeyboardMapping` for the whole keycode range.
+fn read_keycodes(conn: &RustConnection, min: u8, max: u8) -> Result<KeycodeMap, InputError> {
     let count = max.checked_sub(min).and_then(|d| d.checked_add(1)).ok_or(InputError::Unsupported)?;
     let reply = conn
         .get_keyboard_mapping(min, count)
         .map_err(|_| InputError::Unsupported)?
         .reply()
         .map_err(|_| InputError::Unsupported)?;
-    let per = usize::from(reply.keysyms_per_keycode.max(1));
-    let bound = reply.keysyms.chunks(per).map(|chunk| chunk.iter().any(|&sym| sym != 0)).collect();
-    Ok((min, bound))
+    Ok(KeycodeMap::from_mapping(min, reply.keysyms_per_keycode, &reply.keysyms))
 }
 
 impl X11XTestSink {
@@ -102,13 +127,14 @@ impl X11XTestSink {
     /// # Errors
     /// [`InputError::Unsupported`] when the display cannot be reached, has no XTEST extension or sends no mapping.
     pub fn connect(display: &str) -> Result<Self, InputError> {
-        let (conn, screen_num) = RustConnection::connect(Some(display)).map_err(|_| InputError::Unsupported)?;
+        let (conn, screen_num) =
+            RustConnection::connect(Some(display)).map_err(|_| InputError::Unsupported)?;
         let version = conn.xtest_get_version(2, 2).map_err(|_| InputError::Unsupported)?;
         version.reply().map_err(|_| InputError::Unsupported)?;
         let setup = conn.setup();
         let root = setup.roots.get(screen_num).ok_or(InputError::Unsupported)?.root;
-        let (first_keycode, bound) = bound_keycodes(&conn, setup.min_keycode, setup.max_keycode)?;
-        Ok(Self { conn, root, first_keycode, bound })
+        let keycodes = read_keycodes(&conn, setup.min_keycode, setup.max_keycode)?;
+        Ok(Self { conn, root, keycodes })
     }
 
     /// The factory the supervisor uses to open the sink of a running display.
@@ -116,21 +142,12 @@ impl X11XTestSink {
     pub fn factory() -> InputFactory {
         Arc::new(|display| Ok(Box::new(Self::connect(display)?) as Box<dyn XTestSink + Send>))
     }
-
-    /// Whether the server binds a keysym to `keycode`. Keycodes outside the cached range are unbound.
-    fn is_bound(&self, keycode: u8) -> bool {
-        keycode
-            .checked_sub(self.first_keycode)
-            .and_then(|offset| self.bound.get(usize::from(offset)))
-            .copied()
-            .unwrap_or(false)
-    }
 }
 
 impl XTestSink for X11XTestSink {
     fn fake_key(&mut self, keycode: u8, down: bool) -> Result<(), InputError> {
         // A keycode the server does not bind is an unknown key: refused with the typed error, nothing is sent.
-        if !self.is_bound(keycode) {
+        if !self.keycodes.is_bound(keycode) {
             return Err(InputError::UnknownKeysym);
         }
         let type_ = if down { KEY_PRESS_EVENT } else { KEY_RELEASE_EVENT };

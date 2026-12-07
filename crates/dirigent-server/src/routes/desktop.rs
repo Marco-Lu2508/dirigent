@@ -14,6 +14,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use dirigent_desktop::InputFactory;
 use dirigent_desktop::{DesktopError, Gate, Status, Supervisor, SupervisorConfig, X11Source};
 use dirigent_desktop::{FrameSink, SourceFactory};
 use dirigent_protocol::api::{DesktopStartRequest, DesktopStatus};
@@ -33,18 +34,24 @@ pub struct DesktopSeams {
     pub config: Option<SupervisorConfig>,
     /// Opens a frame source for a display; `None` is the `x11rb` connection.
     pub factory: Option<SourceFactory>,
+    /// Opens the XTEST sink of a display; `None` is the `x11rb` connection. A test passes a fake to see the events.
+    pub input: Option<InputFactory>,
 }
 
 /// Builds the supervisor whose frames go to `hub`.
 pub(crate) fn build(seams: DesktopSeams, hub: &Arc<EventHub>) -> Arc<Supervisor> {
     let hub = Arc::clone(hub);
     let sink: Arc<dyn FrameSink> = Arc::new(move |event: DesktopEvent| publish(&hub, event));
-    Arc::new(Supervisor::new(
+    let supervisor = Supervisor::new(
         seams.gate.unwrap_or_else(Gate::real),
         seams.config.unwrap_or_else(SupervisorConfig::production),
         seams.factory.unwrap_or_else(X11Source::factory),
         sink,
-    ))
+    );
+    Arc::new(match seams.input {
+        Some(input) => supervisor.with_input(input),
+        None => supervisor,
+    })
 }
 
 /// Publishes one desktop event. A frame is live-only: the replay ring keeps a frame without picture under its

@@ -23,8 +23,12 @@ fn gate(env: Option<&'static str>, dockerenv: bool) -> Gate {
 
 /// A server with the fake display, the gate and the desktop settings.
 async fn server(fake: &FakeXvfb, gate: Gate, enabled: bool, fps: u8) -> TestServer {
-    let desktop =
-        DesktopSeams { gate: Some(gate), config: Some(fake.config.clone()), factory: Some(solid_factory()) };
+    let desktop = DesktopSeams {
+        gate: Some(gate),
+        config: Some(fake.config.clone()),
+        factory: Some(solid_factory()),
+        ..Default::default()
+    };
     let settings = json!({ "desktop": { "enabled": enabled, "fps": fps } });
     TestServer::start_with(TestOptions { settings: Some(settings), desktop, ..TestOptions::default() }).await
 }

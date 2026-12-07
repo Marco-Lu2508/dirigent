@@ -42,3 +42,23 @@
 .composer-actions {
   margin-inline-start: auto;
 }
+
+/* Dictation button (P5 PFM4): sits in the footer beside the attach button. */
+.dictation {
+  margin-inline-start: 4px;
+}
+
+.dictation[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+.voice-pane select {
+  margin-block-start: 4px;
+  min-inline-size: 16ch;
+}
+
+.voice-pane .field-error {
+  display: block;
+  margin-block-start: 4px;
+  text-align: start;
+}

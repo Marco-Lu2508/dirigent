@@ -5,6 +5,7 @@
 pub mod backup;
 pub mod docs;
 pub mod update;
+pub mod voice;
 
 use leptos::prelude::*;
 
@@ -17,6 +18,7 @@ pub fn PlatformPanes(ctx: Ctx) -> impl IntoView {
         <docs::DocsPane ctx=ctx />
         <backup::BackupPane ctx=ctx />
         <update::UpdatePane ctx=ctx />
+        <voice::VoicePane ctx=ctx />
     }
 }
 

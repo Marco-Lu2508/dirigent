@@ -132,6 +132,8 @@ pub struct AppState {
     pub prefill: Option<String>,
     /// Composer signals shared by the composer tasks.
     pub composer: ComposerState,
+    /// Dictation state fed by the voice events (the local model download progress).
+    pub voice: crate::voice::logic::VoiceUi,
     /// The agent catalog, install jobs and roster.
     pub catalog: AgentsState,
     /// History index revision.
@@ -342,10 +344,8 @@ impl AppState {
             GlobalEvent::Canvas(event) => self.canvas.apply(event),
             GlobalEvent::Forge(event) => crate::forge::apply(&mut self.forge, event),
             GlobalEvent::Usage(event) => crate::usage::apply(&mut self.usage, event),
-            GlobalEvent::Search { .. }
-            | GlobalEvent::Desktop(_)
-            | GlobalEvent::Orch(_)
-            | GlobalEvent::Voice(_) => {}
+            GlobalEvent::Search { .. } | GlobalEvent::Desktop(_) | GlobalEvent::Orch(_) => {}
+            GlobalEvent::Voice(event) => self.voice.apply(event),
         }
         Action::None
     }

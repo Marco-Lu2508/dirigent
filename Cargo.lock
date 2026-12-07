@@ -1547,6 +1547,7 @@ dependencies = [
 name = "dirigent-browser"
 version = "0.0.1"
 dependencies = [
+ "base64 0.23.1",
  "dirigent-browser",
  "dirigent-types",
  "futures",

@@ -92,6 +92,12 @@ impl Registry {
         Ok(target)
     }
 
+    /// The ids of the tabs `session` owns, without removing them.
+    #[must_use]
+    pub fn tab_ids(&self, session: &SessionId) -> Vec<TabId> {
+        self.sessions.get(session).cloned().unwrap_or_default()
+    }
+
     /// Removes every tab of `session` from the table and returns their target ids. A second call returns nothing.
     pub fn take_session(&mut self, session: &SessionId) -> Vec<String> {
         let ids = self.sessions.remove(session).unwrap_or_default();

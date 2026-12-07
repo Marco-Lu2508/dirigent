@@ -31,7 +31,7 @@ pub struct HaltRecord {
 /// Orchestration reads and writes of a [`Store`]. Obtain it with [`Store::orch`].
 #[derive(Debug, Clone, Copy)]
 pub struct OrchStore<'a> {
-    store: &'a Store,
+    pub(super) store: &'a Store,
 }
 
 impl Store {

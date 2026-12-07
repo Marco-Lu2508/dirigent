@@ -46,6 +46,8 @@ pub enum AuditAction {
     Failed,
     /// A run was interrupted, for example by a restart.
     Interrupted,
+    /// A delegation was stopped by the user, the parent session, a budget or the halt.
+    Stopped,
 }
 
 /// Handle on the audit log of a [`Store`]. Obtain it with [`Store::orch_audit`].

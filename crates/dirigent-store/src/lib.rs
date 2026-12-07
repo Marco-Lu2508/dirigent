@@ -23,6 +23,7 @@ mod sessions;
 mod settings;
 mod store;
 pub mod usage;
+mod usage_api;
 
 pub use attachments::AttachmentRecord;
 pub use auth::AuthSession;

@@ -79,6 +79,8 @@ pub struct AppParts {
     pub browser: Option<Arc<BrowserService>>,
     /// Forge integrations: the secret store of the forge tokens and the validated forge addresses.
     pub forge: crate::forge::ForgeState,
+    /// The list-price table of the usage costs, loaded once at startup; `None` when the embedded file does not load.
+    pub prices: Option<Arc<dirigent_history::prices::PriceTable>>,
 }
 
 impl AppState {
@@ -225,6 +227,7 @@ impl AppState {
             search: crate::search::SearchState::default(),
             browser,
             forge,
+            prices: crate::usage_map::load_prices().map(Arc::new),
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -292,6 +295,7 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::terminals::router())
         .merge(crate::titles::router())
         .merge(crate::usage::router())
+        .merge(crate::usage_routes::router())
         .route_layer(axum::middleware::from_fn_with_state(state.clone(), require_session));
 
     // Anything that is not an API route is the embedded browser UI (with SPA fallback for client-side routes).

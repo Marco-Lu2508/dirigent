@@ -13,7 +13,7 @@ use leptos::ev::{KeyboardEvent, keydown};
 use leptos::prelude::*;
 
 use crate::app::Ctx;
-use crate::layout::{self, state::LayoutCommand};
+use crate::layout;
 use crate::terminal::commands::TermCommand;
 use commands::{COMMANDS, CommandId, label_en, lookup_chord, spec_of};
 use focus::{Focus, Region, is_app_chord};
@@ -210,7 +210,7 @@ pub fn Palette(ctx: Ctx) -> impl IntoView {
 fn run(ctx: Ctx, id: CommandId, focus: RwSignal<Focus>, message: RwSignal<String>) {
     let not_wired = || message.set("That command is not available in this build yet".to_owned());
     if let CommandId::TogglePanel(panel) = id
-        && layout::bus::send(LayoutCommand::Toggle(panel))
+        && layout::bus::toggle_panel(panel)
     {
         message.set(format!("{} toggled in the layout", layout::state::panel_label(panel)));
         return;
@@ -218,30 +218,10 @@ fn run(ctx: Ctx, id: CommandId, focus: RwSignal<Focus>, message: RwSignal<String
     match dispatch(id) {
         Dispatch::OpenPalette => focus.update(Focus::open_palette),
         Dispatch::ShowSettings => message.set("Settings opened".to_owned()),
-        Dispatch::ResetLayout => {
-            if layout::bus::send(LayoutCommand::Reset) {
-                message.set("Layout reset to the default".to_owned());
-            } else {
-                reset_layout_saved(ctx, message);
-            }
-        }
+        Dispatch::ResetLayout => layout::persist::reset(ctx, message),
         Dispatch::Terminal(command) => message.set(crate::terminal::commands::run(ctx, command).to_owned()),
         Dispatch::TogglePanel(_) | Dispatch::NotWired(_) => not_wired(),
     }
-}
-
-/// Saves the TERM0 default layout when no layout host is mounted (the Layout tab reads it from the settings).
-fn reset_layout_saved(ctx: Ctx, message: RwSignal<String>) {
-    message.set("Resetting the layout…".to_owned());
-    leptos::task::spawn_local(async move {
-        match layout::persist::send_layout(ctx, layout::state::default_layout()).await {
-            Ok(_) => message.set("Layout reset to the default".to_owned()),
-            Err(err) => {
-                message.set(String::new());
-                ctx.error.set(Some(err));
-            }
-        }
-    });
 }
 
 /// The canonical text of a key press, for the chord parser (`Mod` is Cmd on macOS, Ctrl elsewhere).

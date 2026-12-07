@@ -83,6 +83,11 @@ impl SettingsService {
     pub fn update(&self, patch: &Value) -> Result<Arc<Settings>, SettingsError> {
         let _writer = lock(&self.writer);
         let next = Arc::new(self.get().apply_patch(patch)?);
+        // The shell is run as a program, so it gets the same check as a terminal create (TERM8 `host_shell`).
+        if let Some(shell) = next.terminal.shell.as_deref() {
+            crate::terminals::program::check_shell(shell)
+                .map_err(|e| SettingsError(format!("terminal.shell: {e}")))?;
+        }
         crate::catalog::sandbox::validate_settings(&next.sandbox)
             .map_err(|e| SettingsError(e.to_string()))?;
         let value =

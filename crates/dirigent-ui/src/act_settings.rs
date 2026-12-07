@@ -36,6 +36,13 @@ pub fn update(ctx: Ctx, errors: SettingErrors, key: String, patch: Value) {
     });
 }
 
+/// Settings key of the terminal shell.
+pub const TERMINAL_SHELL: &str = "terminal.shell";
+/// Settings key of the terminal scrollback lines.
+pub const SCROLLBACK: &str = "terminal.scrollback";
+/// Settings key of the terminal idle minutes.
+pub const IDLE_MINUTES: &str = "terminal.idle_minutes";
+
 /// The message for `path`, when the last refused patch was for that control.
 #[must_use]
 pub fn error_for(errors: SettingErrors, path: &str) -> Option<String> {

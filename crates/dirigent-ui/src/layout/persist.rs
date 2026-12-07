@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::Value;
 
-use super::state::HostState;
+use super::state::{HostState, LayoutCommand, default_layout};
 use super::tree::LayoutError;
 use crate::api::post;
 use crate::app::Ctx;
@@ -52,6 +52,25 @@ pub fn persist(ctx: Ctx, host: RwSignal<HostState>) {
             Err(message) => {
                 host.update(HostState::finish_err);
                 ctx.error.set(Some(message));
+            }
+        }
+    });
+}
+
+/// The one reset path (palette `ResetLayout` and the settings button): through the open layout host when one is
+/// mounted, otherwise by saving the TERM0 default straight to the settings.
+pub fn reset(ctx: Ctx, message: RwSignal<String>) {
+    if super::bus::send(LayoutCommand::Reset) {
+        message.set("Layout reset to the default".to_owned());
+        return;
+    }
+    message.set("Resetting the layout…".to_owned());
+    spawn_local(async move {
+        match send_layout(ctx, default_layout()).await {
+            Ok(_) => message.set("Layout reset to the default".to_owned()),
+            Err(err) => {
+                message.set(String::new());
+                ctx.error.set(Some(err));
             }
         }
     });

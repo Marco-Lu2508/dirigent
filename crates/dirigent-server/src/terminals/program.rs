@@ -40,7 +40,7 @@ fn shell_path_ok(shell: &str) -> bool {
 }
 
 /// Fails with [`TermError::Spawn`] unless `shell` is an absolute path made of safe characters.
-fn check_shell(shell: &str) -> Result<(), TermError> {
+pub(crate) fn check_shell(shell: &str) -> Result<(), TermError> {
     if shell_path_ok(shell) { Ok(()) } else { Err(TermError::Spawn("shell path is not allowed".to_owned())) }
 }
 

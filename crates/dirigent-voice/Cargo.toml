@@ -1,0 +1,31 @@
+[package]
+name = "dirigent-voice"
+description = "Dictation for Dirigent: the transcriber trait, the OpenAI, Groq and Deepgram providers, the local model path and WAV decoding (P5 PFM3)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+dirigent-types.workspace = true
+async-trait.workspace = true
+# rustls with the workspace's aws-lc-rs provider, the same feature set the forge crate enables for https.
+reqwest = { workspace = true, features = ["rustls"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "time", "macros", "net", "io-util"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["full"] }
+
+[features]
+# The in-process whisper model. Off by default: no C++ toolchain or whisper binding is linked in the default build.
+voice-local = []
+
+[lints]
+workspace = true

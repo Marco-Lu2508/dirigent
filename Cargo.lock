@@ -2050,6 +2050,7 @@ dependencies = [
  "dirigent-term",
  "dirigent-types",
  "dirigent-update",
+ "dirigent-voice",
  "ed25519-compact",
  "futures",
  "http-body-util",
@@ -2152,6 +2153,20 @@ dependencies = [
  "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "dirigent-voice"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "dirigent-types",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

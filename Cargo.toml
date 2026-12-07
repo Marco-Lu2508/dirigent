@@ -34,6 +34,7 @@ members = [
     "crates/dirigent-term",
     "crates/dirigent-update",
     "crates/dirigent-browser",
+    "crates/dirigent-voice",
 ]
 
 [workspace.package]
@@ -78,6 +79,10 @@ dirigent-i18n = { path = "crates/dirigent-i18n", version = "0.0.1" }
 dirigent-git = { path = "crates/dirigent-git", version = "0.0.1" }
 # P4-PI1 (forge): forge clients (GitHub, GitLab, Gitea, Forgejo), polling only, SSRF-safe base URLs (D1, D4).
 dirigent-forge = { path = "crates/dirigent-forge", version = "0.0.1" }
+# PFM3 (dictation): the transcriber trait is object-safe through boxed futures; already in Cargo.lock (0.1.92).
+async-trait = "=0.1.92"
+# PFM3 (dictation): transcriber trait, providers and decoders; used by the server voice routes.
+dirigent-voice = { path = "crates/dirigent-voice", version = "0.0.1" }
 # P5-PFP4 (update): Ed25519 verification of signed release manifests. Pinned exactly; the only user is dirigent-update.
 ed25519-compact = "=2.6.1"
 # P2-TERM0b (term): secret-shaped text and field redaction, no dependencies.

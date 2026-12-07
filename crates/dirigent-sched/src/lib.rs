@@ -12,6 +12,7 @@
 pub mod automation;
 pub mod budget;
 pub mod cron;
+pub mod crud;
 pub mod delegation;
 pub mod error;
 pub mod halt;
@@ -20,6 +21,7 @@ pub mod history;
 pub mod notify;
 pub mod personal;
 pub mod runner;
+pub mod scheduler;
 pub mod source;
 pub mod store;
 pub mod tasks;
@@ -39,6 +41,9 @@ pub enum SchedError {
     /// An automation draft breaks a rule (name, prompt or working directory).
     #[error("invalid automation: {0}")]
     InvalidAutomation(String),
+    /// A name is already used by another automation.
+    #[error("conflict: {0}")]
+    Conflict(String),
     /// No automation or run has the given id.
     #[error("not found: {0}")]
     NotFound(String),

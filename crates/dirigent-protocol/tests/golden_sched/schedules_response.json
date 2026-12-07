@@ -1,0 +1,18 @@
+{
+  "rows": [
+    {
+      "source": "automation",
+      "id": "auto-1",
+      "label": "Nightly tests",
+      "schedule": "30 2 * * *",
+      "nextRunUtc": "2026-12-08T01:30:00+00:00",
+      "paused": false
+    }
+  ],
+  "errors": [
+    {
+      "source": "hermes",
+      "message": "driver offline"
+    }
+  ]
+}

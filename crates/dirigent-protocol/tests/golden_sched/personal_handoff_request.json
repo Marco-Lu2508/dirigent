@@ -1,0 +1,8 @@
+{
+  "agentId": "pa-1",
+  "target": {
+    "kind": "conversation",
+    "cwd": "/srv/project",
+    "title": null
+  }
+}

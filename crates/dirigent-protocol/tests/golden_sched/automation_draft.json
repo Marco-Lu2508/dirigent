@@ -1,0 +1,11 @@
+{
+  "name": "Nightly tests",
+  "prompt": "Run the test suite and report failures.",
+  "agent": {
+    "agent_session_id": "sess-1"
+  },
+  "cwd": "/srv/project",
+  "zone": "Europe/Berlin",
+  "cron": "30 2 * * *",
+  "enabled": true
+}

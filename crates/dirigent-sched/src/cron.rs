@@ -11,6 +11,10 @@ use croner::Cron;
 use croner::parser::{CronParser, Seconds, Year};
 
 use crate::SchedError;
+use crate::zone::resolve_zone;
+
+/// Most instants [`preview`] returns in one call.
+pub const PREVIEW_MAX: usize = 10;
 
 /// A parsed five-field cron expression (minute hour day month weekday).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +53,40 @@ pub fn parse(expr: &str) -> Result<CronSchedule, SchedError> {
 pub fn next_after(s: &CronSchedule, after: DateTime<Utc>, zone: Tz) -> Option<DateTime<Utc>> {
     let start = after.with_timezone(&zone);
     s.inner.find_next_occurrence(&start, false).ok().map(|next| next.with_timezone(&Utc))
+}
+
+/// The next `count` occurrences strictly after `from`, evaluated in `zone`. `count` must be between 1 and
+/// [`PREVIEW_MAX`]; fewer instants come back when the expression stops firing.
+///
+/// # Errors
+///
+/// [`SchedError::InvalidAutomation`] for a `count` out of range, [`SchedError::InvalidCron`] and
+/// [`SchedError::InvalidZone`] for the expression and the zone.
+pub fn preview(
+    expr: &str,
+    zone: &str,
+    from: DateTime<Utc>,
+    count: usize,
+) -> Result<Vec<DateTime<Utc>>, SchedError> {
+    if !(1..=PREVIEW_MAX).contains(&count) {
+        return Err(SchedError::InvalidAutomation(format!(
+            "preview count must be 1 to {PREVIEW_MAX}, got {count}"
+        )));
+    }
+    let schedule = parse(expr)?;
+    let tz = resolve_zone(zone)?;
+    let mut out = Vec::with_capacity(count);
+    let mut cursor = from;
+    while out.len() < count {
+        match next_after(&schedule, cursor, tz) {
+            Some(next) => {
+                out.push(next);
+                cursor = next;
+            }
+            None => break,
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

@@ -1,0 +1,9 @@
+{
+  "id": "pa-1",
+  "persona": "Calm and brief.",
+  "rules": "No deploys.",
+  "brain": {
+    "agentId": "kiro",
+    "profile": "fast"
+  }
+}

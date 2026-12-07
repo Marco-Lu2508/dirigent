@@ -10,7 +10,7 @@
 //! Input, resize, close, info, extract and the list stay owner-only, so a script terminal answers 404 to them.
 
 mod api;
-mod program;
+pub(crate) mod program;
 mod ws;
 
 pub(crate) use program::script_command;

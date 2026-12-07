@@ -100,6 +100,35 @@ fn sync_waits_for_saves_in_flight() {
     assert_eq!(super::state::ratio_at(&host.root, &[]), Some(0.7));
 }
 
+/// Acceptance 5: the source tree defines `toggle_panel` or `TogglePanel` exactly once. The needles are built at run
+/// time so this file does not match itself.
+#[test]
+fn toggle_panel_has_one_definition_in_the_source_tree() {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let needles = [concat!("fn ", "toggle_panel("), concat!("fn ", "TogglePanel(")];
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    walk(&root, &mut files);
+    let count: usize = files
+        .iter()
+        .map(|path| {
+            let text = std::fs::read_to_string(path).unwrap_or_default();
+            needles.iter().map(|needle| text.matches(needle).count()).sum::<usize>()
+        })
+        .sum();
+    assert_eq!(count, 1, "expected exactly one definition of toggle_panel or TogglePanel");
+}
+
 /// The patch is `{layout: <LayoutState>}`.
 #[test]
 fn the_patch_wraps_the_layout() {

@@ -6,6 +6,9 @@ pub mod appearance;
 pub mod appearance_view;
 pub mod backup;
 pub mod docs;
+pub mod layout_reset;
+pub mod terminal;
+pub mod terminal_pane;
 pub mod update;
 pub mod voice;
 
@@ -22,6 +25,8 @@ pub fn PlatformPanes(ctx: Ctx) -> impl IntoView {
         <update::UpdatePane ctx=ctx />
         <voice::VoicePane ctx=ctx />
         <appearance::AppearancePane ctx=ctx />
+        <terminal_pane::TerminalPane ctx=ctx />
+        <layout_reset::LayoutResetButton ctx=ctx />
     }
 }
 

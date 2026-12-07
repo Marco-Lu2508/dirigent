@@ -2,6 +2,7 @@
 //! itself active and listens on a one-slot command signal. The signals are reference-counted (`ArcRwSignal`), so
 //! they belong to no component and survive the host being unmounted.
 
+use dirigent_types::PanelId;
 use leptos::prelude::*;
 
 use super::state::LayoutCommand;
@@ -36,4 +37,10 @@ pub fn send(cmd: LayoutCommand) -> bool {
     } else {
         false
     }
+}
+
+/// Shows or hides `panel` in the open layout host (the palette's panel toggle). Returns `false` when no host is
+/// mounted, so the caller can fall back to its own path.
+pub fn toggle_panel(panel: PanelId) -> bool {
+    send(LayoutCommand::Toggle(panel))
 }

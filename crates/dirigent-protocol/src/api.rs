@@ -21,6 +21,7 @@ mod history;
 mod logs;
 mod media;
 mod orch;
+mod push;
 mod search;
 mod term;
 #[cfg(test)]
@@ -45,6 +46,7 @@ pub use history::*;
 pub use logs::*;
 pub use media::*;
 pub use orch::*;
+pub use push::*;
 pub use search::*;
 pub use term::*;
 pub use usage::*;

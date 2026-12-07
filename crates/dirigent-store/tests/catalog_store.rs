@@ -50,7 +50,7 @@ fn migration_applies_to_a_p0_database_and_keeps_its_rows() {
     assert_eq!(store.list_agent_defs().expect("defs").len(), 0);
     let conn = Connection::open(&path).expect("raw again");
     let version: i64 = conn.query_row("SELECT MAX(version) FROM schema_version", [], |r| r.get(0)).unwrap();
-    assert_eq!(version, 10);
+    assert_eq!(version, 11);
     let titles: i64 = conn
         .query_row("SELECT COUNT(*) FROM sessions WHERE title = 'Title' AND cwd = '/tmp/work'", [], |r| {
             r.get(0)

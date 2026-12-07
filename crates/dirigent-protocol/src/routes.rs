@@ -18,6 +18,7 @@ mod logs;
 mod media;
 mod orch;
 mod p4;
+mod push;
 mod term;
 
 pub use admin::*;
@@ -32,6 +33,7 @@ pub use logs::*;
 pub use media::*;
 pub use orch::*;
 pub use p4::*;
+pub use push::*;
 pub use term::*;
 
 /// `GET`: liveness probe, no authentication. Returns `ok`.
@@ -343,6 +345,9 @@ mod tests {
         CANVAS_BOARDS,
         CANVAS_ITEMS,
         CANVAS_ITEM,
+        PUSH_SUBSCRIPTIONS,
+        PUSH_SUBSCRIPTION,
+        PUSH_VAPID_PUBLIC_KEY,
         CAPABILITIES_LIST,
         CAPABILITIES_REFRESH,
         MCP_SERVERS,
@@ -396,7 +401,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 240);
+        assert_eq!(ALL.len(), 243);
     }
 
     /// The forge, usage and CLI routes of P4 (PI0): each is versioned and listed in `ALL`.

@@ -116,6 +116,50 @@ pub fn render(report: &Report, verdict: &Verdict) -> String {
     out
 }
 
+/// One orchestration benchmark row: the name and its latency percentiles in milliseconds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OrchRow {
+    /// `dispatch` or `progress_path`.
+    pub name: &'static str,
+    /// Median of the samples, milliseconds.
+    pub p50_ms: f64,
+    /// Nearest-rank 95th percentile of the samples, milliseconds.
+    pub p95_ms: f64,
+    /// Number of samples behind the percentiles.
+    pub samples: usize,
+}
+
+/// The metrics of the orchestration rows, keyed by the two named rows of CO12.
+#[must_use]
+pub fn orch_metrics(rows: &[OrchRow]) -> BTreeMap<String, f64> {
+    let mut out = BTreeMap::new();
+    for row in rows {
+        let key = match row.name {
+            "dispatch" => "orch_dispatch",
+            "progress_path" => "orch_progress_path",
+            _ => continue,
+        };
+        out.insert(format!("{key}_p50_ms"), row.p50_ms);
+        out.insert(format!("{key}_p95_ms"), row.p95_ms);
+    }
+    out
+}
+
+/// Human-readable table of the orchestration rows.
+#[must_use]
+pub fn render_orch(rows: &[OrchRow]) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "Orchestration benchmarks:");
+    for row in rows {
+        let _ = writeln!(
+            out,
+            "  {:<16} p50 {:>10.3} ms  p95 {:>10.3} ms  ({} samples)",
+            row.name, row.p50_ms, row.p95_ms, row.samples
+        );
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

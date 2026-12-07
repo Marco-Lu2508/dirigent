@@ -15,6 +15,7 @@ use dirigent_bench::history_search;
 use dirigent_bench::latency;
 use dirigent_bench::latency_driver::LatencyDriver;
 use dirigent_bench::merge_bench;
+use dirigent_bench::orch_bench;
 use dirigent_bench::report::{self, Report};
 use dirigent_bench::stats;
 use dirigent_bench::transcript;
@@ -96,8 +97,33 @@ impl Plan {
     };
 }
 
+/// Options of the `orch` subcommand (`dirigent-bench orch ...`).
+#[derive(Debug, Parser)]
+#[command(name = "dirigent-bench orch", about = "Orchestration benchmarks: dispatch and progress_path")]
+struct OrchArgs {
+    /// Starts of `dispatch` and status changes of `progress_path`. Default: 200 and 500.
+    #[arg(long)]
+    iterations: Option<usize>,
+    /// Compare with the baseline; exit 1 above +10 % or above the absolute targets (150 ms, 16 ms).
+    #[arg(long)]
+    check: bool,
+    /// Record this run as the baseline file.
+    #[arg(long)]
+    write_baseline: bool,
+    /// The baseline file.
+    #[arg(long, default_value = "crates/dirigent-bench/baselines/orch-baseline.json")]
+    baseline: PathBuf,
+    /// Milliseconds the fake agent sleeps in `spawn` (used to prove the absolute target fails).
+    #[arg(long, default_value_t = 0)]
+    spawn_delay_ms: u64,
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.first().map(String::as_str) == Some("orch") {
+        return run_orch(&raw[1..]).await;
+    }
     let args = Args::parse();
     if let Some(name) = args.case.as_deref() {
         return run_case(name).await;
@@ -125,6 +151,41 @@ async fn main() -> anyhow::Result<()> {
     if verdict.exit_ok(args.strict_budgets) {
         Ok(())
     } else {
+        std::process::exit(1);
+    }
+}
+
+/// Runs the orchestration benchmarks, prints the rows and, with `--check`, the verdict. Exits 2 on a usage error and
+/// 1 when the check fails.
+async fn run_orch(args: &[String]) -> anyhow::Result<()> {
+    let parsed = OrchArgs::parse_from(std::iter::once("orch".to_owned()).chain(args.iter().cloned()));
+    if parsed.iterations == Some(0) {
+        eprintln!("error: --iterations must be at least 1");
+        std::process::exit(2);
+    }
+    let rows = orch_bench::run_all(parsed.iterations, Duration::from_millis(parsed.spawn_delay_ms)).await?;
+    print!("{}", report::render_orch(&rows));
+    if parsed.write_baseline {
+        orch_bench::write_baseline(&parsed.baseline, &rows)?;
+        println!("Wrote baseline {}", parsed.baseline.display());
+        return Ok(());
+    }
+    if !parsed.check {
+        return Ok(());
+    }
+    let baseline = orch_bench::read_baseline(&parsed.baseline)?;
+    let result = orch_bench::check(&rows, &baseline);
+    for note in &result.notes {
+        println!("NOTE {note}");
+    }
+    for failure in &result.failures {
+        println!("FAIL {failure}");
+    }
+    if result.passed() {
+        println!("Result: PASS");
+        Ok(())
+    } else {
+        println!("Result: FAIL");
         std::process::exit(1);
     }
 }

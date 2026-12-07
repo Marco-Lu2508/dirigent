@@ -14,6 +14,7 @@ pub mod history_search;
 pub mod latency;
 pub mod latency_driver;
 pub mod merge_bench;
+pub mod orch_bench;
 pub mod report;
 pub mod stats;
 pub mod transcript;

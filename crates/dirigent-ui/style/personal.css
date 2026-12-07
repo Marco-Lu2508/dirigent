@@ -1,0 +1,37 @@
+/* Personal agent pane and push toggle (P3 CS13b). Colours come from the tokens in main.css and theme.css. Logical
+   properties only, so the layout mirrors for right-to-left scripts (rtl_lint). */
+
+.personal {
+  display: grid;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+
+.personal textarea {
+  min-block-size: 4rem;
+  inline-size: 100%;
+}
+
+.personal-actions,
+.personal-handoff {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.personal-timeline-list {
+  padding-inline-start: 1rem;
+  margin-block: 0.25rem;
+}
+
+.personal-timeline-seq {
+  margin-inline-start: 0.5rem;
+  opacity: 0.8;
+}
+
+.personal-timeline-body {
+  margin-block: 0.25rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}

@@ -1,0 +1,13 @@
+                                 Installed Skills
+┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━┓
+┃ Name                  ┃ Category             ┃ Source        ┃ Trust     ┃ Status   ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━┩
+│ arxiv                 │ research             │ official      │ builtin   │ enabled  │
+│ codebase-inspection   │ software-development │ builtin       │ builtin   │ enabled  │
+│ github-pr-workflow    │ github               │ hub-installed │ community │ enabled  │
+│ jupyter-live-kernel   │                      │ local         │ local     │ disabled │
+│ plan                  │ software-development │ builtin       │ builtin   │ enabled  │
+│ pretext               │ creative             │ local         │ local     │ enabled  │
+│ webhook-subscriptions │ devops               │ builtin       │ builtin   │ disabled │
+└───────────────────────┴──────────────────────┴───────────────┴───────────┴──────────┘
+1 hub-installed, 4 builtin, 2 local — 5 enabled, 2 disabled

@@ -20,6 +20,7 @@ mod backoff;
 mod browser;
 mod canvas;
 mod capabilities;
+mod chat;
 mod code_block;
 mod compaction;
 mod composer;

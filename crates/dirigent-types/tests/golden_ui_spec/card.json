@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "card",
+    "title": "Build status",
+    "children": [
+      {
+        "kind": "text",
+        "value": "All checks passed."
+      }
+    ]
+  }
+}

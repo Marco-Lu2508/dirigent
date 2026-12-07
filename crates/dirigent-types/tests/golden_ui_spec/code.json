@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "code",
+    "language": "rust",
+    "value": "fn main() {}"
+  }
+}

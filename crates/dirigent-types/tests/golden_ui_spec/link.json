@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "link",
+    "label": "Docs",
+    "href": "https://example.com/docs"
+  }
+}

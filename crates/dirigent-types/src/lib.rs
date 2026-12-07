@@ -164,5 +164,5 @@ pub use transcript::{
     QuestionOption, QuestionRequest, QuestionResolution, TRANSCRIPT_RESYNC_NOTICE, ToolCall, ToolCallStatus,
     ToolContent, ToolKind, ToolLocation, Transcript, TranscriptItem,
 };
-pub use ui_spec::{ChartKind, Tone, UiNode, UiSpec};
+pub use ui_spec::{ChartKind, Tone, UiNode, UiSpec, UiSpecError};
 pub use usage::{HeatmapCell, UsageBucket, UsageEvent, UsageGroup, UsageQuery, UsageSummary};

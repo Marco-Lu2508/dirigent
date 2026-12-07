@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "table",
+    "headers": [
+      "Name",
+      "Status"
+    ],
+    "rows": [
+      [
+        "api",
+        "ok"
+      ],
+      [
+        "ui",
+        "ok"
+      ]
+    ]
+  }
+}

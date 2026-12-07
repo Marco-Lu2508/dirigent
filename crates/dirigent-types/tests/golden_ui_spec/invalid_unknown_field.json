@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "text",
+    "value": "x",
+    "onclick": "go()"
+  }
+}

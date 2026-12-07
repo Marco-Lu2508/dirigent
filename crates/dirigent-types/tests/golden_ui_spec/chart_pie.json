@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "root": {
+    "kind": "chart",
+    "chart": "pie",
+    "labels": [
+      "Mon",
+      "Tue"
+    ],
+    "values": [
+      3.0,
+      5.5
+    ]
+  }
+}

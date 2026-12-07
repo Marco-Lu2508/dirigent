@@ -67,7 +67,7 @@ impl Actor {
                 let _ = reply.send(result);
             }
             SessionCommand::Export { format, reply } => self.export(format, reply),
-            other @ SessionCommand::AnswerQuestion { .. } => {
+            other @ (SessionCommand::AnswerQuestion { .. } | SessionCommand::AskDialog { .. }) => {
                 other.refuse(DriverError::Unsupported(String::from("questions")));
             }
         }

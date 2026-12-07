@@ -1,5 +1,9 @@
 //! Theme for the settings page: the pure `attrs` mapping, the picker, and the application of the attributes to
-//! `<html>`. The light palette lives in `style/theme.css`; the dark tokens are the defaults of `style/main.css`.
+//! `<html>`. The colour tokens of every theme come from `catalog.rs` and are written as one `<style>` element by
+//! `css.rs`; `style/main.css` keeps the structural tokens and the dark defaults.
+
+pub mod catalog;
+pub mod css;
 
 use dirigent_types::{AppearanceSettings, TEXT_PERCENT_MAX, TEXT_PERCENT_MIN};
 use leptos::prelude::*;
@@ -67,56 +71,6 @@ mod tests {
         // An explicit choice ignores the preference.
         assert_eq!(attrs(&appearance("light", 100), true).data_theme, "light");
     }
-
-    /// Relative luminance of an sRGB colour given as `#rrggbb`, per WCAG 2.x.
-    fn luminance(hex: &str) -> f64 {
-        let value = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0);
-        let channel = |shift: u32| {
-            let c = f64::from((value >> shift) & 0xff) / 255.0;
-            if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
-        };
-        0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
-    }
-
-    fn contrast(a: &str, b: &str) -> f64 {
-        let (la, lb) = (luminance(a), luminance(b));
-        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
-    }
-
-    /// Reads `--name: #hex;` declarations from a CSS block that starts at `selector`.
-    fn token(css: &str, selector: &str, name: &str) -> String {
-        let block = css.split(selector).nth(1).unwrap_or_default();
-        let block = block.split('}').next().unwrap_or_default();
-        let key = format!("--{name}:");
-        let value = block.split(&key).nth(1).unwrap_or_default();
-        value.split(';').next().unwrap_or_default().trim().to_owned()
-    }
-
-    #[test]
-    fn light_palette_text_pairs_meet_wcag_aa() {
-        let css = include_str!("../style/theme.css");
-        for bg in ["bg", "surface"] {
-            let bg_hex = token(css, "[data-theme=\"light\"]", bg);
-            for fg in ["text", "muted", "accent", "danger"] {
-                let fg_hex = token(css, "[data-theme=\"light\"]", fg);
-                let ratio = contrast(&fg_hex, &bg_hex);
-                assert!(ratio >= 4.5, "{fg} {fg_hex} on {bg} {bg_hex} is {ratio:.2}:1");
-            }
-        }
-    }
-
-    #[test]
-    fn dark_palette_text_pairs_meet_wcag_aa() {
-        let css = include_str!("../style/main.css");
-        for bg in ["bg", "surface"] {
-            let bg_hex = token(css, ":root", bg);
-            for fg in ["text", "muted", "accent", "danger"] {
-                let fg_hex = token(css, ":root", fg);
-                let ratio = contrast(&fg_hex, &bg_hex);
-                assert!(ratio >= 4.5, "{fg} {fg_hex} on {bg} {bg_hex} is {ratio:.2}:1");
-            }
-        }
-    }
 }
 
 /// Whether the browser prefers a dark colour scheme.
@@ -133,9 +87,25 @@ fn apply(attrs: &ThemeAttrs) {
     }
 }
 
+/// Writes the generated theme CSS into `<head>` as `<style id="dirigent-theme">`, once. The text comes from
+/// `css::style_text`, which only writes values that passed the grammar checks, and the native tests prove it succeeds.
+fn inject_theme_css() {
+    let doc = document();
+    if doc.get_element_by_id("dirigent-theme").is_some() {
+        return;
+    }
+    let Ok(text) = css::style_text() else { return };
+    if let (Ok(style), Some(head)) = (doc.create_element("style"), doc.head()) {
+        style.set_id("dirigent-theme");
+        style.set_text_content(Some(&text));
+        let _ = head.append_child(&style);
+    }
+}
+
 /// Colour theme and text size. Each change sends its own patch; `<html>` follows the stored settings.
 #[component]
 pub fn ThemePicker(ctx: Ctx, errors: SettingErrors) -> impl IntoView {
+    inject_theme_css();
     let prefers_dark = RwSignal::new(system_prefers_dark());
     Effect::new(move |_| {
         let appearance = ctx.state.with(|s| s.settings.appearance.clone());

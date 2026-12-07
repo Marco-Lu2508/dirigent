@@ -335,6 +335,42 @@ async fn concurrent_merges_both_finish_and_fsck_is_clean() {
     assert!(fsck.status.success(), "fsck: {}", String::from_utf8_lossy(&fsck.stderr));
 }
 
+/// Test 8 (deterministic form): a merge waits for the root's write lock. The test holds the lock, starts the merge,
+/// checks that it is still pending and HEAD did not move after 1 s, then releases the lock and checks that it completes.
+/// The two-call race above passes by luck without the lock (the second merge is a no-op), so it cannot prove the lock.
+#[tokio::test]
+async fn merge_waits_for_the_root_write_lock() {
+    let fx = with_identity(FixtureRepo::new());
+    fx.write_bytes("a.txt", b"a\n");
+    let _ = fx.git(&["add", "a.txt"]);
+    let _ = fx.git(&["commit", "-q", "-m", "base"]);
+    let _ = fx.git(&["checkout", "-q", "-b", "feature"]);
+    fx.write_bytes("b.txt", b"b\n");
+    let _ = fx.git(&["add", "b.txt"]);
+    let _ = fx.git(&["commit", "-q", "-m", "feature"]);
+    let _ = fx.git(&["checkout", "-q", "main"]);
+    fx.write_bytes("c.txt", b"c\n");
+    let _ = fx.git(&["add", "c.txt"]);
+    let _ = fx.git(&["commit", "-q", "-m", "main"]);
+    let server = GitTestServer::start_with_fixture(fx).await;
+    let root = std::fs::canonicalize(server.fixture.root()).unwrap();
+    let head_before = server.fixture.git(&["rev-parse", "HEAD"]);
+    let body = json!({ "repo": repo_ref(&server), "rev": "feature" });
+
+    let guard = server.server.app.git.lock(&root).await;
+    let mut merge = Box::pin(server.post(routes::GIT_MERGE, &body));
+    tokio::select! {
+        _ = &mut merge => panic!("merge finished while the write lock was held"),
+        () = tokio::time::sleep(Duration::from_secs(1)) => {}
+    }
+    assert_eq!(server.fixture.git(&["rev-parse", "HEAD"]), head_before, "no merge while the lock is held");
+
+    drop(guard);
+    let (status, reply) = merge.await;
+    assert_eq!(status, 200, "merge after release: {reply}");
+    assert_ne!(server.fixture.git(&["rev-parse", "HEAD"]), head_before, "the merge ran once the lock was free");
+}
+
 /// Test 9: a merge in a repository without a local identity uses `Settings.git.author`, and the merge commit carries
 /// it. Without the author the route is refused with the Settings message and nothing changes.
 #[tokio::test]

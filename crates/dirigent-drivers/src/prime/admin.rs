@@ -252,7 +252,8 @@ pub(super) fn heartbeat_command(active_session_id: String, command: HeartbeatCom
 }
 
 /// The `/goal` slash command for a goal action.
-pub(super) fn goal_text(command: &GoalCommand) -> String {
+#[must_use]
+pub fn goal_text(command: &GoalCommand) -> String {
     match command {
         GoalCommand::Set { objective, token_budget: Some(budget) } => {
             format!("/goal --budget {budget} {objective}")

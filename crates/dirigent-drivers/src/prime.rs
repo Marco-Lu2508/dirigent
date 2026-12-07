@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex, broadcast, mpsc, watch};
 
 use self::actor::Actor;
+pub use self::admin::goal_text;
 use self::attach::Opening;
 use crate::{AgentDriver, AgentRequest, AgentResponse, DriverError, SessionHandle, StartSession};
 

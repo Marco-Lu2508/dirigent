@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use dirigent_forge::ForgeToken;
 use dirigent_forge::base_url::Resolved;
 use dirigent_forge::client::ForgeClient;
+use dirigent_forge::clock::{Clock, SystemClock};
 use dirigent_types::{ForgeConfig, ForgeId, ForgeKind};
 use url::Url;
 
@@ -21,6 +22,11 @@ pub const TOKEN: &str = "test-token-0000";
 /// A client for the stub. The `Resolved` address is the stub's, which the validator would refuse on purpose: these
 /// tests call `ForgeClient::new` directly, so the loopback stub is reached without the operator exception.
 pub fn client_for(stub: &Stub, max_pages: u32) -> ForgeClient {
+    client_with_clock(stub, max_pages, SystemClock::shared())
+}
+
+/// Like [`client_for`], on the given clock, so a test moves the buckets' time by hand.
+pub fn client_with_clock(stub: &Stub, max_pages: u32, clock: Arc<dyn Clock>) -> ForgeClient {
     let port = stub.addr().port();
     let base = format!("http://127.0.0.1:{port}/api/");
     let config = ForgeConfig {
@@ -33,7 +39,7 @@ pub fn client_for(stub: &Stub, max_pages: u32) -> ForgeClient {
         has_token: true,
     };
     let resolved = Resolved { url: Url::parse(&base).expect("valid base url"), addr: stub.addr() };
-    ForgeClient::new(config, Some(ForgeToken::from(TOKEN)), resolved).expect("client builds")
+    ForgeClient::new_with_clock(config, Some(ForgeToken::from(TOKEN)), resolved, clock).expect("client builds")
 }
 
 /// The first page URL of a list call against the stub.

@@ -6,6 +6,7 @@ pub mod accounts;
 pub mod lists;
 pub mod logic;
 pub mod merge;
+pub mod select;
 pub mod state;
 pub mod to_task;
 

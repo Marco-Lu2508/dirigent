@@ -235,3 +235,25 @@ async fn t06_push_subscribe_uses_the_resolver_seam() {
     assert_eq!(status, 400, "{refused}");
     assert_eq!(refused["error"]["code"], "unsafe_endpoint");
 }
+
+/// Test 7: a stored subscription is listed with its id and endpoint, and its keys are not listed.
+#[tokio::test]
+async fn t07_push_list_shows_id_and_endpoint_without_keys() {
+    let public: SocketAddr = "93.184.216.34:443".parse().expect("addr");
+    let options = TestOptions::default().with_resolver(Arc::new(FixedResolver(vec![public])));
+    let (_server, client, _root, _dir) = setup_with(options).await;
+    let endpoint = "https://push.example.test/listed";
+    let body = json!({ "endpoint": endpoint, "p256dh": "AAAA", "auth": "AAAA" });
+    let (status, created) = client.post_json(routes::PUSH_SUBSCRIPTIONS, &body).await;
+    assert_eq!(status, 201, "{created}");
+    let id = created["id"].as_str().expect("id").to_owned();
+
+    let (status, listed) = get(&client, routes::PUSH_SUBSCRIPTIONS).await;
+    assert_eq!(status, 200, "{listed}");
+    let items = listed["subscriptions"].as_array().expect("array");
+    assert_eq!(items.len(), 1, "{listed}");
+    assert_eq!(items[0]["id"], id.as_str());
+    assert_eq!(items[0]["endpoint"], endpoint);
+    assert!(items[0].get("p256dh").is_none(), "keys must not be listed: {listed}");
+    assert!(items[0].get("auth").is_none(), "keys must not be listed: {listed}");
+}

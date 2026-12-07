@@ -7,7 +7,10 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get};
 use axum::{Json, Router};
-use dirigent_protocol::api::{PushSubscribeRequest, PushSubscriptionResponse, VapidKeyResponse};
+use dirigent_protocol::api::{
+    PushSubscribeRequest, PushSubscriptionResponse, PushSubscriptionSummary, PushSubscriptionsResponse,
+    VapidKeyResponse,
+};
 use dirigent_protocol::{CSRF_HEADER, routes};
 use dirigent_sched::SchedError;
 use dirigent_store::AuthSession;
@@ -75,6 +78,20 @@ async fn subscribe(
     Ok((StatusCode::CREATED, Json(PushSubscriptionResponse { id: sub.id })))
 }
 
+/// `GET push/subscriptions`: the stored subscriptions as id and endpoint. The keys are not listed. The guard checks the
+/// pairing; a read needs no CSRF header.
+async fn list_subscriptions(
+    State(state): State<AppState>,
+) -> Result<Json<PushSubscriptionsResponse>, PushHttpError> {
+    let notifier = state.notifier.clone().ok_or_else(push_disabled)?;
+    let subscriptions = notifier.subscriptions().await.map_err(from_sched)?;
+    let subscriptions = subscriptions
+        .into_iter()
+        .map(|sub| PushSubscriptionSummary { id: sub.id, endpoint: sub.endpoint })
+        .collect();
+    Ok(Json(PushSubscriptionsResponse { subscriptions }))
+}
+
 /// `DELETE push/subscriptions/{id}`: removes a subscription. 404 when the id is unknown.
 async fn unsubscribe(
     State(state): State<AppState>,
@@ -101,7 +118,7 @@ async fn vapid_public_key(State(state): State<AppState>) -> Result<Json<VapidKey
 /// The push routes. Merged into the guarded set by `app.rs`.
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
-        .route(routes::PUSH_SUBSCRIPTIONS, axum::routing::post(subscribe))
+        .route(routes::PUSH_SUBSCRIPTIONS, axum::routing::post(subscribe).get(list_subscriptions))
         .route(routes::PUSH_SUBSCRIPTION, delete(unsubscribe))
         .route(routes::PUSH_VAPID_PUBLIC_KEY, get(vapid_public_key))
 }

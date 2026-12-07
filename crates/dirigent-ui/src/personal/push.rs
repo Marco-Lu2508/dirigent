@@ -2,7 +2,7 @@
 //! `logic` and tested natively. Permission is requested only after a click. The VAPID public key comes from the
 //! server route and is never logged. DOM parts only compile for wasm32; they were not executed.
 
-use dirigent_protocol::api::{PushSubscriptionResponse, VapidKeyResponse};
+use dirigent_protocol::api::{PushSubscriptionResponse, PushSubscriptionsResponse, VapidKeyResponse};
 use dirigent_protocol::routes;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -14,7 +14,8 @@ use super::logic::{
     PermissionAnswer, PushAction, PushState, after_permission, after_subscribe, decode_base64url,
     encode_query, toggle_action, validate_subscription,
 };
-use crate::api::{post, post_empty};
+use super::subscription::{id_for_endpoint, restore};
+use crate::api::post;
 use crate::app::Ctx;
 
 /// Reads the browser's current notification permission. `Unsupported` when the Notification API is absent.
@@ -59,10 +60,15 @@ pub fn run(ctx: Ctx, state: RwSignal<PushState>, sub_id: RwSignal<Option<String>
             }
         }),
         PushAction::Unsubscribe => spawn_local(async move {
-            if let Some(id) = sub_id.get_untracked() {
+            // After a reload the id is not in memory: it is found by this browser's endpoint in the server's list.
+            let id = match sub_id.get_untracked() {
+                Some(id) => Some(id),
+                None => server_id_of_this_browser().await,
+            };
+            if let Some(id) = id {
                 let path = routes::PUSH_SUBSCRIPTION.replace("{id}", &encode_query(&id));
                 let csrf = ctx.csrf.get_untracked();
-                let _ = post_empty(&path, Some(csrf.as_str()), &serde_json::json!({})).await;
+                let _ = delete_empty(&path, csrf.as_str()).await;
             }
             sub_id.set(None);
             state.set(PushState::Granted);
@@ -111,11 +117,53 @@ pub(super) async fn get_json<T: serde::de::DeserializeOwned>(path: &str) -> Resu
     response.json::<T>().await.map_err(|_| ())
 }
 
+/// The endpoint of this browser's push subscription, if the browser holds one. Errors and "no subscription" are `None`.
+async fn browser_endpoint() -> Option<String> {
+    let window = web_sys::window()?;
+    let container = window.navigator().service_worker();
+    let ready = JsFuture::from(container.ready().ok()?).await.ok()?;
+    let registration: web_sys::ServiceWorkerRegistration = ready.dyn_into().ok()?;
+    let manager = registration.push_manager().ok()?;
+    let found = JsFuture::from(manager.get_subscription().ok()?).await.ok()?;
+    let sub: web_sys::PushSubscription = found.dyn_into().ok()?;
+    Some(sub.endpoint())
+}
+
+/// The server id of this browser's subscription: its endpoint looked up in the server's list.
+async fn server_id_of_this_browser() -> Option<String> {
+    let endpoint = browser_endpoint().await?;
+    let list: PushSubscriptionsResponse = get_json(routes::PUSH_SUBSCRIPTIONS).await.ok()?;
+    id_for_endpoint(&list.subscriptions, &endpoint)
+}
+
+/// DELETE with cookies and the CSRF header. Errors carry no body text.
+async fn delete_empty(path: &str, csrf: &str) -> Result<(), ()> {
+    let response = gloo_net::http::Request::delete(path)
+        .credentials(web_sys::RequestCredentials::Include)
+        .header(dirigent_protocol::CSRF_HEADER, csrf)
+        .send()
+        .await
+        .map_err(|_| ())?;
+    if response.ok() { Ok(()) } else { Err(()) }
+}
+
 /// The push toggle. The label and the state are text; a denied state does nothing on click.
 #[component]
 pub fn PushToggle(ctx: Ctx) -> impl IntoView {
     let state = RwSignal::new(current_permission());
     let sub_id = RwSignal::new(None::<String>);
+    // After a reload the toggle is `Subscribed` only when this browser's endpoint is in the server's list.
+    spawn_local(async move {
+        let permission = state.get_untracked();
+        let endpoint = browser_endpoint().await;
+        let list = match get_json::<PushSubscriptionsResponse>(routes::PUSH_SUBSCRIPTIONS).await {
+            Ok(body) => body.subscriptions,
+            Err(()) => Vec::new(),
+        };
+        let restored = restore(permission, endpoint.as_deref(), &list);
+        sub_id.set(restored.id);
+        state.set(restored.state);
+    });
     let label = move || match state.get() {
         PushState::Unsupported => "Notifications are not supported in this browser.",
         PushState::Default => "Turn on notifications",

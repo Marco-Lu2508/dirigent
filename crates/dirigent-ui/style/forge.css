@@ -34,3 +34,22 @@
   padding-inline: 0.5rem;
   text-align: start;
 }
+
+/* The scroll container of a windowed table: the height is the viewport the virtual window is computed for. */
+.forge-scroll {
+  overflow-block: auto;
+  max-block-size: 480px;
+  position: relative;
+}
+
+.forge-spacer td {
+  padding: 0;
+  border: 0;
+}
+
+/* Project selector of "Create task": the label stacks above the select. */
+.forge-project {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}

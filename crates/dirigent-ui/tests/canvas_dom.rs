@@ -36,7 +36,7 @@ fn injected_title_is_text_only() {
     };
     let handle = mount_to(host.clone(), move || {
         let items = vec![hostile.clone()];
-        view! { <layer::CanvasLayer transform=|| "none".to_string() items=move || items.clone() /> }
+        view! { <layer::CanvasLayer transform=|| "none".to_string() items=move || items.clone() select=Callback::new(|_: u64| {}) /> }
     });
 
     let text = host.text_content().unwrap_or_default();

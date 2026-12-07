@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use dirigent_types::{
-    CheckRun, ForgeConfig, ForgeEvent, ForgeId, ForgeItemKind, ForgeRef, IssueSummary, PullSummary,
+    CheckRun, ForgeConfig, ForgeEvent, ForgeId, ForgeItemKind, ForgeRef, IssueSummary, ProjectId, PullSummary,
 };
 
 use super::logic::{MergeDialog, Pager, StateFilter};
@@ -50,6 +50,8 @@ pub struct ForgeState {
     pub stale: Vec<ForgeId>,
     /// The merge dialog.
     pub merge: MergeDialog,
+    /// Project chosen for "Create task". `None` means the first configured project.
+    pub task_project: Option<ProjectId>,
     /// Notice for the user, as fixed text.
     pub notice: Option<&'static str>,
 }

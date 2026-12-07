@@ -7,9 +7,7 @@ use dirigent_types::{
 };
 use serde::Serialize;
 
-/// Lists with more rows than this are virtualised.
-pub const VIRTUAL_THRESHOLD: usize = 200;
-/// Rows shown per page of a list.
+/// Rows shown per page of a list. Every page is windowed by [`window`], whatever its length.
 pub const PAGE_SIZE: usize = 50;
 /// Rows rendered above and below the viewport.
 pub const OVERSCAN: usize = 5;
@@ -92,12 +90,6 @@ pub struct Window {
     pub first: usize,
     /// One past the last rendered row.
     pub end: usize,
-}
-
-/// Whether a list of `total` rows is virtualised.
-#[must_use]
-pub fn is_virtual(total: usize) -> bool {
-    total > VIRTUAL_THRESHOLD
 }
 
 /// Rows of a list of `total` rows to render for a viewport `viewport_px` high, scrolled `scroll_px` down, with rows of

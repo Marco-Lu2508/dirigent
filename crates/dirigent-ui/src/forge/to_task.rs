@@ -8,6 +8,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use super::logic::to_task_body;
+use super::select::selected_project;
 use super::state::REQUEST_FAILED;
 use crate::api::post;
 use crate::app::Ctx;
@@ -37,19 +38,23 @@ fn send(ctx: Ctx, item: ForgeRef, project: ProjectId) {
     });
 }
 
-/// Makes a task of an issue of the selected repository in the first project of the settings.
+/// Makes a task of an issue of the selected repository in the chosen project.
 pub fn make_task_from_issue(ctx: Ctx, number: u64) {
     make(ctx, ForgeItemKind::Issue, number);
 }
 
-/// Makes a task of a pull request of the selected repository in the first project of the settings.
+/// Makes a task of a pull request of the selected repository in the chosen project.
 pub fn make_task_from_pull(ctx: Ctx, number: u64) {
     make(ctx, ForgeItemKind::Pull, number);
 }
 
-/// Shared path of the two buttons. Without a project nothing is sent.
+/// Shared path of the two buttons. The project is the one the selector shows (see `select::selected_project`). Without a
+/// configured project nothing is sent.
 fn make(ctx: Ctx, kind: ForgeItemKind, number: u64) {
-    let Some(project) = ctx.state.with_untracked(|s| s.projects.first().map(|p| p.id.clone())) else {
+    let Some(project) = ctx.state.with_untracked(|s| {
+        let ids: Vec<ProjectId> = s.projects.iter().map(|p| p.id.clone()).collect();
+        selected_project(&ids, s.forge.task_project.as_ref())
+    }) else {
         return;
     };
     let Some(item) = item_of(ctx, kind, number) else { return };

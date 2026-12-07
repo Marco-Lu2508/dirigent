@@ -17,6 +17,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (9, include_str!("../migrations/0009_personal.sql")),
     (10, include_str!("../migrations/0010_canvas.sql")),
     (11, include_str!("../migrations/0011_push.sql")),
+    (12, include_str!("../migrations/0012_task_prompt.sql")),
 ];
 
 /// Bookkeeping table: one row per applied migration.

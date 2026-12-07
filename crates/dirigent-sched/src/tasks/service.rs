@@ -1,20 +1,21 @@
 //! The task service (CO6): a task is created as a draft, run in its own worktree, followed to its end and cancelled.
-//! `approve` and `reject` belong to CO9.
+//! `approve`, `reject` and `answer` are in `review` and `answer` (CO9). The prompt is stored in the task row, so `run`
+//! works after a restart.
 //!
 //! Concurrency rules:
 //! - A task state changes only through [`Inner::advance`], a compare-and-set on the stored state, so two callers that
 //!   race for the same transition cannot both win (two `run` calls start one run).
-//! - The std mutexes (diff cache, prompts, watcher handles) are never held across an `.await`.
+//! - The std mutexes (diff cache, watcher handles) are never held across an `.await`.
 //! - Every run has one watcher task (see `watch`); the service aborts the watchers when it is dropped.
 //! - Time comes from the injected clock; nothing here sleeps.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use dirigent_drivers::ask::Clock;
 use dirigent_store::Store;
-use dirigent_store::orch::{AuditAction, NewDraftTask};
+use dirigent_store::orch::{AuditAction, MAX_PROMPT_BYTES, NewDraftTask};
 use dirigent_types::diff::DiffFiles;
 use dirigent_types::{Actor, AgentRef, OrchEvent, SandboxPolicy, TaskDraft, TaskId, TaskRunId, TaskState};
 use serde_json::Value;
@@ -25,13 +26,12 @@ use tokio::task::JoinHandle;
 use super::git_port::GitPort;
 use super::meter::TaskMeter;
 use super::paths::{self, Removal};
+use super::review::MergePort;
 use super::state::{TaskEvent, transition};
 use crate::delegation::HaltCheck;
 use crate::error::OrchError;
 use crate::spawn::{SessionSpawner, StopReason};
 
-/// Longest task prompt accepted, in characters.
-const MAX_PROMPT_CHARS: usize = 100_000;
 const EVENT_CAPACITY: usize = 256;
 
 /// Whether a container engine is available for `sandbox = required` runs.
@@ -80,8 +80,11 @@ pub(super) struct Inner<G: GitPort, S: SessionSpawner, C: Clock> {
     pub config: TaskConfig,
     pub events: broadcast::Sender<OrchEvent>,
     pub diffs: Mutex<HashMap<TaskId, DiffFiles>>,
-    pub prompts: Mutex<HashMap<TaskId, String>>,
     pub watchers: Mutex<HashMap<TaskRunId, JoinHandle<()>>>,
+    /// The only way `approve` touches git; set once at wiring time (`with_merge_port`).
+    pub merge: OnceLock<Arc<dyn MergePort>>,
+    /// One merge or rejection at a time: the main worktree is shared and `approve` must not race `reject`.
+    pub merge_lock: tokio::sync::Mutex<()>,
 }
 
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -155,8 +158,9 @@ impl<G: GitPort, S: SessionSpawner, C: Clock> TaskService<G, S, C> {
             config,
             events,
             diffs: Mutex::new(HashMap::new()),
-            prompts: Mutex::new(HashMap::new()),
             watchers: Mutex::new(HashMap::new()),
+            merge: OnceLock::new(),
+            merge_lock: tokio::sync::Mutex::new(()),
         };
         Self { inner: Arc::new(inner) }
     }
@@ -181,8 +185,7 @@ impl<G: GitPort, S: SessionSpawner, C: Clock> TaskService<G, S, C> {
         }
         paths::check_title(&draft.title)?;
         dirigent_git::paths::check_ref_name(&draft.base_branch).map_err(|_| OrchError::NotAllowed)?;
-        let chars = draft.prompt.chars().count();
-        if draft.prompt.trim().is_empty() || chars > MAX_PROMPT_CHARS {
+        if draft.prompt.trim().is_empty() || draft.prompt.len() > MAX_PROMPT_BYTES {
             return Err(OrchError::NotAllowed);
         }
         let project = inner.store.get_project(&draft.project).map_err(|e| store_err(&e))?;
@@ -193,6 +196,7 @@ impl<G: GitPort, S: SessionSpawner, C: Clock> TaskService<G, S, C> {
             project: draft.project,
             title: draft.title,
             prompt_hash: hash_hex(draft.prompt.as_bytes()),
+            prompt: draft.prompt,
             base_branch: draft.base_branch,
             budget: draft.budget,
             ask: draft.ask,
@@ -203,7 +207,6 @@ impl<G: GitPort, S: SessionSpawner, C: Clock> TaskService<G, S, C> {
             .orch()
             .insert_draft_task(&new, &by, inner.clock.now_ms())
             .map_err(|e| store_err(&e))?;
-        lock(&inner.prompts).insert(id.clone(), draft.prompt);
         inner.emit(&id, TaskState::Draft);
         Ok(id)
     }

@@ -1,5 +1,6 @@
 //! Task rows of the task service (CO6): a task made of a user's draft, the read of one row, the compare-and-set of its
-//! state and the lookup by state. The prompt is never stored, only its hash.
+//! state and the lookup by state. The prompt is stored (bounded, migration 0012) so a run can start after a restart; the
+//! audit log never holds it.
 
 use dirigent_types::{Actor, AskPolicy, ProjectId, SandboxPolicy, TaskBudget, TaskId, TaskState};
 use rusqlite::{OptionalExtension, params};
@@ -10,6 +11,9 @@ use super::rows::OrchStore;
 use crate::error::StoreError;
 use crate::sessions::{parse_snake, snake};
 
+/// Longest task prompt the store keeps, in bytes.
+pub const MAX_PROMPT_BYTES: usize = 32 * 1024;
+
 /// What a new task is made of when a user (or a session) drafts it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewDraftTask {
@@ -19,6 +23,8 @@ pub struct NewDraftTask {
     pub title: String,
     /// Hash of the instruction text (a hex string chosen by the caller).
     pub prompt_hash: String,
+    /// The instruction text, at most [`MAX_PROMPT_BYTES`] bytes.
+    pub prompt: String,
     /// Branch the task is based on.
     pub base_branch: String,
     /// Limits of a run.
@@ -38,6 +44,8 @@ pub struct TaskRow {
     pub title: String,
     /// Hash of the instruction text.
     pub prompt_hash: String,
+    /// The instruction text; empty for a task made before migration 0012 or from a forge item.
+    pub prompt: String,
     /// Branch the task is based on.
     pub base_branch: String,
     /// Current state.
@@ -56,20 +64,26 @@ impl OrchStore<'_> {
     ///
     /// # Errors
     ///
-    /// A database error (also when the project does not exist) or [`StoreError::Rejected`] for a forbidden audit key.
+    /// A database error (also when the project does not exist), or [`StoreError::Rejected`] for a forbidden audit key
+    /// or a prompt longer than [`MAX_PROMPT_BYTES`].
     pub fn insert_draft_task(
         &self,
         task: &NewDraftTask,
         actor: &Actor,
         now_ms: i64,
     ) -> Result<TaskId, StoreError> {
+        if task.prompt.len() > MAX_PROMPT_BYTES {
+            return Err(StoreError::Rejected(format!(
+                "the task prompt is longer than {MAX_PROMPT_BYTES} bytes"
+            )));
+        }
         let id = TaskId::new(uuid::Uuid::new_v4().to_string());
         let mut conn = self.store.conn()?;
         let tx = conn.transaction()?;
         tx.prepare_cached(
             "INSERT INTO tasks (id, project, title, prompt_hash, base_branch, state, budget_json, ask, sandbox,
-                                created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
+                                created_at, updated_at, prompt)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11)",
         )?
         .execute(params![
             id.as_str(),
@@ -82,6 +96,7 @@ impl OrchStore<'_> {
             snake(&task.ask)?,
             snake(&task.sandbox)?,
             now_ms,
+            task.prompt,
         ])?;
         let payload = json!({ "project": task.project.as_str() });
         write_entry(&tx, actor.clone(), AuditAction::Created, id.as_str(), &payload)?;
@@ -102,7 +117,7 @@ impl OrchStore<'_> {
         let conn = self.store.conn()?;
         let raw = conn
             .prepare_cached(
-                "SELECT project, title, prompt_hash, base_branch, state, budget_json, ask, sandbox
+                "SELECT project, title, prompt_hash, base_branch, state, budget_json, ask, sandbox, prompt
                  FROM tasks WHERE id = ?1",
             )?
             .query_row([id.as_str()], |row| {
@@ -115,16 +130,19 @@ impl OrchStore<'_> {
                     row.get::<_, String>(5)?,
                     row.get::<_, String>(6)?,
                     row.get::<_, String>(7)?,
+                    row.get::<_, String>(8)?,
                 ))
             })
             .optional()?;
-        let Some((project, title, prompt_hash, base_branch, state, budget, ask, sandbox)) = raw else {
+        let Some((project, title, prompt_hash, base_branch, state, budget, ask, sandbox, prompt)) = raw
+        else {
             return Ok(None);
         };
         Ok(Some(TaskRow {
             project: ProjectId::new(project),
             title,
             prompt_hash,
+            prompt,
             base_branch,
             state: parse_snake(&state)?,
             budget: serde_json::from_str(&budget)?,

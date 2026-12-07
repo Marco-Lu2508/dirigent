@@ -44,7 +44,7 @@ impl<G: GitPort, S: SessionSpawner, C: Clock> TaskService<G, S, C> {
     /// # Errors
     ///
     /// `Halted`, `Forbidden`, `NotFound`, `InvalidTransition` (also when another call started the run first),
-    /// `NotAllowed` (the prompt is only held in memory and is gone after a restart), `SandboxUnavailable` (the task
+    /// `NotAllowed` (the task has no stored prompt: a task made from a forge item), `SandboxUnavailable` (the task
     /// is left `queued`, nothing was created), `Git`, `Spawn` and `Store`.
     pub async fn run(&self, id: &TaskId, by: Actor) -> Result<TaskRunId, OrchError> {
         let inner = &self.inner;
@@ -67,10 +67,11 @@ impl<G: GitPort, S: SessionSpawner, C: Clock> TaskService<G, S, C> {
             transition(state, TaskEvent::Start)?;
             return Err(OrchError::NotAllowed);
         }
-        let prompt = lock(&inner.prompts).get(id).cloned().ok_or_else(|| {
-            tracing::warn!(task = id.as_str(), "the task prompt is not in memory; create the task again");
-            OrchError::NotAllowed
-        })?;
+        if row.prompt.trim().is_empty() {
+            tracing::warn!(task = id.as_str(), "the task has no stored prompt; create the task again");
+            return Err(OrchError::NotAllowed);
+        }
+        let prompt = row.prompt.clone();
         let project =
             inner.store.get_project(&row.project).map_err(|e| store_err(&e))?.ok_or(OrchError::NotFound)?;
         let repo = PathBuf::from(&project.path);

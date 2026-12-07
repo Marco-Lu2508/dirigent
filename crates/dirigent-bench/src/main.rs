@@ -223,8 +223,13 @@ async fn run_case(name: &str) -> anyhow::Result<()> {
             print!("{}", sched::render_idle(&outcome));
             if outcome.pass() { Ok(()) } else { std::process::exit(1) }
         }
+        "desktop_frame_encode" => {
+            let outcome = dirigent_bench::desktop_bench::run()?;
+            print!("{}", dirigent_bench::desktop_bench::render(&outcome));
+            Ok(())
+        }
         other => anyhow::bail!(
-            "unknown case `{other}` (known: docs_preview, browser_budget, sched_tick_1000_automations, cron_next_after, sched_idle_rss)"
+            "unknown case `{other}` (known: docs_preview, browser_budget, sched_tick_1000_automations, cron_next_after, sched_idle_rss, desktop_frame_encode)"
         ),
     }
 }

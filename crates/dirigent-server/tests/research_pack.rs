@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use dirigent_drivers::skills::{Index, IndexEntry, PackError, PackManifest, index_path, install, remove};
+use dirigent_drivers::skills::{Index, IndexEntry, PackError, PackManifest, index_path, install_for, remove};
 
 /// The research pack in the repository root, found from this crate's manifest directory.
 fn pack_dir() -> PathBuf {
@@ -159,7 +159,7 @@ fn file_tree(root: &Path) -> Vec<(String, Vec<u8>)> {
 fn research_pack_installs_three_skill_directories_for_one_agent() {
     let home = tempfile::tempdir().expect("home");
     let root = agent_skill_root(home.path(), "claude");
-    install(home.path(), &root, &pack_dir()).expect("install research pack");
+    install_for(home.path(), "claude", &root, &pack_dir()).expect("install research pack");
 
     for path in SKILL_PATHS {
         assert!(root.join(path).is_file(), "missing {path} after install");
@@ -176,7 +176,7 @@ fn research_pack_remove_leaves_directory_empty_with_no_residue() {
     let home = tempfile::tempdir().expect("home");
     let before = file_tree(home.path());
     let root = agent_skill_root(home.path(), "claude");
-    install(home.path(), &root, &pack_dir()).expect("install");
+    install_for(home.path(), "claude", &root, &pack_dir()).expect("install");
 
     remove(home.path(), "claude:research").expect("remove");
     assert_eq!(file_tree(home.path()), before, "no residue after removing the research pack");
@@ -187,8 +187,8 @@ fn research_pack_for_two_agents_removal_is_independent() {
     let home = tempfile::tempdir().expect("home");
     let claude = agent_skill_root(home.path(), "claude");
     let other = agent_skill_root(home.path(), "other");
-    install(home.path(), &claude, &pack_dir()).expect("install for claude");
-    install(home.path(), &other, &pack_dir()).expect("install for other");
+    install_for(home.path(), "claude", &claude, &pack_dir()).expect("install for claude");
+    install_for(home.path(), "other", &other, &pack_dir()).expect("install for other");
 
     let index = Index::load(home.path()).expect("index");
     assert!(index.packs.contains_key("claude:research"));

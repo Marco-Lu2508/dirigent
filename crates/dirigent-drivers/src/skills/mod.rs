@@ -14,7 +14,7 @@ mod remove;
 pub use adopt::{adopt, check_recorded};
 pub use backup::{backup, restore_archive};
 pub use index::{INDEX_FILE, Index, IndexEntry, IndexFile, index_path};
-pub use install::{MAX_FILE_BYTES, MAX_PACK_BYTES, MAX_PACK_FILES, install};
+pub use install::{ANY_AGENT, MAX_FILE_BYTES, MAX_PACK_BYTES, MAX_PACK_FILES, install, install_for};
 pub use manifest::{MANIFEST_FILE, MAX_MANIFEST_BYTES, PackManifest, sha256_hex};
 pub use remove::remove;
 

@@ -11,7 +11,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use dirigent_drivers::skills::{Index, PackError, PackManifest, adopt, backup, install, remove};
+use dirigent_drivers::skills::{Index, PackError, PackManifest, adopt, backup, install_for, remove};
 use dirigent_protocol::{CSRF_HEADER, routes};
 use dirigent_store::AuthSession;
 use serde::{Deserialize, Serialize};
@@ -46,6 +46,10 @@ pub struct PacksResponse {
 pub struct InstallRequest {
     /// Absolute path of the pack directory on the server's disk.
     pub path: String,
+    /// The agent to install for. Required for a pack written for `any`; a pack written for one agent installs only
+    /// for that agent (`None` means the manifest's own agent).
+    #[serde(default)]
+    pub agent: Option<String>,
 }
 
 /// Body of `POST skills/adopt`: an existing skill's files, relative to `DIRIGENT_HOME`.
@@ -167,10 +171,12 @@ async fn install_pack(
     check_csrf(&headers, &auth)?;
     let home = state.config.data_dir.clone();
     let pack_dir = PathBuf::from(body.path);
+    let target = body.agent;
     let (manifest_name, entry) = blocking(move || {
         let pack = PackManifest::load(&pack_dir)?;
-        let root = skill_root(&home, &pack.manifest.agent);
-        let entry = install(&home, &root, &pack_dir)?;
+        let agent = target.unwrap_or_else(|| pack.manifest.agent.clone());
+        let root = skill_root(&home, &agent);
+        let entry = install_for(&home, &agent, &root, &pack_dir)?;
         Ok((pack.manifest.name, entry))
     })
     .await?;

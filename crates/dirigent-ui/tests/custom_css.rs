@@ -138,7 +138,9 @@ fn assert_forbidden_free(payload: &str, out: &str) {
 #[test]
 fn unicode_escapes_and_nested_at_rules_are_refused() {
     assert_eq!(sanitise("body{color:red}\\75 rl(x)"), Err(SanitiseError::Escape));
-    assert_eq!(sanitise("@media screen{@import url(x)}"), Err(SanitiseError::AtRule));
+    // An `@import` nested inside another at-rule is reported as the import: the more specific refusal wins.
+    assert_eq!(sanitise("@media screen{@import url(x)}"), Err(SanitiseError::Import));
+    assert_eq!(sanitise("@media screen{body{color:red}}"), Err(SanitiseError::AtRule));
     assert!(sanitise("@supports (display:grid){body{color:red}}").is_err());
 }
 

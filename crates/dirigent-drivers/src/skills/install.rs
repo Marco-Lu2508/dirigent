@@ -30,11 +30,44 @@ pub const MAX_PACK_BYTES: u64 = 16 * 1024 * 1024;
 /// [`PackManifest::load`]. On any error nothing is left behind.
 pub fn install(home: &Path, skill_root: &Path, pack_dir: &Path) -> Result<IndexEntry, PackError> {
     let pack = PackManifest::load(pack_dir)?;
+    let agent = pack.manifest.agent.clone();
+    install_loaded(home, &agent, skill_root, &pack)
+}
+
+/// Installs a pack for the named target `agent`, which decides the index key and the recorded agent. A pack written for
+/// one agent installs only for that agent; a pack written for `any` installs for every agent, once per agent.
+///
+/// # Errors
+///
+/// [`PackError::Conflict`] when the pack is already installed for that agent, plus every error of [`install`].
+pub fn install_for(
+    home: &Path,
+    agent: &str,
+    skill_root: &Path,
+    pack_dir: &Path,
+) -> Result<IndexEntry, PackError> {
+    super::manifest::check_name("agent", agent)?;
+    let pack = PackManifest::load(pack_dir)?;
+    if pack.manifest.agent != ANY_AGENT && pack.manifest.agent != agent {
+        return Err(PackError::Conflict { path: format!("{}:{}", pack.manifest.agent, pack.manifest.name) });
+    }
+    install_loaded(home, agent, skill_root, &pack)
+}
+
+/// The manifest `agent` value of a pack that may be installed for any agent.
+pub const ANY_AGENT: &str = "any";
+
+fn install_loaded(
+    home: &Path,
+    agent: &str,
+    skill_root: &Path,
+    pack: &PackManifest,
+) -> Result<IndexEntry, PackError> {
     let files = &pack.manifest.files;
     if files.len() > MAX_PACK_FILES {
         return Err(PackError::TooManyFiles);
     }
-    let key = pack_key(&pack.manifest.agent, &pack.manifest.name);
+    let key = pack_key(agent, &pack.manifest.name);
     let mut index = Index::load(home)?;
     if index.packs.contains_key(&key) {
         return Err(PackError::Conflict { path: key });
@@ -68,6 +101,7 @@ pub fn install(home: &Path, skill_root: &Path, pack_dir: &Path) -> Result<IndexE
 
     // Index paths are relative to DIRIGENT_HOME, the same base adopt and remove use.
     let mut entry = IndexEntry::from_manifest(&pack.manifest);
+    agent.clone_into(&mut entry.agent);
     for (file, indexed) in files.iter().zip(entry.files.iter_mut()) {
         indexed.path = relative(&home_root, &skill_root.join(&file.path));
     }

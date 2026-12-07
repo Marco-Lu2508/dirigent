@@ -38,6 +38,8 @@ pub enum Panel {
     Browser,
     /// The canvas board: items positioned on a pannable, zoomable board.
     Canvas,
+    /// The task board: tasks grouped by state, with the draft form.
+    Tasks,
 }
 
 /// What the activity badge shows for a session.
@@ -152,6 +154,8 @@ pub struct AppState {
     pub forge: crate::forge::state::ForgeState,
     /// The usage pane: the views fetched and the revision the server announced.
     pub usage: crate::usage::UsageState,
+    /// The task board: tasks, the project filter and the orchestration events folded into it.
+    pub tasks: crate::tasks::state::TaskBoardState,
 }
 
 /// What the browser glue must do after a server message.
@@ -344,7 +348,8 @@ impl AppState {
             GlobalEvent::Canvas(event) => self.canvas.apply(event),
             GlobalEvent::Forge(event) => crate::forge::apply(&mut self.forge, event),
             GlobalEvent::Usage(event) => crate::usage::apply(&mut self.usage, event),
-            GlobalEvent::Search { .. } | GlobalEvent::Desktop(_) | GlobalEvent::Orch(_) => {}
+            GlobalEvent::Orch(event) => crate::tasks::apply(&mut self.tasks, event),
+            GlobalEvent::Search { .. } | GlobalEvent::Desktop(_) => {}
             GlobalEvent::Voice(event) => self.voice.apply(event),
         }
         Action::None

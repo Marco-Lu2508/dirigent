@@ -29,6 +29,7 @@ use crate::session_controls::SessionControls;
 use crate::sidebar::Sidebar;
 use crate::socket::{self, SocketEvent};
 use crate::state::{Action, AppState, Panel};
+use crate::tasks::TasksPage;
 use crate::transcript::Transcript;
 
 /// Where the app is in its start-up.
@@ -194,6 +195,7 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                         Panel::Git => view! { <GitPanel ctx=ctx /> }.into_any(),
                         Panel::Browser => view! { <BrowserPane ctx=ctx /> }.into_any(),
                         Panel::Canvas => view! { <CanvasPane ctx=ctx /> }.into_any(),
+                        Panel::Tasks => view! { <TasksPage ctx=ctx /> }.into_any(),
                     }}
                 </section>
             </div>
@@ -250,6 +252,7 @@ fn Nav(ctx: Ctx) -> impl IntoView {
             {tab(Panel::Agents, "Agents")}
             {tab(Panel::Browser, "Browser")}
             {tab(Panel::Canvas, "Canvas")}
+            {tab(Panel::Tasks, "Tasks")}
             {tab(Panel::History, "History")}
             {tab(Panel::Admin, "Admin")}
             {tab(Panel::Settings, "Settings")}

@@ -1920,6 +1920,7 @@ dependencies = [
  "dirigent-forge",
  "dirigent-git",
  "dirigent-history",
+ "dirigent-i18n",
  "dirigent-prime",
  "dirigent-protocol",
  "dirigent-redact",

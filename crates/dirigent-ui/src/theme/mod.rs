@@ -4,6 +4,7 @@
 
 pub mod catalog;
 pub mod css;
+pub mod links;
 pub mod motion;
 pub mod text_scale;
 pub mod wallpaper;
@@ -103,7 +104,7 @@ fn apply(attrs: &ThemeAttrs, motion: &str) {
 
 /// Writes the generated theme CSS into `<head>` as `<style id="dirigent-theme">`, once. The text comes from
 /// `css::style_text`, which only writes values that passed the grammar checks, and the native tests prove it succeeds.
-fn inject_theme_css() {
+pub(crate) fn inject_theme_css() {
     let doc = document();
     if doc.get_element_by_id("dirigent-theme").is_some() {
         return;

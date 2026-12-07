@@ -5,7 +5,10 @@
 pub mod catalog;
 pub mod css;
 pub mod motion;
+pub mod sanitise;
+mod sanitise_grammar;
 pub mod text_scale;
+pub mod wallpaper;
 
 use dirigent_types::{AppearanceSettings, TEXT_PERCENT_MAX, TEXT_PERCENT_MIN};
 use leptos::prelude::*;

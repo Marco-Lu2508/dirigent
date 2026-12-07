@@ -7,6 +7,7 @@ pub mod agent_events;
 pub mod agents_config;
 pub mod api;
 pub mod app;
+pub mod appearance;
 pub mod assets;
 pub mod attachments;
 pub mod auth;

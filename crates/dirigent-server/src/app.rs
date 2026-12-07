@@ -8,6 +8,7 @@ use axum::routing::{get, post};
 use dirigent_browser::BrowserService;
 use dirigent_drivers::AgentDriver;
 use dirigent_protocol::routes;
+use dirigent_sched::scheduler::Scheduler;
 use dirigent_store::Store;
 use dirigent_types::{AgentId, AgentProtocol};
 
@@ -83,6 +84,8 @@ pub struct AppParts {
     pub prices: Option<Arc<dirigent_history::prices::PriceTable>>,
     /// Web Push: the notifier, or `None` when the subscription store or the VAPID key did not open at start-up.
     pub notifier: Option<Arc<dirigent_sched::notify::Notifier>>,
+    /// The automation scheduler, or `None` when its database did not open. Stopped and started by the binary.
+    pub sched: Option<Arc<Scheduler>>,
 }
 
 impl AppState {
@@ -191,6 +194,7 @@ impl AppState {
                 crate::catalog::sandbox::instance_id(&config.data_dir),
             ))
         });
+        let sched = crate::schedules_api::open_scheduler(&config, agents.clone());
         let directory: Arc<dyn AgentDirectory> = match (&catalog, &sandbox) {
             (Some(service), Some(sandbox)) => {
                 Arc::new(CatalogDirectory::new(agents, Arc::clone(service)).with_sandbox(Arc::clone(sandbox)))
@@ -238,6 +242,7 @@ impl AppState {
             forge,
             prices: crate::usage_map::load_prices().map(Arc::new),
             notifier,
+            sched,
         });
         // The session manager keeps only a weak reference to the parts, so no cycle forms.
         sessions.attach_state(Arc::downgrade(&parts));
@@ -294,12 +299,14 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::lifecycle::router())
         .merge(crate::logs::routes::router())
         .merge(crate::passthrough::router())
+        .merge(crate::personal_api::router())
         .merge(crate::push_routes::router())
         .merge(crate::projects::router())
         .merge(crate::quick_message_routes::router())
         .merge(crate::queue::router())
         .merge(crate::resume::router())
         .merge(crate::routes::router())
+        .merge(crate::schedules_api::router())
         .merge(crate::scripts::router())
         .merge(crate::search::router())
         .merge(crate::settings::router())

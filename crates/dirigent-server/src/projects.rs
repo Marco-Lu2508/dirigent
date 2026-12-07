@@ -17,7 +17,7 @@ use crate::app::AppState;
 use crate::error::HttpError;
 use crate::sessions::now_ms;
 
-pub(crate) use paths::check_name;
+pub(crate) use paths::{check_name, resolve_folder};
 
 /// Maps a store error to a route error: a conflict is 409 and a missing row is 404, the rest is internal.
 pub(crate) fn store_error(err: StoreError) -> HttpError {

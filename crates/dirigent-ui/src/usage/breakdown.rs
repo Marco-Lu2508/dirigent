@@ -39,18 +39,23 @@ pub fn cost_text(cost: Option<i64>) -> String {
 #[must_use]
 pub fn total_of(costs: &[Option<i64>]) -> (Option<i64>, bool) {
     let mut sum: i64 = 0;
+    let mut known = 0_usize;
     let mut some_unknown = false;
     for cost in costs {
         match cost {
             Some(value) if *value >= 0 => match sum.checked_add(*value) {
-                Some(next) => sum = next,
+                Some(next) => {
+                    sum = next;
+                    known += 1;
+                }
                 None => return (None, true),
             },
             Some(_) => return (None, true),
             None => some_unknown = true,
         }
     }
-    (Some(sum), some_unknown)
+    // No known cost at all is an unknown total, never a zero: an empty price must not read as free.
+    if known == 0 && !costs.is_empty() { (None, true) } else { (Some(sum), some_unknown) }
 }
 
 /// Total text with the marker when some costs are unknown.
@@ -115,6 +120,13 @@ pub fn sort_rows(rows: &mut [Row], by: SortBy, descending: bool) {
                 (None, None) => std::cmp::Ordering::Equal,
             },
         };
+        // Unknown costs stay last in both directions: reversing the order must not move them to the front.
+        if by == SortBy::Cost
+            && (a.cost.is_none() || b.cost.is_none())
+            && a.cost.is_some() != b.cost.is_some()
+        {
+            return ord;
+        }
         let ord = if descending { ord.reverse() } else { ord };
         ord.then_with(|| a.label.cmp(&b.label))
     });

@@ -68,8 +68,10 @@ mod tests {
         let top = window(2_000, 0, 600, 30);
         assert_eq!(top.start, 0);
         let bottom = window(2_000, 60_000 + 10_000, 600, 30);
+        // A scroll far past the end clamps to an empty window at the end, not to rows that do not exist.
         assert_eq!(bottom.end, 2_000);
-        assert!(bottom.start < 2_000);
+        assert_eq!(bottom.start, 2_000);
+        assert!(bottom.is_empty());
     }
 
     #[test]

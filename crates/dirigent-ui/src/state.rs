@@ -162,6 +162,8 @@ pub struct AppState {
     pub delegations: crate::delegation::DelegationsState,
     /// Whether the global halt is engaged (CO11).
     pub halt: crate::halt_banner::HaltState,
+    /// The content search of the search panel, filled from `GlobalEvent::Search`.
+    pub content_search: crate::search::ContentSearch,
 }
 
 /// What the browser glue must do after a server message.
@@ -358,7 +360,10 @@ impl AppState {
                 crate::tasks::apply(&mut self.tasks, event);
                 crate::orch_events::apply_orch(self, event);
             }
-            GlobalEvent::Search { .. } | GlobalEvent::Desktop(_) => {}
+            GlobalEvent::Search { search_id, event } => {
+                crate::search::apply_event(&mut self.content_search, search_id, event);
+            }
+            GlobalEvent::Desktop(_) => {}
             GlobalEvent::Voice(event) => self.voice.apply(event),
         }
         Action::None

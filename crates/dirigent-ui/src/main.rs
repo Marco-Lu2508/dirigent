@@ -54,6 +54,7 @@ mod queue_view;
 mod roster;
 mod run_view;
 mod schedules;
+mod search;
 mod session_controls;
 mod settings;
 mod shortcut_recorder;

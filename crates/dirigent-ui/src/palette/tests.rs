@@ -119,6 +119,22 @@ fn show_logs_has_a_palette_reason_or_a_chord() {
 fn settings_toggle_dispatches_to_show_settings() {
     assert_eq!(dispatch(CommandId::TogglePanel(PanelId::Settings)), Dispatch::ShowSettings);
     assert_eq!(dispatch(CommandId::ClearLogs), Dispatch::NotWired(CommandId::ClearLogs));
+    assert_eq!(
+        dispatch(CommandId::NewTerminal),
+        Dispatch::Terminal(crate::terminal::commands::TermCommand::New)
+    );
+    assert_eq!(
+        dispatch(CommandId::CloseTerminal),
+        Dispatch::Terminal(crate::terminal::commands::TermCommand::Close)
+    );
+    assert_eq!(
+        dispatch(CommandId::NextTerminal),
+        Dispatch::Terminal(crate::terminal::commands::TermCommand::Next)
+    );
+    assert_eq!(
+        dispatch(CommandId::PrevTerminal),
+        Dispatch::Terminal(crate::terminal::commands::TermCommand::Prev)
+    );
     assert_eq!(dispatch(CommandId::ResetLayout), Dispatch::ResetLayout);
     assert_eq!(dispatch(CommandId::TogglePanel(PanelId::Logs)), Dispatch::TogglePanel(PanelId::Logs));
 }

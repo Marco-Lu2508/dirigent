@@ -1,0 +1,36 @@
+/* The terminal panel (TERMW). Logical properties only (crates/dirigent-i18n/tests/rtl_lint.rs). */
+.terminal-panel { display: flex; flex-direction: column; gap: 6px; min-height: 0; block-size: 100%; }
+.terminal-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.terminal-tab-wrap { display: inline-flex; align-items: center; }
+.terminal-tab[aria-current="page"] { border-color: var(--accent); }
+.terminal-tab-close { padding-inline: 6px; }
+.terminal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.terminal-notice { margin: 0; color: var(--muted); }
+.terminal-viewport {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  cursor: text;
+  touch-action: none;
+  user-select: none;
+}
+.terminal-viewport:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.terminal-probe { position: absolute; inset-block-start: 0; inset-inline-start: 0; visibility: hidden; white-space: pre; pointer-events: none; }
+.terminal-ime {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+}
+.terminal-grid { white-space: pre; line-height: 1.2; }
+.term-row { min-block-size: 1.2em; }

@@ -14,6 +14,7 @@ use leptos::prelude::*;
 
 use crate::app::Ctx;
 use crate::layout::{self, state::LayoutCommand};
+use crate::terminal::commands::TermCommand;
 use commands::{COMMANDS, CommandId, label_en, lookup_chord, spec_of};
 use focus::{Focus, Region, is_app_chord};
 
@@ -90,6 +91,8 @@ pub enum Dispatch {
     ResetLayout,
     /// Show or hide a dock panel; only an active layout host can do it, else the palette says so.
     TogglePanel(dirigent_types::PanelId),
+    /// A terminal tab command: new, close, next, previous.
+    Terminal(TermCommand),
     /// The command's target is not in the merged code yet; the palette says so.
     NotWired(CommandId),
 }
@@ -102,6 +105,10 @@ pub fn dispatch(id: CommandId) -> Dispatch {
         CommandId::TogglePanel(dirigent_types::PanelId::Settings) => Dispatch::ShowSettings,
         CommandId::TogglePanel(panel) => Dispatch::TogglePanel(panel),
         CommandId::ResetLayout => Dispatch::ResetLayout,
+        CommandId::NewTerminal => Dispatch::Terminal(TermCommand::New),
+        CommandId::CloseTerminal => Dispatch::Terminal(TermCommand::Close),
+        CommandId::NextTerminal => Dispatch::Terminal(TermCommand::Next),
+        CommandId::PrevTerminal => Dispatch::Terminal(TermCommand::Prev),
         other => Dispatch::NotWired(other),
     }
 }
@@ -218,6 +225,7 @@ fn run(ctx: Ctx, id: CommandId, focus: RwSignal<Focus>, message: RwSignal<String
                 reset_layout_saved(ctx, message);
             }
         }
+        Dispatch::Terminal(command) => message.set(crate::terminal::commands::run(ctx, command).to_owned()),
         Dispatch::TogglePanel(_) | Dispatch::NotWired(_) => not_wired(),
     }
 }

@@ -148,6 +148,31 @@ async fn t5_merge_with_csrf_and_confirm_returns_the_stub_outcome() {
     assert_eq!(body["message"], json!("merged by the stub"));
 }
 
+/// Test 4 (upstream half): a 401 from the forge becomes an empty 401 for the browser; the forge's own text, which may
+/// echo the credential, never reaches the response.
+#[tokio::test]
+async fn t4_upstream_401_is_an_empty_401() {
+    let server = TestServer::start().await;
+    let client = Client::pair(&server).await;
+    let stub = spawn_stub(401, r#"{"message":"bad credentials test-token-0000"}"#).await;
+    let base = format!("http://{stub}/");
+    let mut cfg = forge_cfg("local", &base);
+    cfg["allow_insecure_loopback"] = json!(true);
+    let (status, body) = client.post_json(routes::FORGE_ADD, &json!({ "forge": cfg })).await;
+    assert_eq!(status, 200, "{body}");
+    let resp = client
+        .http
+        .post(url_of(&client, routes::FORGE_ISSUES))
+        .header(dirigent_protocol::CSRF_HEADER, &client.csrf)
+        .json(&json!({ "forge": "local", "owner": "o", "repo": "r" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 401, "an upstream 401 stays a 401");
+    let text = resp.text().await.unwrap();
+    assert!(text.is_empty(), "the 401 body must be empty, got {text:?}");
+}
+
 fn url_of(client: &Client, path: &str) -> String {
     format!("{}{path}", client.base)
 }

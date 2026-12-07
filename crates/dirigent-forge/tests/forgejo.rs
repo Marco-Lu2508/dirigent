@@ -105,6 +105,32 @@ async fn merge_pull_uses_gitea_endpoint() {
     );
 }
 
+// Checks come from the commit statuses of the pull request's head commit, on the Gitea endpoint: first the pull
+// request (for its head sha), then `/commits/<sha>/statuses`. The request paths are asserted, because a stub answers
+// whatever path it is asked for.
+#[tokio::test]
+async fn list_checks_reads_the_commit_statuses_of_the_head() {
+    let pull = include_str!("fixtures/forgejo/suite/pull.json");
+    let checks = include_str!("fixtures/forgejo/suite/checks.json");
+    let stub =
+        Stub::start(vec![Canned::new(200, &[], pull), Canned::new(200, &[], checks), Canned::new(200, &[], "[]")])
+            .await;
+    let runs = forgejo_for(&stub).list_checks(&item_ref(ForgeItemKind::Pull, 21)).await.unwrap();
+    assert!(!runs.is_empty(), "the fixture holds check entries");
+    assert!(
+        request_line(&stub, 0).starts_with("GET /api/v1/repos/example-org/example-repo/pulls/21 "),
+        "{}",
+        request_line(&stub, 0)
+    );
+    assert!(
+        request_line(&stub, 1).starts_with(
+            "GET /api/v1/repos/example-org/example-repo/commits/a1b2c3d4e5f60718293a4b5c6d7e8f9012345678/statuses"
+        ),
+        "{}",
+        request_line(&stub, 1)
+    );
+}
+
 // The module re-exports the Gitea mapper: the same function gives the same result on the same bytes.
 #[test]
 fn map_reexports_gitea_mapper() {

@@ -10,11 +10,12 @@ use std::time::Duration;
 
 use dirigent_forge::bucket::{Bucket, DEFAULT_BURST, DEFAULT_RATE_PER_SEC};
 use dirigent_forge::client::{Endpoint, MAX_REQUEST_BODY_BYTES};
+use dirigent_forge::clock::ManualClock;
 use dirigent_forge::error::ForgeError;
 use dirigent_forge::paging::{self, next_from_link_header, next_from_x_next_page};
 use reqwest::{Method, Response};
 use support::stub::{Canned, Stub};
-use support::{Sink, TOKEN, client_for, items_url};
+use support::{Sink, TOKEN, client_for, client_with_clock, items_url};
 use url::Url;
 
 /// Test 1: a burst of ten takes is immediate, the eleventh waits for one refill (200 ms at 5 per second).
@@ -32,6 +33,28 @@ async fn bucket_allows_burst_then_paces() {
         waited >= Duration::from_millis(190) && waited <= Duration::from_millis(210),
         "eleventh take waited {waited:?}"
     );
+}
+
+/// Test 1 (client level): the client itself takes from the bucket. Ten requests go through at once, the eleventh does
+/// not reach the stub until the clock has moved one refill (200 ms), asserted by the stub's request count.
+#[tokio::test]
+async fn client_requests_wait_for_the_bucket() {
+    let clock = Arc::new(ManualClock::new(0));
+    let stub = Stub::start(vec![Canned::new(200, &[], "[]")]).await;
+    let client = client_with_clock(&stub, 10, clock.clone());
+    for _ in 0..10 {
+        client.send(Method::GET, Endpoint::ListIssues, items_url(&stub)).await.expect("within the burst");
+    }
+    assert_eq!(stub.request_count(), 10);
+    let mut eleventh = Box::pin(client.send(Method::GET, Endpoint::ListIssues, items_url(&stub)));
+    tokio::select! {
+        _ = &mut eleventh => panic!("the eleventh request must wait for a refill"),
+        () = tokio::time::sleep(Duration::from_millis(300)) => {}
+    }
+    assert_eq!(stub.request_count(), 10, "the eleventh request must not reach the forge before the refill");
+    clock.advance(Duration::from_millis(250));
+    eleventh.await.expect("the eleventh request goes out after the refill");
+    assert_eq!(stub.request_count(), 11);
 }
 
 /// Test 2: a 429 with `Retry-After: 1` is retried once, and the second answer is returned.

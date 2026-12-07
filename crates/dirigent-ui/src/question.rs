@@ -2,12 +2,15 @@
 
 use dirigent_protocol::api::{Ack, QuestionAnswerRequest};
 use dirigent_protocol::routes;
-use dirigent_types::{QuestionId, QuestionKind, QuestionRequest, QuestionResolution};
+use std::collections::HashMap;
+
+use dirigent_types::{QuestionId, QuestionKind, QuestionRequest, QuestionResolution, SessionId};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::api::post;
 use crate::app::Ctx;
+use crate::ask_state::{DialogView, RequestView};
 
 /// What the user has entered in the dialog so far. Pure data, so the answer rules are tested natively.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -55,6 +58,29 @@ pub fn build_answer(kind: &QuestionKind, draft: &Draft) -> Result<QuestionResolu
             Ok(QuestionResolution::Answered { answers: draft.selected.clone() })
         }
     }
+}
+
+/// Turns the draft of one request of the extended dialog into an answer. A choice request accepts picked options,
+/// free text, or both (the text is appended as the last answer).
+///
+/// # Errors
+///
+/// Returns a message for the user when nothing is picked or typed, or the single-choice rule is broken.
+pub fn build_request_answer(kind: &QuestionKind, draft: &Draft) -> Result<QuestionResolution, String> {
+    let QuestionKind::Choice { .. } = kind else { return build_answer(kind, draft) };
+    let text = draft.text.trim();
+    if draft.selected.is_empty() {
+        if text.is_empty() {
+            return Err("Pick a choice or type an answer.".to_owned());
+        }
+        return Ok(QuestionResolution::Answered { answers: vec![text.to_owned()] });
+    }
+    let picked = Draft { selected: draft.selected.clone(), text: String::new() };
+    let mut answer = build_answer(kind, &picked)?;
+    if let (QuestionResolution::Answered { answers }, false) = (&mut answer, text.is_empty()) {
+        answers.push(text.to_owned());
+    }
+    Ok(answer)
 }
 
 /// Sends a resolution for the open session's question. Failures go to the error banner.
@@ -185,6 +211,89 @@ pub fn question_dialog(request: &QuestionRequest, ctx: Ctx) -> impl IntoView {
     .into_any()
 }
 
+/// Drafts of the extended dialog, by request. Kept above the dialog so a re-render does not lose typed text.
+pub type Drafts = RwSignal<HashMap<QuestionId, Draft>>;
+
+fn edit(drafts: Drafts, id: &QuestionId, change: impl FnOnce(&mut Draft)) {
+    drafts.update(|all| change(all.entry(id.clone()).or_default()));
+}
+
+/// One request of the extended dialog. Prompt, labels and outcome are text nodes.
+fn request_row(row: RequestView, session: SessionId, ctx: Ctx, drafts: Drafts) -> impl IntoView {
+    let outcome = row.outcome.as_ref().map(|resolution| match resolution {
+        QuestionResolution::Answered { answers } => format!("Answered: {}", answers.join(", ")),
+        QuestionResolution::Declined => "Declined".to_owned(),
+        QuestionResolution::Cancelled => "Dismissed".to_owned(),
+    });
+    let prompt = row.prompt;
+    if let Some(text) = outcome {
+        return view! { <div class="ask-request"><p class="question-prompt">{prompt}</p><p class="muted">{text}</p></div> }
+            .into_any();
+    }
+    let (id, kind, multi, sending) = (row.id, row.kind, row.multi, row.sending);
+    let buttons = row
+        .options
+        .into_iter()
+        .map(|(opt_id, label)| {
+            let (pick_id, state_id, req) = (opt_id.clone(), opt_id, id.clone());
+            let req_state = id.clone();
+            view! {
+                <li><button type="button" class="question-choice"
+                    aria-pressed=move || drafts.with(|d| d.get(&req_state).is_some_and(|x| x.selected.contains(&state_id))).to_string()
+                    on:click=move |_| edit(drafts, &req, |d| pick(d, &pick_id, multi))>{label}</button></li>
+            }
+        })
+        .collect_view();
+    let (text_id, input_id) = (id.clone(), id.clone());
+    let (submit_id, decline_id, submit_session, decline_session) = (id.clone(), id, session.clone(), session);
+    let error = RwSignal::new(None::<String>);
+    let submit = move |_| {
+        let draft = drafts.with_untracked(|d| d.get(&submit_id).cloned().unwrap_or_default());
+        match build_request_answer(&kind, &draft) {
+            Ok(answer) => {
+                error.set(None);
+                crate::orch_ui::submit(ctx, &submit_session, submit_id.clone(), answer);
+            }
+            Err(message) => error.set(Some(message)),
+        }
+    };
+    view! {
+        <div class="ask-request">
+            <p class="question-prompt">{prompt}</p>
+            <ul class="question-options">{buttons}</ul>
+            <textarea class="question-text" aria-label="Your answer"
+                prop:value=move || drafts.with(|d| d.get(&text_id).map_or_else(String::new, |x| x.text.clone()))
+                on:input=move |ev| edit(drafts, &input_id, |d| d.text = event_target_value(&ev))></textarea>
+            {move || error.get().map(|text| view! { <p class="question-error" role="alert">{text}</p> })}
+            <div class="question-actions">
+                <button type="button" class="question-submit" disabled=sending on:click=submit>"Submit"</button>
+                <button type="button" class="question-decline" disabled=sending
+                    on:click=move |_| crate::orch_ui::submit(ctx, &decline_session, decline_id.clone(), QuestionResolution::Declined)>"Decline"</button>
+            </div>
+        </div>
+    }
+    .into_any()
+}
+
+/// The extended dialog: 1 to 4 requests with up to 6 options each plus free text. Dismiss sends the dismissal for
+/// every open request and changes nothing locally: the dialog closes when the server's `QuestionResolved` arrives.
+#[must_use]
+pub fn ask_dialog(dialog: DialogView, ctx: Ctx, drafts: Drafts) -> impl IntoView {
+    let session = dialog.session;
+    let dismiss_session = session.clone();
+    let rows =
+        dialog.requests.into_iter().map(|row| request_row(row, session.clone(), ctx, drafts)).collect_view();
+    let dismiss = move |_| crate::orch_ui::dismiss(ctx, &dismiss_session);
+    view! {
+        <section class="question question-dialog ask-dialog" role="dialog" aria-label="Questions from the agent">
+            {rows}
+            <div class="question-actions">
+                <button type="button" class="question-dismiss" on:click=dismiss>"Dismiss"</button>
+            </div>
+        </section>
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,6 +378,22 @@ mod tests {
         assert_eq!(
             build_answer(&choice(true), &two),
             Ok(QuestionResolution::Answered { answers: vec!["a".into(), "b".into()] })
+        );
+    }
+
+    #[test]
+    fn request_answer_takes_picks_text_or_both() {
+        let none = Draft::default();
+        assert!(build_request_answer(&choice(false), &none).is_err());
+        let text = Draft { text: " other ".into(), ..Draft::default() };
+        assert_eq!(
+            build_request_answer(&choice(false), &text),
+            Ok(QuestionResolution::Answered { answers: vec!["other".into()] })
+        );
+        let both = Draft { selected: vec!["a".into()], text: "why".into() };
+        assert_eq!(
+            build_request_answer(&choice(false), &both),
+            Ok(QuestionResolution::Answered { answers: vec!["a".into(), "why".into()] })
         );
     }
 }

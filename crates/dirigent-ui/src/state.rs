@@ -152,6 +152,12 @@ pub struct AppState {
     pub forge: crate::forge::state::ForgeState,
     /// The usage pane: the views fetched and the revision the server announced.
     pub usage: crate::usage::UsageState,
+    /// Questions agents asked and the dialogs built from them (CO11).
+    pub ask: crate::ask_state::AskState,
+    /// Delegation progress cards (CO11).
+    pub delegations: crate::delegation::DelegationsState,
+    /// Whether the global halt is engaged (CO11).
+    pub halt: crate::halt_banner::HaltState,
 }
 
 /// What the browser glue must do after a server message.
@@ -344,7 +350,8 @@ impl AppState {
             GlobalEvent::Canvas(event) => self.canvas.apply(event),
             GlobalEvent::Forge(event) => crate::forge::apply(&mut self.forge, event),
             GlobalEvent::Usage(event) => crate::usage::apply(&mut self.usage, event),
-            GlobalEvent::Search { .. } | GlobalEvent::Desktop(_) | GlobalEvent::Orch(_) => {}
+            GlobalEvent::Search { .. } | GlobalEvent::Desktop(_) => {}
+            GlobalEvent::Orch(event) => crate::orch_events::apply_orch(self, event),
             GlobalEvent::Voice(event) => self.voice.apply(event),
         }
         Action::None

@@ -16,7 +16,9 @@ use tokio::time::{MissedTickBehavior, interval, sleep, timeout};
 
 use crate::capture::{FrameSource, SourceFactory};
 use crate::error::DesktopError;
+use crate::input::{Action, InputError};
 use crate::sandbox::Gate;
+use crate::xtest::{InputFactory, SinkCache, X11XTestSink};
 use crate::{jpeg, xvfb};
 
 /// Smallest accepted screen side in pixels.
@@ -78,6 +80,7 @@ pub struct Status {
 struct Running {
     child: Child,
     group: Pid,
+    display: String,
     lock: PathBuf,
     socket: PathBuf,
     size: (u32, u32),
@@ -91,11 +94,12 @@ pub struct Supervisor {
     config: SupervisorConfig,
     factory: SourceFactory,
     sink: Arc<dyn FrameSink>,
+    input: Arc<SinkCache>,
     slot: Mutex<Option<Running>>,
 }
 
 impl Supervisor {
-    /// A supervisor with its gate, locations, source factory and sink.
+    /// A supervisor with its gate, locations, source factory and sink. The XTEST input opens the real X server.
     #[must_use]
     pub fn new(
         gate: Gate,
@@ -103,13 +107,38 @@ impl Supervisor {
         factory: SourceFactory,
         sink: Arc<dyn FrameSink>,
     ) -> Self {
-        Self { gate, config, factory, sink, slot: Mutex::new(None) }
+        let input = Arc::new(SinkCache::new(X11XTestSink::factory()));
+        Self { gate, config, factory, sink, input, slot: Mutex::new(None) }
+    }
+
+    /// Replaces the XTEST sink factory; the production value is the `x11rb` connection. Test seam.
+    #[must_use]
+    pub fn with_input(mut self, factory: InputFactory) -> Self {
+        self.input = Arc::new(SinkCache::new(factory));
+        self
     }
 
     /// Whether the process is inside the sandbox.
     #[must_use]
     pub fn sandboxed(&self) -> bool {
         self.gate.is_sandboxed()
+    }
+
+    /// Sends one input action to the running desktop through its XTEST sink. The sink is opened on first use.
+    ///
+    /// # Errors
+    /// [`InputError::Unsupported`] when no desktop runs or no sink can be opened; otherwise the dispatch error.
+    pub async fn send_input(&self, action: Action) -> Result<(), InputError> {
+        let display = {
+            let mut slot = self.slot.lock().await;
+            let run = slot.as_mut().ok_or(InputError::Unsupported)?;
+            if !matches!(run.child.try_wait(), Ok(None)) {
+                return Err(InputError::Unsupported);
+            }
+            run.display.clone()
+        };
+        let input = Arc::clone(&self.input);
+        spawn_blocking(move || input.send(&display, &action)).await.map_err(|_| InputError::SinkFailed)?
     }
 
     /// The state of the desktop. A child that has ended counts as not running.
@@ -147,8 +176,10 @@ impl Supervisor {
                 finish(old).await;
             }
         }
+        self.input.clear();
         xvfb::ensure_socket_dir(&self.config.socket_dir)?;
         let display = xvfb::pick_display(&self.config.lock_dir, &self.config.socket_dir)?;
+        let display_name = format!(":{display}");
         let mut child = xvfb::spawn(&self.config.xvfb_program, display, width, height).await?;
         let group = child.id().and_then(|pid| i32::try_from(pid).ok()).and_then(Pid::from_raw);
         let lock = xvfb::lock_path(&self.config.lock_dir, display);
@@ -162,20 +193,22 @@ impl Supervisor {
         };
         let (stop, stop_rx) = oneshot::channel();
         let job = CaptureJob {
-            display: format!(":{display}"),
+            display: display_name.clone(),
             factory: Arc::clone(&self.factory),
             sink: Arc::clone(&self.sink),
             fps: settings.fps.clamp(1, 15),
             quality: settings.quality.clamp(1, 100),
         };
         let task = tokio::spawn(job.run(stop_rx));
-        *slot = Some(Running { child, group, lock, socket, size: (width, height), stop, task });
+        let display = display_name;
+        *slot = Some(Running { child, group, display, lock, socket, size: (width, height), stop, task });
         Ok(Status { running: true, width, height })
     }
 
     /// Stops the desktop: ends the capture, kills the child's process group and removes the lock file. Nothing
     /// running is not an error.
     pub async fn stop(&self) {
+        self.input.clear();
         let taken = self.slot.lock().await.take();
         if let Some(run) = taken {
             finish(run).await;

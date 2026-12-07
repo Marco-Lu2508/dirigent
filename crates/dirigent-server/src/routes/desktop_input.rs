@@ -2,9 +2,9 @@
 //!
 //! Order of the checks: the body is parsed (`422` `bad_input`), a desktop must run (`409` `not_running`), the session's
 //! token bucket of 50 events per second passes the event (`429` `rate_limited`), and the event goes to the XTEST sink.
-//! The guard middleware checks the pairing, the Origin and the CSRF header on this `POST`. No XTEST sink is built yet
-//! (see [`send`]), so a running desktop answers `501` `unsupported` after the checks. Error bodies carry a stable code
-//! and a fixed sentence only.
+//! The guard middleware checks the pairing, the Origin and the CSRF header on this `POST`. The event goes to the
+//! supervisor's XTEST sink (see [`send`]); `501` `unsupported` only when no sink can be built for the running display.
+//! Error bodies carry a stable code and a fixed sentence only.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -56,11 +56,10 @@ fn take_token(session: &str) -> Result<(), InputError> {
     table.entry(session.to_owned()).or_insert_with(|| RateLimiter::new(now)).take(now)
 }
 
-/// Sends one action to the virtual screen. No XTEST sink is built: the workspace `x11rb` pin has no `xtest` feature
-/// and unsafe code is forbidden, so the answer is [`InputError::Unsupported`] and the UI hides the control.
-fn send(action: &Action) -> Result<(), InputError> {
-    let _ = action;
-    Err(InputError::Unsupported)
+/// Sends one action to the virtual screen through the supervisor's XTEST sink. [`InputError::Unsupported`] (answered
+/// as `501`) only when no sink can be built for the running display.
+async fn send(state: &AppState, action: Action) -> Result<(), InputError> {
+    state.desktop.send_input(action).await
 }
 
 /// Converts the wire body to an action. Unknown key names are refused here.
@@ -94,7 +93,7 @@ async fn input(
         Ok(action) => action,
         Err(err) => return inner(err),
     };
-    match send(&action) {
+    match send(&state, action).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => inner(err),
     }

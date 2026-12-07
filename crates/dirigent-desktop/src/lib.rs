@@ -18,4 +18,4 @@ pub use capture::{FrameSource, RawFrame, SourceFactory, X11Source};
 pub use error::DesktopError;
 pub use sandbox::{Gate, is_sandboxed};
 pub use supervisor::{FrameSink, Status, Supervisor, SupervisorConfig};
-pub use xtest::{InputFactory, X11XTestSink};
+pub use xtest::{InputFactory, SinkCache, X11XTestSink};

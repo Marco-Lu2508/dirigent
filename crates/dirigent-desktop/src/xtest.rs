@@ -13,7 +13,7 @@ use x11rb::protocol::xproto::{
 use x11rb::protocol::xtest::{ConnectionExt as _, FakeInputRequest, fake_input};
 use x11rb::rust_connection::RustConnection;
 
-use crate::input::{InputError, XTestSink};
+use crate::input::{Action, InputError, XTestSink, dispatch};
 
 /// Opens an XTEST sink for a display name such as `:99`. Blocking, like the frame source.
 pub type InputFactory = Arc<dyn Fn(&str) -> Result<Box<dyn XTestSink + Send>, InputError> + Send + Sync>;
@@ -22,6 +22,40 @@ pub type InputFactory = Arc<dyn Fn(&str) -> Result<Box<dyn XTestSink + Send>, In
 const CURRENT_TIME: u32 = 0;
 /// `detail` of a motion event: 0 means the root coordinates are absolute.
 const ABSOLUTE_MOTION: u8 = 0;
+
+/// The XTEST sink of the running desktop: made on first use, dropped with the desktop by [`SinkCache::clear`].
+pub struct SinkCache {
+    factory: InputFactory,
+    sink: std::sync::Mutex<Option<Box<dyn XTestSink + Send>>>,
+}
+
+impl SinkCache {
+    /// An empty cache that opens sinks with `factory`.
+    #[must_use]
+    pub fn new(factory: InputFactory) -> Self {
+        Self { factory, sink: std::sync::Mutex::new(None) }
+    }
+
+    /// Sends one action to `display`, opening the sink first when none is cached. A failed open leaves nothing cached.
+    ///
+    /// # Errors
+    /// [`InputError::Unsupported`] when no sink can be opened, otherwise the error of the dispatch.
+    pub fn send(&self, display: &str, action: &Action) -> Result<(), InputError> {
+        let mut slot = self.sink.lock().map_err(|_| InputError::SinkFailed)?;
+        if slot.is_none() {
+            *slot = Some((self.factory)(display)?);
+        }
+        let sink = slot.as_mut().ok_or(InputError::SinkFailed)?;
+        dispatch(sink.as_mut(), action)
+    }
+
+    /// Drops the cached sink, closing its connection. Called when the desktop stops or is replaced.
+    pub fn clear(&self) {
+        if let Ok(mut slot) = self.sink.lock() {
+            *slot = None;
+        }
+    }
+}
 
 /// The XTEST sink of one display. Dropped with its desktop on stop.
 pub struct X11XTestSink {

@@ -3,7 +3,7 @@
 //! checks out anything. The item text is untrusted: it is stored verbatim and never used as a command, a path or markup.
 
 use dirigent_protocol::api::ErrorCode;
-use dirigent_store::orch::{NewTask, insert_task, task_by_source};
+use dirigent_store::orch::{NewTask, insert_task_with_prompt, task_by_source};
 use dirigent_types::{
     Actor, ForgeId, ForgeItemKind, ForgeSource, IssueSummary, PickupRule, ProjectId, TaskId, TaskState,
     UserId,
@@ -37,6 +37,8 @@ pub struct ItemRef {
     pub url: String,
     /// Title of the item; stored verbatim.
     pub title: String,
+    /// Text of the item. The forge lists answer a summary without a body, so this is empty until an adapter fills it.
+    pub body: String,
 }
 
 /// Lowercase hex SHA-256 of `text`: the `prompt_hash` of a task made from a forge item.
@@ -84,15 +86,16 @@ pub(crate) async fn make_task(
         return Ok(found);
     }
     let title = if item.title.trim().is_empty() { UNTITLED.to_owned() } else { item.title };
+    let prompt = super::task_prompt::build(item.kind, item.number, &title, &item.body);
     let task = NewTask {
         project,
-        prompt_hash: hash_hex(&title),
+        prompt_hash: hash_hex(&prompt),
         title,
         base_branch: BASE_BRANCH.to_owned(),
         source: source.clone(),
     };
     let store = state.store.clone();
-    match blocking(move || insert_task(&store, &actor, &task, TaskState::Draft)).await {
+    match blocking(move || insert_task_with_prompt(&store, &actor, &task, TaskState::Draft, &prompt)).await {
         Ok(id) => Ok(id),
         // A concurrent call may have made the task between the lookup and the insert: return that one.
         Err(err) => match existing(state, &source.forge, source.kind, source.number).await? {
@@ -150,6 +153,7 @@ async fn pick(
         number: issue.number,
         url: issue.url.clone(),
         title: issue.title.clone(),
+        body: String::new(),
     };
     make_task(state, Actor::System, rule.project.clone(), item).await?;
     info!(forge = %forge, number = issue.number, "auto-pickup created a task");

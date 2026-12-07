@@ -13,6 +13,8 @@ pub mod accepting;
 pub mod forge_stub;
 pub mod mock;
 mod mock_turn;
+pub mod orch_fake;
+pub mod orch_rig;
 pub mod sim_clock;
 pub mod ws;
 
@@ -55,6 +57,8 @@ pub struct TestOptions {
     pub clock: Option<Arc<dyn dirigent_sched::scheduler::WallClock>>,
     /// Sender of the push notifier. `None` is the HTTP sender.
     pub push_sender: Option<Arc<dyn dirigent_sched::notify::PushSender>>,
+    /// Seams of the orchestration services (spawner, clock, merge port, container engine).
+    pub orch: dirigent_server::orch_state::OrchSeams,
 }
 
 impl TestOptions {
@@ -123,7 +127,11 @@ impl TestServer {
             vec![MockDriver::new("mock", true).arc(), MockDriver::new("broken", false).arc()]
         });
         let capabilities = options.capabilities.unwrap_or_default();
-        let seams = dirigent_server::app::Seams { clock: options.clock, push_sender: options.push_sender };
+        let seams = dirigent_server::app::Seams {
+            clock: options.clock,
+            push_sender: options.push_sender,
+            orch: options.orch,
+        };
         let state = AppState::new_with_seams(config, store, agents, capabilities, seams);
         let hub = Arc::clone(&state.hub);
         let history = Arc::clone(&state.history);

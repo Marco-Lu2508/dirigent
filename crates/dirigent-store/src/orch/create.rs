@@ -39,6 +39,25 @@ pub fn insert_task(
     task: &NewTask,
     initial: TaskState,
 ) -> Result<TaskId, StoreError> {
+    insert_task_with_prompt(store, actor, task, initial, "")
+}
+
+/// Like [`insert_task`], with the instruction text of the task (at most [`super::MAX_PROMPT_BYTES`] bytes). `run`
+/// refuses a task whose prompt is empty, so a task made from a forge item needs this one to be runnable.
+///
+/// # Errors
+///
+/// As [`insert_task`], and [`StoreError::Rejected`] for a prompt that is too long.
+pub fn insert_task_with_prompt(
+    store: &Store,
+    actor: &Actor,
+    task: &NewTask,
+    initial: TaskState,
+    prompt: &str,
+) -> Result<TaskId, StoreError> {
+    if prompt.len() > super::MAX_PROMPT_BYTES {
+        return Err(StoreError::Rejected("the task prompt is too long".to_owned()));
+    }
     let id = TaskId::new(uuid::Uuid::new_v4().to_string());
     let source = serde_json::to_string(&task.source)?;
     let now = now_ms();
@@ -56,8 +75,8 @@ pub fn insert_task(
     }
     tx.prepare_cached(
         "INSERT INTO tasks (id, project, title, prompt_hash, base_branch, state, budget_json, ask, sandbox,
-                            created_at, updated_at, source)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11)",
+                            created_at, updated_at, source, prompt)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11, ?12)",
     )?
     .execute(params![
         id.as_str(),
@@ -71,6 +90,7 @@ pub fn insert_task(
         sandbox,
         now,
         source,
+        prompt,
     ])?;
     let payload = json!({ "project": task.project.as_str(), "source_kind": snake(&task.source.kind)?,
                           "source_number": task.source.number });

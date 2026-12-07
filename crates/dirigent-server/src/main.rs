@@ -227,6 +227,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     // Kept so the terminals can be stopped after the listener has stopped.
     let terminals = Arc::clone(&state.terminals);
     let sched = state.sched.clone();
+    let orch = state.orch.clone();
     let app = build_app(state);
     let listener =
         tokio::net::TcpListener::bind(listen).await.with_context(|| format!("cannot listen on {listen}"))?;
@@ -241,6 +242,10 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     // Stop the scheduler loop and await it, so no fire runs after the listener has stopped.
     if let Some(sched) = &sched {
         sched.stop().await;
+    }
+    // Stop the orchestration forwarders and await them.
+    if let Some(orch) = &orch {
+        orch.stop().await;
     }
     // Stop every terminal's process group, so no shell outlives the server.
     terminals.shutdown_all().await;

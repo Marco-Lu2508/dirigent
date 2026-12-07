@@ -2,7 +2,9 @@
 //! state and the lookup by state. The prompt is stored (bounded, migration 0012) so a run can start after a restart; the
 //! audit log never holds it.
 
-use dirigent_types::{Actor, AskPolicy, ProjectId, SandboxPolicy, TaskBudget, TaskId, TaskState};
+use dirigent_types::{
+    Actor, AskPolicy, ProjectId, SandboxPolicy, TaskBudget, TaskId, TaskState, TaskSummary,
+};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
@@ -34,6 +36,9 @@ pub struct NewDraftTask {
     /// Whether runs use the sandbox.
     pub sandbox: SandboxPolicy,
 }
+
+/// Most tasks one listing returns.
+pub const MAX_LISTED_TASKS: i64 = 500;
 
 /// A task row as stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -178,5 +183,39 @@ impl OrchStore<'_> {
             .query_map([snake(&state)?], |row| row.get::<_, String>(0))?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(ids.into_iter().map(TaskId::new).collect())
+    }
+
+    /// The tasks of a project, newest update first, at most [`MAX_LISTED_TASKS`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read or a stored state is not valid.
+    pub fn list_tasks(&self, project: &ProjectId) -> Result<Vec<TaskSummary>, StoreError> {
+        let conn = self.store.conn()?;
+        let mut stmt = conn.prepare_cached(
+            "SELECT id, title, state, updated_at FROM tasks WHERE project = ?1
+             ORDER BY updated_at DESC, id LIMIT ?2",
+        )?;
+        let rows = stmt
+            .query_map(params![project.as_str(), MAX_LISTED_TASKS], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(|(id, title, state, updated_at_ms)| {
+                Ok(TaskSummary {
+                    id: TaskId::new(id),
+                    project: project.clone(),
+                    title,
+                    state: parse_snake(&state)?,
+                    updated_at_ms,
+                })
+            })
+            .collect()
     }
 }

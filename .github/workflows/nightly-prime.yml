@@ -45,7 +45,7 @@ jobs:
           echo "DIRIGENT_PRIME_BIN=$bin" >> "$GITHUB_ENV"
       - name: Real-binary suite
         run: cargo test -p dirigent-drivers --features test-seams --test prime_real -- --ignored --test-threads=1
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
       # No cache for the venv: `--prime-agent-bootstrap` builds it with `uv python install --managed-python --relocatable`,
       # so its `bin/python` points into uv's own Python directory outside the venv. A cache of the venv alone
       # restores a dangling link on every later night.

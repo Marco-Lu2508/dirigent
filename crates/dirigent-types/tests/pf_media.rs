@@ -215,3 +215,40 @@ fn desktop_off_by_default() {
     assert!(!DesktopSettings::default().enabled);
     assert!(!Settings::default().desktop.enabled);
 }
+
+// PFM5: the realtime allow-lists and timeouts are validated; the lists are empty by default.
+
+#[test]
+fn realtime_defaults_preset_no_model_or_voice() {
+    let realtime = VoiceSettings::default().realtime;
+    assert_eq!(realtime.models.len(), 0);
+    assert_eq!(realtime.voices.len(), 0);
+    assert_eq!((realtime.idle_timeout_secs, realtime.max_session_secs), (600, 1800));
+}
+
+#[test]
+fn realtime_names_and_timeouts_are_validated() {
+    assert!(
+        patched(&json!({ "voice": { "realtime": { "models": ["m-1.2:x"], "voices": ["v_a"] } } })).is_ok()
+    );
+    assert!(patched(&json!({ "voice": { "realtime": { "models": ["a b"] } } })).is_err());
+    assert!(patched(&json!({ "voice": { "realtime": { "voices": [""] } } })).is_err());
+    let many: Vec<String> = (0..17).map(|n| format!("m{n}")).collect();
+    assert!(patched(&json!({ "voice": { "realtime": { "models": many } } })).is_err());
+    assert!(patched(&json!({ "voice": { "realtime": { "idle_timeout_secs": 9 } } })).is_err());
+    assert!(patched(&json!({ "voice": { "realtime": { "idle_timeout_secs": 3601 } } })).is_err());
+    assert!(patched(&json!({ "voice": { "realtime": { "max_session_secs": 29 } } })).is_err());
+    assert!(patched(&json!({ "voice": { "realtime": { "max_session_secs": 7200 } } })).is_ok());
+    assert!(patched(&json!({ "voice": { "realtime": { "surprise": 1 } } })).is_err());
+}
+
+#[test]
+fn realtime_start_ready_closed_frames_round_trip() {
+    let start = RealtimeClientFrame::Start { model: "m".to_owned(), voice: "v".to_owned() };
+    assert_eq!(serde_json::to_value(&start).unwrap(), json!({ "type": "start", "model": "m", "voice": "v" }));
+    round_trip(&start);
+    assert_eq!(serde_json::to_value(RealtimeServerFrame::Ready).unwrap(), json!({ "type": "ready" }));
+    let closed = RealtimeServerFrame::Closed { reason: "stopped".to_owned() };
+    assert_eq!(serde_json::to_value(&closed).unwrap(), json!({ "type": "closed", "reason": "stopped" }));
+    round_trip(&closed);
+}

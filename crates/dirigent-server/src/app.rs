@@ -116,6 +116,8 @@ pub struct AppParts {
     pub orch: Option<Arc<crate::orch_state::OrchState>>,
     /// The computer-use service: the sandbox gate and the virtual desktop. Stopped by the binary.
     pub desktop: Arc<dirigent_desktop::Supervisor>,
+    /// The realtime companion relay: provider connector, clock and the one-relay-per-session slots (P5 PFM5).
+    pub realtime: crate::realtime::RealtimeRuntime,
 }
 
 impl AppState {
@@ -359,6 +361,7 @@ impl AppState {
             agents: read_agents,
             orch,
             desktop,
+            realtime: crate::realtime::RealtimeRuntime::default(),
         });
         if let Some(orch) = &parts.orch {
             orch.attach(&parts);

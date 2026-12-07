@@ -18,6 +18,14 @@ pub const DESKTOP_QUALITY_MAX: u8 = 90;
 pub const LANGUAGE_MAX_CHARS: usize = 16;
 /// Longest accepted `voice.local_model` name, in bytes.
 pub const LOCAL_MODEL_MAX_CHARS: usize = 64;
+/// Most entries of `voice.realtime.models` and `voice.realtime.voices`.
+pub const REALTIME_LIST_MAX: usize = 16;
+/// Longest entry of the realtime allow-lists, in bytes.
+pub const REALTIME_NAME_MAX_CHARS: usize = 64;
+/// Accepted range of `voice.realtime.idle_timeout_secs`.
+pub const REALTIME_IDLE_RANGE: std::ops::RangeInclusive<u32> = 10..=3600;
+/// Accepted range of `voice.realtime.max_session_secs`.
+pub const REALTIME_MAX_RANGE: std::ops::RangeInclusive<u32> = 30..=7200;
 
 /// An event of the desktop service. JSON: `{"type": "frame", "data": {...}}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,12 +92,65 @@ pub struct VoiceSettings {
     pub local_model: String,
     /// BCP-47 tag of the spoken language, at most 16 characters; `None` detects it. Default `None`.
     pub language: Option<String>,
+    /// The realtime companion relay (P5 PFM5).
+    pub realtime: RealtimeSettings,
 }
 
 impl Default for VoiceSettings {
     fn default() -> Self {
-        Self { provider: VoiceProvider::Local, local_model: "base.en".to_owned(), language: None }
+        Self {
+            provider: VoiceProvider::Local,
+            local_model: "base.en".to_owned(),
+            language: None,
+            realtime: RealtimeSettings::default(),
+        }
     }
+}
+
+/// Limits and choices of the realtime companion relay. Both allow-lists are empty by default: no model or voice name
+/// is preset, so a session can only start with a choice the operator wrote down.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RealtimeSettings {
+    /// Model names a `start` frame may choose. Default: none.
+    pub models: Vec<String>,
+    /// Voice names a `start` frame may choose. Default: none.
+    pub voices: Vec<String>,
+    /// A session ends after this many seconds without a frame from the browser. Default 600.
+    pub idle_timeout_secs: u32,
+    /// A session ends after this many seconds in any case. Default 1800.
+    pub max_session_secs: u32,
+}
+
+impl Default for RealtimeSettings {
+    fn default() -> Self {
+        Self { models: Vec::new(), voices: Vec::new(), idle_timeout_secs: 600, max_session_secs: 1800 }
+    }
+}
+
+/// True for a plain allow-list entry: letters, digits, `.`, `-`, `_` or `:`, at most 64 bytes.
+fn realtime_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= REALTIME_NAME_MAX_CHARS
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':'))
+}
+
+/// Checks the realtime settings: plain allow-list entries (at most 16 per list) and timeouts inside their ranges.
+fn validate_realtime(realtime: &RealtimeSettings) -> Result<(), SettingsError> {
+    for (key, list) in [("models", &realtime.models), ("voices", &realtime.voices)] {
+        if list.len() > REALTIME_LIST_MAX || !list.iter().all(|name| realtime_name_ok(name)) {
+            return Err(SettingsError(format!(
+                "voice.realtime.{key}: at most {REALTIME_LIST_MAX} plain names of letters, digits, '.', '-', '_' or ':'"
+            )));
+        }
+    }
+    if !REALTIME_IDLE_RANGE.contains(&realtime.idle_timeout_secs) {
+        return Err(SettingsError("voice.realtime.idle_timeout_secs: 10 to 3600".to_owned()));
+    }
+    if !REALTIME_MAX_RANGE.contains(&realtime.max_session_secs) {
+        return Err(SettingsError("voice.realtime.max_session_secs: 30 to 7200".to_owned()));
+    }
+    Ok(())
 }
 
 /// The text of one dictation request.
@@ -107,6 +168,14 @@ pub struct TranscriptResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RealtimeClientFrame {
+    /// The first frame of a session: the model and voice the user chose. Both must be in the allow-lists of
+    /// `voice.realtime` (P5 PFM5).
+    Start {
+        /// The realtime model.
+        model: String,
+        /// The voice of the assistant.
+        voice: String,
+    },
     /// Microphone audio, 16-bit PCM, base64 encoded.
     Audio {
         /// Base64 (standard alphabet) of the PCM samples.
@@ -127,6 +196,14 @@ pub enum RealtimeClientFrame {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RealtimeServerFrame {
+    /// The provider connection is open; audio may flow (P5 PFM5).
+    Ready,
+    /// The server ends the session; the reason is a stable code such as `idle_timeout`, `max_duration`, `stopped`
+    /// or `provider_closed` (P5 PFM5).
+    Closed {
+        /// Why the session ended.
+        reason: String,
+    },
     /// A transcript line of the user or the assistant.
     Transcript {
         /// `user` or `assistant`.
@@ -189,5 +266,5 @@ pub(crate) fn validate_voice(voice: &VoiceSettings) -> Result<(), SettingsError>
             "voice.local_model: a model name of letters, digits, '.', '-' or '_' (no path)".to_owned(),
         ));
     }
-    Ok(())
+    validate_realtime(&voice.realtime)
 }

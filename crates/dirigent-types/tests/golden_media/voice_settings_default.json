@@ -1,5 +1,11 @@
 {
   "provider": "local",
   "local_model": "base.en",
-  "language": null
+  "language": null,
+  "realtime": {
+    "models": [],
+    "voices": [],
+    "idle_timeout_secs": 600,
+    "max_session_secs": 1800
+  }
 }

@@ -17,6 +17,7 @@ use crate::api::post_empty;
 use crate::browser::BrowserPane;
 use crate::canvas::CanvasPane;
 use crate::composer::Composer;
+use crate::desktop::{desktop_tab, pane::DesktopPane};
 use crate::fork_banner::ForkBanner;
 use crate::git::GitPanel;
 use crate::history::view::HistoryPage;
@@ -200,6 +201,7 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                         Panel::Canvas => view! { <CanvasPane ctx=ctx /> }.into_any(),
                         Panel::Tasks => view! { <TasksPage ctx=ctx /> }.into_any(),
                         Panel::Layout => view! { <crate::layout::LayoutHost ctx=ctx /> }.into_any(),
+                        Panel::Desktop => view! { <DesktopPane ctx=ctx /> }.into_any(),
                     }}
                 </section>
             </div>
@@ -258,6 +260,7 @@ fn Nav(ctx: Ctx) -> impl IntoView {
             {tab(Panel::Canvas, "Canvas")}
             {tab(Panel::Tasks, "Tasks")}
             {tab(Panel::Layout, "Layout")}
+            {desktop_tab(ctx)}
             {tab(Panel::History, "History")}
             {tab(Panel::Admin, "Admin")}
             {tab(Panel::Settings, "Settings")}

@@ -29,6 +29,7 @@ mod composer_input;
 mod context;
 mod controls;
 mod delegation;
+mod desktop;
 mod docs_viewer;
 mod editor;
 mod files;

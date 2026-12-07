@@ -16,8 +16,7 @@ use reqwest::header::CONTENT_TYPE;
 use support::{Client, TestServer};
 
 /// Routes of the protocol that have no handler in the server yet: (path as written in the constant, reason).
-const KNOWN_UNSERVED: &[(&str, &str)] =
-    &[("/api/v1/desktop/input", "real gap: desktop input (PFM2) has no handler yet")];
+const KNOWN_UNSERVED: &[(&str, &str)] = &[];
 
 /// The methods the audit tries, in order.
 const METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE"];

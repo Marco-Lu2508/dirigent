@@ -7,6 +7,7 @@
 
 pub mod capture;
 pub mod error;
+pub mod input;
 pub mod jpeg;
 pub mod sandbox;
 pub mod supervisor;

@@ -166,3 +166,25 @@ fn test4_next_run_matches_next_after() {
     let expected = next_after(&parse(CRON).expect("cron"), old, zone).expect("occurrence");
     assert_eq!(next_run(&f.path, "nx"), Some(millis(expected)));
 }
+
+/// Test 2 (schema): the database itself refuses a second run row for the same automation and fire instant, whatever the
+/// row id is. The claim's own row id (`<automation>@<fire>`) is a primary key too, so the race test above passes even
+/// without the `UNIQUE (automation_id, fire_at_utc)` constraint; this test pins the constraint.
+#[test]
+fn test2b_unique_automation_and_fire_is_enforced_by_the_schema() {
+    let f = fixture();
+    insert_automation(&f.path, "dup", Some(CRON), None, true);
+    let conn = raw(&f.path);
+    let insert = |run: &str| {
+        conn.execute(
+            "INSERT INTO sched_runs (id, automation_id, fire_at_utc, state, lease_owner, lease_until, started_at) \
+             VALUES (?1, 'dup', 1000, 'running', 'a', 2000, 1000)",
+            [run],
+        )
+    };
+    insert("first").expect("first row");
+    let err =
+        insert("second-id-same-fire").expect_err("the same automation and fire instant must be refused");
+    assert!(err.to_string().contains("UNIQUE"), "unexpected error: {err}");
+    assert_eq!(count_runs(&f.path, "dup"), 1);
+}

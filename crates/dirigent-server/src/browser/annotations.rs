@@ -37,7 +37,7 @@ async fn annotate(
 
 /// The agent session an annotation is for must exist. Checked before the browser is asked, so an unknown id is refused
 /// with `unknown_session` and nothing is read from the page.
-async fn ensure_agent_session(state: &AppState, id: &SessionId) -> Result<(), BrowserHttpError> {
+pub(super) async fn ensure_agent_session(state: &AppState, id: &SessionId) -> Result<(), BrowserHttpError> {
     let internal =
         || BrowserHttpError::new(StatusCode::INTERNAL_SERVER_ERROR, "browser_error", "browser error");
     let store = Arc::clone(&state.store);

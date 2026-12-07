@@ -114,7 +114,7 @@ pub(super) fn gate(
 }
 
 /// The audit-row form of a client: a prefix of its token hash.
-fn client_prefix(auth: &AuthSession) -> String {
+pub(super) fn client_prefix(auth: &AuthSession) -> String {
     auth.token_hash.chars().take(CLIENT_PREFIX_CHARS).collect()
 }
 
@@ -189,4 +189,5 @@ pub(crate) fn router() -> Router<AppState> {
         .route(routes::BROWSER_TAB_CLOSE, post(close_tab))
         .route(routes::BROWSER_TAKEOVER, post(takeover))
         .merge(super::annotations::router())
+        .merge(super::share::router())
 }

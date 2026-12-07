@@ -5,9 +5,10 @@
 //! delivered.
 
 use dirigent_browser::annotate;
+use dirigent_browser::share as page_share;
 use dirigent_drivers::SessionCommand;
 use dirigent_protocol::api::ErrorCode;
-use dirigent_types::{Annotation, AttachmentId, PromptInput, SessionId};
+use dirigent_types::{Annotation, AttachmentId, PageShare, PromptInput, SessionId};
 use tokio::sync::oneshot;
 
 use crate::app::AppState;
@@ -45,7 +46,27 @@ async fn pending_annotations(state: &AppState, id: &SessionId) -> Vec<Annotation
     }
 }
 
-/// The hidden context of a prompt: the fork replay first, then the annotation block. `None` when neither exists.
+/// The page shares pending for the agent session `id`, with their ids. Empty without a browser.
+async fn pending_shares(state: &AppState, id: &SessionId) -> Vec<(u64, PageShare)> {
+    match &state.browser {
+        Some(browser) => browser.peek_agent_shares(id).await,
+        None => Vec::new(),
+    }
+}
+
+/// The text block of a prompt's browser context: the annotation block, then one block per page share. Every value
+/// is escaped by the block renderers. Empty when there is neither.
+fn browser_blocks(annotations: &[Annotation], shares: &[(u64, PageShare)]) -> String {
+    let mut blocks = Vec::new();
+    let annotation_block = annotate::render_block(annotations);
+    if !annotation_block.is_empty() {
+        blocks.push(annotation_block);
+    }
+    blocks.extend(shares.iter().map(|(_, share)| page_share::render_share(share)));
+    blocks.join("\n\n")
+}
+
+/// The hidden context of a prompt: the fork replay first, then the browser blocks. `None` when neither exists.
 fn join_context(fork: Option<String>, block: &str) -> Option<String> {
     match (fork, block.is_empty()) {
         (None, true) => None,
@@ -76,7 +97,8 @@ pub async fn send_prompt(state: &AppState, id: &SessionId, call: PromptCall) -> 
     let fork_context = fork::take_pending_context(state, id);
     let delivers_context = fork_context.is_some();
     let sent_annotations = pending_annotations(state, id).await;
-    let context = join_context(fork_context, &annotate::render_block(&sent_annotations));
+    let sent_shares = pending_shares(state, id).await;
+    let context = join_context(fork_context, &browser_blocks(&sent_annotations, &sent_shares));
 
     let (accepted, outcome) = oneshot::channel();
     let command = if resolved.is_empty() && context.is_none() {
@@ -97,6 +119,8 @@ pub async fn send_prompt(state: &AppState, id: &SessionId, call: PromptCall) -> 
     if let Some(browser) = &state.browser {
         let sent: Vec<u64> = sent_annotations.iter().map(|a| a.id).collect();
         browser.clear_agent_annotations(id, &sent).await;
+        let sent_share_ids: Vec<u64> = sent_shares.iter().map(|(share_id, _)| *share_id).collect();
+        browser.clear_agent_shares(id, &sent_share_ids).await;
     }
     attachments::link_to_session(state, id, &call.attachments)?;
     if delivers_context {

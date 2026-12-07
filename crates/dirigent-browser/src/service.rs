@@ -8,7 +8,7 @@ use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use dirigent_types::{
-    ActionResult, Annotation, BrowserAction, BrowserEvent, BrowserFrame, Rect, SessionId, TabId,
+    ActionResult, Annotation, BrowserAction, BrowserEvent, BrowserFrame, PageShare, Rect, SessionId, TabId,
 };
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, broadcast};
@@ -21,6 +21,7 @@ use crate::control::{self, Takeovers};
 use crate::error::BrowserError;
 use crate::launch::{BrowserConfig, Launched, launch};
 use crate::screencast::Screencast;
+use crate::share::{self, ConsoleBuffer, PendingShares};
 use crate::ssrf::{BlockReason, UrlPolicy, check_url};
 use crate::tabs::{Registry, Tab};
 
@@ -47,6 +48,10 @@ pub struct BrowserService {
     takeovers: Mutex<Takeovers>,
     /// Browser events; takeover changes for now.
     events: broadcast::Sender<BrowserEvent>,
+    /// The console events of each open tab, buffered from the moment the tab opened.
+    consoles: Mutex<HashMap<TabId, ConsoleBuffer>>,
+    /// Page shares not yet sent with a prompt, per browser and agent session.
+    shares: Mutex<PendingShares>,
 }
 
 impl BrowserService {
@@ -96,6 +101,8 @@ impl BrowserService {
             pending: Mutex::new(Pending::default()),
             takeovers: Mutex::new(Takeovers::default()),
             events: broadcast::channel(EVENT_BUFFER).0,
+            consoles: Mutex::new(HashMap::new()),
+            shares: Mutex::new(PendingShares::default()),
         }
     }
 
@@ -136,6 +143,52 @@ impl BrowserService {
     /// accepted; annotations added meanwhile and any not sent stay pending.
     pub async fn clear_agent_annotations(&self, agent: &SessionId, sent: &[u64]) {
         self.pending.lock().await.clear_agent(agent, sent);
+    }
+
+    /// Reads the console errors and the page's URL and title for `tab`, plus an MHTML snapshot when it is small enough.
+    /// The buffered events are the last 200 of the tab. Nothing on the page is run.
+    ///
+    /// # Errors
+    ///
+    /// [`BrowserError::UnknownTab`] for a tab of another session, and CDP errors from the browser.
+    pub async fn share_page(
+        &self,
+        session: &SessionId,
+        tab: &TabId,
+        max_errors: usize,
+    ) -> Result<PageShare, BrowserError> {
+        let owned = self.tabs.lock().await.owned(session, tab)?;
+        let errors = match self.consoles.lock().await.get(tab) {
+            Some(buffer) => buffer.errors(max_errors),
+            None => Vec::new(),
+        };
+        let state = actions::read_state(&owned.cdp).await?;
+        let snapshot_base64 = share::capture(&owned.cdp).await?;
+        Ok(PageShare { tab: tab.clone(), url: state.url, title: state.title, errors, snapshot_base64 })
+    }
+
+    /// Keeps `share` pending for `agent`, to travel with its next prompt. Returns the share's id.
+    ///
+    /// # Errors
+    ///
+    /// [`BrowserError::Invalid`] when the pair already holds too many pending shares.
+    pub async fn add_share(
+        &self,
+        browser: &SessionId,
+        agent: &SessionId,
+        share: PageShare,
+    ) -> Result<u64, BrowserError> {
+        self.shares.lock().await.add(browser, agent, share)
+    }
+
+    /// The pending page shares of `agent` with their ids, oldest first. Nothing is removed.
+    pub async fn peek_agent_shares(&self, agent: &SessionId) -> Vec<(u64, PageShare)> {
+        self.shares.lock().await.peek_agent(agent)
+    }
+
+    /// Clears the page shares of `agent` whose ids are in `sent`, after the prompt carrying them was accepted.
+    pub async fn clear_agent_shares(&self, agent: &SessionId, sent: &[u64]) {
+        self.shares.lock().await.clear_agent(agent, sent);
     }
 
     /// Subscribes to the browser events. Takeover changes are the only events so far.
@@ -198,6 +251,7 @@ impl BrowserService {
         let target = self.tabs.lock().await.remove(session, tab)?;
         // Removing the screencast stops its pump and closes its frame subscriptions.
         self.screencasts.lock().await.remove(tab);
+        self.consoles.lock().await.remove(tab);
         self.close_target(&target).await;
         Ok(())
     }
@@ -253,7 +307,9 @@ impl BrowserService {
         table.release(&session);
         let (target_id, cdp) = created?;
         let id = TabId::new(format!("tab-{}", self.next_tab.fetch_add(1, Ordering::Relaxed)));
-        table.insert(id.clone(), Tab { session, target_id, cdp });
+        table.insert(id.clone(), Tab { session, target_id, cdp: cdp.clone() });
+        drop(table);
+        self.consoles.lock().await.insert(id.clone(), ConsoleBuffer::start(cdp));
         Ok(id)
     }
 
@@ -295,9 +351,12 @@ impl BrowserService {
         if self.takeovers.lock().await.set(session, false) {
             let _ = self.events.send(BrowserEvent::Takeover { session: session.clone(), on: false });
         }
+        let ids = self.tabs.lock().await.tab_ids(session);
         let targets = self.tabs.lock().await.take_session(session);
         // Dropping a screencast stops its pump and closes its frame subscriptions.
         self.screencasts.lock().await.retain(|_, (owner, _)| owner != session);
+        // Dropping a console buffer stops its pump.
+        self.consoles.lock().await.retain(|tab, _| !ids.contains(tab));
         for target in &targets {
             self.close_target(target).await;
         }

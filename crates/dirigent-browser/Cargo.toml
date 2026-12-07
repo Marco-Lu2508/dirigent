@@ -14,6 +14,7 @@ authors.workspace = true
 testkit = []
 
 [dependencies]
+base64.workspace = true
 thiserror.workspace = true
 url.workspace = true
 dirigent-types.workspace = true

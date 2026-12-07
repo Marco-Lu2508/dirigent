@@ -155,7 +155,7 @@ regex = "=1.13.2"
 # P2-ED0 (editor): .gitignore-aware directory walk for the fuzzy file index (D7); Unlicense OR MIT.
 ignore = "=0.4.34"
 # P2-ED0 (editor): glob matching for search include and exclude filters; Unlicense OR MIT.
-globset = "=0.4.21"
+globset = "=0.4.22"
 # P2-ED0 (editor): HTML sanitiser for rendered Markdown previews (D6); MIT OR Apache-2.0.
 ammonia = "=4.2.6"
 

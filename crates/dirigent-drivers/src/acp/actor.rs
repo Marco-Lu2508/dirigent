@@ -109,7 +109,8 @@ impl Actor {
             | SessionCommand::AnswerQuestion { .. }
             | SessionCommand::Subagent { .. }
             | SessionCommand::Extension { .. }
-            | SessionCommand::Export { .. }) => {
+            | SessionCommand::Export { .. }
+            | SessionCommand::AskDialog { .. }) => {
                 let what = command.name();
                 command.refuse(DriverError::Unsupported(what.to_owned()));
                 true

@@ -2,7 +2,7 @@
 
 use dirigent_types::{
     ControlValue, ExportFormat, ExtensionCommand, ExtensionResult, PermissionRequestId, PromptInput,
-    QuestionId, QuestionResolution, SteerMode, SubagentAction,
+    QuestionId, QuestionRequest, QuestionResolution, SteerMode, SubagentAction,
 };
 use tokio::sync::oneshot;
 
@@ -78,6 +78,14 @@ pub enum SessionCommand {
         /// Accepted.
         reply: Reply<()>,
     },
+    /// Show the agent's questions to the user as one dialog (P3 CO2). The driver emits it as a question
+    /// item; the answer comes back as `AnswerQuestion` with the same `request_id`.
+    AskDialog {
+        /// The agent request the questions belong to.
+        request_id: QuestionId,
+        /// One to four questions.
+        questions: Vec<QuestionRequest>,
+    },
     /// Steer, cancel or delete a sub-agent (`capabilities.subagents`).
     Subagent {
         /// `SubagentInfo::id`.
@@ -119,7 +127,7 @@ impl SessionCommand {
             | Self::SetControl { reply, .. }
             | Self::AnswerQuestion { reply, .. }
             | Self::Subagent { reply, .. } => reply.send(Err(error)).is_ok(),
-            Self::Cancel | Self::AnswerPermission { .. } | Self::Close => false,
+            Self::AskDialog { .. } | Self::Cancel | Self::AnswerPermission { .. } | Self::Close => false,
         };
     }
 
@@ -136,6 +144,7 @@ impl SessionCommand {
             Self::Compact { .. } => "compaction",
             Self::SetControl { .. } => "session controls",
             Self::AnswerQuestion { .. } => "questions",
+            Self::AskDialog { .. } => "question dialogs",
             Self::Subagent { .. } => "sub-agent actions",
             Self::Extension { .. } => "session extensions",
             Self::Export { .. } => "export",

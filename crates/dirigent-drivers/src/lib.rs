@@ -33,6 +33,7 @@
 //!     overlap); never to rewrite what it already reported.
 
 pub mod acp;
+pub mod ask;
 pub mod capabilities;
 mod command;
 mod error;

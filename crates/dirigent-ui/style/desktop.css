@@ -1,0 +1,10 @@
+/* Desktop pane (computer use): the canvas scales to its container and keeps its aspect ratio (the pixel size is the
+   frame size set by the script; width and height auto with max-inline-size keep the ratio). */
+.desktop-pane { display: flex; flex-direction: column; gap: 8px; padding: 12px; min-block-size: 0; min-inline-size: 0; }
+.desktop-pane > p { margin: 0; color: var(--muted); }
+.desktop-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.desktop-canvas {
+  display: block; inline-size: auto; block-size: auto; max-inline-size: 100%; max-block-size: calc(100vh - 160px);
+  object-fit: contain; align-self: flex-start; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+  cursor: crosshair;
+}

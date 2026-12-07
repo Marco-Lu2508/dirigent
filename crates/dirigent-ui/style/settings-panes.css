@@ -1,0 +1,18 @@
+/* Settings panes: appearance, terminal, layout reset, custom CSS and the wallpaper picker. They reuse .settings-section
+   of settings.css; `.settings-pane` is the same card, so the two stay equal. */
+.settings-pane {
+  display: grid; gap: 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); align-content: start;
+}
+.settings-pane h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.settings-field select, .settings-field input[type="text"], .settings-field input[type="number"] { inline-size: 100%; max-inline-size: 28rem; }
+.settings-field > label, .settings-field > .shortcut-label { font-size: 12px; color: var(--muted); }
+.custom-css textarea { inline-size: 100%; font-family: var(--mono); font-size: 13px; resize: vertical; }
+.custom-css button, .wallpaper button { justify-self: start; }
+.settings-hint { display: block; }
+.shortcut-label { font-size: 13px; color: var(--text); min-inline-size: 12rem; }
+.layout-reset-pane button { justify-self: start; }
+.layout-action { padding-block: 2px; padding-inline: 8px; font-size: 12px; }
+textarea { max-inline-size: 100%; }
+.settings-field textarea { inline-size: 100%; max-inline-size: 28rem; resize: vertical; }
+.appearance-pane, .terminal-pane { max-inline-size: 72ch; }

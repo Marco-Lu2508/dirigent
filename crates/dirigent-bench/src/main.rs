@@ -131,8 +131,13 @@ async fn main() -> anyhow::Result<()> {
 
 /// Runs one named case and prints its report. Exits 1 when the case fails its budget.
 async fn run_case(name: &str) -> anyhow::Result<()> {
-    use dirigent_bench::cases::{docs_preview, sched};
+    use dirigent_bench::cases::{browser_budget, docs_preview, sched};
     match name {
+        "browser_budget" | "browser-budget" => {
+            let verdict = browser_budget::check(Path::new(browser_budget::UI_DIST));
+            print!("{}", browser_budget::render(&verdict));
+            std::process::exit(verdict.exit_code());
+        }
         "docs_preview" => {
             let outcome = docs_preview::run()?;
             print!("{}", docs_preview::render(&outcome));
@@ -158,7 +163,7 @@ async fn run_case(name: &str) -> anyhow::Result<()> {
             if outcome.pass() { Ok(()) } else { std::process::exit(1) }
         }
         other => anyhow::bail!(
-            "unknown case `{other}` (known: docs_preview, sched_tick_1000_automations, cron_next_after, sched_idle_rss)"
+            "unknown case `{other}` (known: docs_preview, browser_budget, sched_tick_1000_automations, cron_next_after, sched_idle_rss)"
         ),
     }
 }

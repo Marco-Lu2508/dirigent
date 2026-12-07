@@ -48,3 +48,9 @@ shared. Only text from the page is shared; nothing is run on your behalf.
 - Typing is limited to 4,000 characters per action.
 - Downloads are limited to `browser.download_limit_bytes` (default 50 MiB).
 - Page text (titles, console errors, addresses) is shown as plain text and never as markup.
+
+## Limits and what is verified
+
+The limits above are enforced in the browser service, not only in the pane. The browser itself, the takeover, the
+annotations and the share page were written and tested against a fake CDP server; no real Chromium was run for this
+release. Their behaviour in a real browser is a manual gate, listed in `docs/user/manual-gates-p4.md`.

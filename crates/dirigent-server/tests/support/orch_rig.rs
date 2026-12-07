@@ -4,8 +4,10 @@
 
 use std::sync::Arc;
 
+use dirigent_drivers::AgentDriver;
 use dirigent_drivers::ask::Clock;
 use dirigent_sched::spawn::SessionSpawner;
+use dirigent_sched::tasks::MergePort;
 use dirigent_server::orch_state::OrchSeams;
 use dirigent_types::{ProjectId, SessionId};
 use serde_json::Value;
@@ -27,16 +29,23 @@ pub struct Rig {
 impl Rig {
     /// Starts the server. `fake` replaces the session spawner with [`FakeSpawner`].
     pub async fn start(fake: bool) -> Self {
+        Self::start_with(fake, false, None).await
+    }
+
+    /// Like [`Rig::start`]. `real_merge` keeps the production git merge of `approve` (the counting port is then not
+    /// used); `agents` replaces the default mock agents.
+    pub async fn start_with(fake: bool, real_merge: bool, agents: Option<Vec<Arc<dyn AgentDriver>>>) -> Self {
         let spawner = FakeSpawner::default();
         let merge = CountingMerge::default();
         let clock = Arc::new(ManualClock::default());
         let seams = OrchSeams {
             clock: Some(Arc::clone(&clock) as Arc<dyn Clock>),
             spawner: fake.then(|| Arc::new(spawner.clone()) as Arc<dyn SessionSpawner>),
-            merge: Some(Arc::new(merge.clone())),
+            merge: (!real_merge).then(|| Arc::new(merge.clone()) as Arc<dyn MergePort>),
             engine: Some(true),
         };
-        let server = TestServer::start_with(TestOptions { orch: seams, ..TestOptions::default() }).await;
+        let server =
+            TestServer::start_with(TestOptions { orch: seams, agents, ..TestOptions::default() }).await;
         spawner.bind(Arc::clone(&server.app.store));
         let client = Client::pair(&server).await;
         let dir = tempfile::tempdir().expect("tmp");

@@ -18,7 +18,7 @@ use dirigent_git::GitRunner;
 use dirigent_sched::delegation::{DelegationService, HaltCheck};
 use dirigent_sched::halt::Halt;
 use dirigent_sched::spawn::SessionSpawner;
-use dirigent_sched::tasks::{GitMerge, LedgerMeter, MergePort, RealGit, TaskConfig, TaskService};
+use dirigent_sched::tasks::{LedgerMeter, MergePort, RealGit, TaskConfig, TaskService};
 use dirigent_store::Store;
 use dirigent_types::{AgentId, AgentRef, GlobalEvent, OrchEvent};
 use tokio::sync::broadcast;
@@ -30,7 +30,8 @@ use crate::config::ServerConfig;
 use crate::hub::EventHub;
 use crate::orch_idem::Idem;
 use crate::orch_spawner::ServerSpawner;
-use crate::orch_wiring::{HubProbe, HubSink, Link, MemorySink, SharedClock, SharedSpawner};
+use crate::orch_wiring::{HubProbe, HubSink, Link, MemorySink, SettingsMerge, SharedClock, SharedSpawner};
+use crate::settings::SettingsService;
 
 /// Settings key that names the agent that runs tasks. Without it the first available configured agent runs them.
 pub const TASK_AGENT_SETTING: &str = "orch.task_agent";
@@ -89,6 +90,7 @@ impl OrchState {
         config: &ServerConfig,
         store: &Arc<Store>,
         runner: &Arc<GitRunner>,
+        settings: &Arc<SettingsService>,
         sandbox: Option<Arc<SandboxHub>>,
         agents: &[Arc<dyn AgentDriver>],
         seams: OrchSeams,
@@ -122,8 +124,9 @@ impl OrchState {
         let task_config = TaskConfig { home, agent: task_agent(store, agents) };
         let meter = Arc::new(LedgerMeter::new(dirigent_drivers::sandbox::SystemClock, MemorySink::default()));
         let probe = Arc::new(HubProbe { hub: sandbox, fixed: seams.engine });
-        let merge: Arc<dyn MergePort> =
-            seams.merge.unwrap_or_else(|| Arc::new(GitMerge::new(Arc::clone(runner))));
+        let merge: Arc<dyn MergePort> = seams.merge.unwrap_or_else(|| {
+            Arc::new(SettingsMerge { runner: Arc::clone(runner), settings: Arc::clone(settings) })
+        });
         let tasks = TaskService::new(
             Arc::clone(store),
             RealGit::new(Arc::clone(runner)),

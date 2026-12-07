@@ -9,10 +9,12 @@ use std::fmt::Write as _;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use dirigent_drivers::ask::Clock;
+use dirigent_git::GitError;
+use dirigent_git::runner::GitRunner;
 use dirigent_sched::budget::{RunKey, RunUsage, UsageSink};
 use dirigent_sched::delegation::{DelegationOutcome, DelegationSink, DelegationSummary};
 use dirigent_sched::spawn::{SessionSpawner, SessionSpec, SpawnError, StopReason};
-use dirigent_sched::tasks::SandboxProbe;
+use dirigent_sched::tasks::{GitMerge, MergeOutcome, MergePort, SandboxProbe};
 use dirigent_types::{
     GlobalEvent, OrchEvent, QuestionId, QuestionResolution, SessionEventKind, SessionId, TranscriptItem,
 };
@@ -21,6 +23,7 @@ use tokio::sync::mpsc;
 
 use crate::app::{AppParts, AppState};
 use crate::catalog::SandboxHub;
+use crate::settings::SettingsService;
 
 /// A clock the services share: they take their clock by value, so the dyn clock is wrapped.
 #[derive(Clone)]
@@ -135,5 +138,30 @@ impl DelegationSink for HubSink {
                 tracing::warn!(parent = %summary.parent, code = ?error.0.code, "writing the delegation summary failed");
             }
         })
+    }
+}
+
+/// The merge of `approve` with the git identity of the settings. The runner of the server never reads the user's own
+/// git configuration, so without this identity a merge commit is refused ("Set your name and e-mail in Settings > Git").
+/// The identity is read at every merge: a change in the settings applies at once.
+pub struct SettingsMerge {
+    /// The runner every git call of the server goes through.
+    pub runner: Arc<GitRunner>,
+    /// The settings that hold `git.author`.
+    pub settings: Arc<SettingsService>,
+}
+
+impl MergePort for SettingsMerge {
+    fn merge(
+        &self,
+        repo: std::path::PathBuf,
+        target: String,
+        source: String,
+    ) -> BoxFuture<'_, Result<MergeOutcome, GitError>> {
+        let mut port = GitMerge::new(Arc::clone(&self.runner));
+        if let Some(author) = self.settings.get().git.author.clone() {
+            port = port.with_author(author);
+        }
+        Box::pin(async move { port.merge(repo, target, source).await })
     }
 }

@@ -85,6 +85,29 @@ async fn png_preview_is_inline_with_server_type_and_exact_bytes() {
     assert_eq!(body, PNG);
 }
 
+/// The content type is never taken from the query: `type=text/html` (and `content_type=`, `mime=`) on a PNG still gives
+/// `image/png`, on preview and on download.
+#[tokio::test]
+async fn content_type_is_never_taken_from_the_query() {
+    let (_tmp, root) = project();
+    fs::write(root.join("img.png"), PNG).unwrap();
+    let (_server, client, id) = start(&root).await;
+    for param in ["type=text/html", "content_type=text/html", "mime=text/html", "contentType=text/html"] {
+        let url = format!(
+            "{}{}?root={}&path={}&{}",
+            client.base,
+            routes::FILES_PREVIEW,
+            enc(&id),
+            enc("img.png"),
+            param.replace('/', "%2F")
+        );
+        let (status, headers, body) = get_url(&client, &url).await;
+        assert_eq!(status, 200, "{param}");
+        assert_eq!(headers["content-type"], "image/png", "{param} must not change the content type");
+        assert_eq!(body, PNG, "{param}");
+    }
+}
+
 /// Test 2: SVG (with script) is 415 on preview and `attachment` on download.
 #[tokio::test]
 async fn svg_is_never_inline() {

@@ -46,6 +46,26 @@ mod tests {
         assert!(!PDF_SANDBOX.contains("allow-"));
     }
 
+    /// Acceptance test 2 (attribute part, mutation ED24): the `<iframe>` must take its `sandbox` from the constant
+    /// and the production code must name no `allow-` token. The check reads this file, because the constant alone
+    /// does not prove the `<iframe>` uses it. Needles are split with `concat!` so this test's own text cannot
+    /// satisfy or trip the search; only the code above the test module is scanned, comments excluded.
+    #[test]
+    fn pdf_iframe_uses_the_empty_sandbox_constant() {
+        let source = include_str!("preview_media.rs");
+        let production = source.split(concat!("#[cfg(", "test)]")).next().expect("source has a first part");
+        let code: String = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            code.contains(concat!("sandbox=", "PDF_SANDBOX")),
+            "the <iframe> view must set sandbox from the constant"
+        );
+        assert!(!code.contains(concat!("allow", "-")), "the iframe sandbox must carry no allow- token");
+    }
+
     /// Acceptance test 2 (attribute part): the image never leaks the page URL as referrer. The check reads this
     /// file, because the constant alone does not prove the `<img>` uses it. The needle is split with `concat!` so
     /// this test's own text cannot satisfy the search.

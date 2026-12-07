@@ -8,6 +8,7 @@ use leptos::prelude::*;
 
 use crate::agent_note::agent_note;
 use crate::app::Ctx;
+use crate::chat::message::AgentBody;
 use crate::code_block::MarkdownBody;
 use crate::compaction::CompactionItem;
 use crate::items::{notice, permission, plan, tool_card, turn_end};
@@ -154,7 +155,7 @@ fn ItemView(item: TranscriptItem, ctx: Ctx, complete: bool, anchor: Option<ForkA
         }
         TranscriptItem::AgentMessage { text, .. } => view! {
             <div class="msg msg-agent">
-                <MarkdownBody ctx=ctx text=text complete=complete />
+                <AgentBody ctx=ctx text=text complete=complete />
                 <MessageActions ctx=ctx role=MessageRole::Agent anchor=anchor />
             </div>
         }

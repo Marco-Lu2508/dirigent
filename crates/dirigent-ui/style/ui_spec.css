@@ -1,0 +1,109 @@
+/* Generative UI blocks (P4 PB21). Logical properties only: the RTL lint fails on physical ones. */
+
+.ui-spec {
+    margin-block: 8px;
+}
+
+.ui-card {
+    margin-block: 8px;
+    padding-block: 8px;
+    padding-inline: 12px;
+    border: 1px solid currentColor;
+    border-radius: 6px;
+}
+
+.ui-card-title {
+    margin-block: 0 6px;
+}
+
+.ui-text {
+    margin-block: 4px;
+    text-align: start;
+}
+
+.ui-list {
+    padding-inline-start: 1.25em;
+}
+
+.ui-table-wrap {
+    overflow: auto;
+}
+
+.ui-table th,
+.ui-table td {
+    padding-block: 2px;
+    padding-inline: 8px;
+    text-align: start;
+    border-block-end: 1px solid currentColor;
+}
+
+.ui-badge {
+    display: inline-block;
+    padding-inline: 6px;
+    border-radius: 999px;
+    font-size: 0.85em;
+    border: 1px solid currentColor;
+}
+
+.ui-badge.tone-ok {
+    background: var(--ok, #2e7d32);
+    color: #ffffff;
+}
+
+.ui-badge.tone-warn {
+    background: var(--warn, #b26a00);
+    color: #ffffff;
+}
+
+.ui-badge.tone-error {
+    background: var(--error, #b00020);
+    color: #ffffff;
+}
+
+.ui-code {
+    overflow: auto;
+    padding-block: 6px;
+    padding-inline: 8px;
+    white-space: pre;
+}
+
+.ui-link-refused {
+    text-decoration: underline dotted;
+}
+
+.ui-chart {
+    margin-inline: 0;
+    margin-block: 8px;
+}
+
+.ui-chart-svg {
+    inline-size: 100%;
+    block-size: auto;
+}
+
+.ui-chart-bar,
+.ui-chart-slice {
+    fill: currentColor;
+    opacity: 0.7;
+}
+
+.ui-chart-line {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+.ui-chart-note,
+.ui-truncated {
+    margin-block: 4px;
+    font-size: 0.85em;
+    opacity: 0.8;
+}
+
+.ui-spec-raw {
+    overflow: auto;
+    white-space: pre-wrap;
+    padding-block: 6px;
+    padding-inline: 8px;
+    border: 1px dashed currentColor;
+}

@@ -86,6 +86,10 @@ pub struct BootstrapResponse {
     /// Script runs the server still holds (running and recently ended).
     #[serde(default)]
     pub runs: Vec<ScriptRun>,
+    /// The browser session of this paired client (P4): the key of its tabs, takeover and annotations. The server derives
+    /// it from the pairing, a client cannot choose it. Empty for a server without the browser service.
+    #[serde(default)]
+    pub browser_session: String,
 }
 
 /// Response of [`crate::routes::LIST_AGENTS`].

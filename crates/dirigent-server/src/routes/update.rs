@@ -1,0 +1,199 @@
+//! Update routes of P5 PFP4 (server half): `GET /api/v1/update/status`, `POST /api/v1/update/check` and
+//! `POST /api/v1/update/apply`. The manifest URL comes from `DIRIGENT_UPDATE_URL`; without it the routes answer
+//! `Unsupported`. Downloads are HTTPS only, bounded in size, and never follow redirects. Nothing is installed before
+//! the signature, the artifact digest and the version all pass, and an apply needs an explicit `confirm`.
+
+use std::process::Command;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+use axum::Json;
+use axum::Router;
+use axum::routing::{get, post};
+use dirigent_protocol::api::ErrorCode;
+use dirigent_protocol::routes;
+use dirigent_types::platform::UpdateStatus;
+use dirigent_update::apply::stage;
+use dirigent_update::manifest::{
+    MAX_ARTIFACT_BYTES, MAX_MANIFEST_BYTES, Manifest, ensure_same_host, require_https,
+};
+use dirigent_update::rollback::HEALTH_DEADLINE;
+use dirigent_update::verify::{RELEASE_PUBLIC_KEY, verify_artifact, verify_manifest};
+use dirigent_update::{ApplyStatus, UpdateError, apply_binary, check_version};
+use ed25519_compact::PublicKey;
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::app::AppState;
+use crate::error::HttpError;
+use crate::files::blocking;
+
+/// Environment variable holding the `https://` URL of the signed release manifest.
+const UPDATE_URL_VAR: &str = "DIRIGENT_UPDATE_URL";
+/// Size limit of a detached signature (64 bytes for Ed25519, with headroom).
+const SIGNATURE_LIMIT: u64 = 1024;
+/// Timeout of one download.
+const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
+/// Version of the running server.
+const CURRENT: &str = env!("CARGO_PKG_VERSION");
+
+/// Newest version of the last check that passed signature verification. `None` until a check succeeds.
+static LAST_VERIFIED: Mutex<Option<String>> = Mutex::new(None);
+
+/// Body of `POST /api/v1/update/apply`. `confirm` must be true.
+#[derive(Deserialize)]
+struct ApplyRequest {
+    #[serde(default)]
+    confirm: bool,
+}
+
+/// The update routes. Merged into the guarded router by `routes/mod.rs`.
+pub(crate) fn router() -> Router<AppState> {
+    Router::new()
+        .route(routes::UPDATE_STATUS, get(status))
+        .route(routes::UPDATE_CHECK, post(check))
+        .route(routes::UPDATE_APPLY, post(apply))
+}
+
+/// `GET /api/v1/update/status`: the running version and the last verified latest version.
+async fn status() -> Json<UpdateStatus> {
+    Json(status_with(last_verified()))
+}
+
+/// `POST /api/v1/update/check`: fetches the manifest and its signature and verifies both.
+///
+/// # Errors
+///
+/// 422 when no manifest URL is configured, 400 for an insecure URL, a bad signature or a malformed manifest.
+async fn check() -> Result<Json<UpdateStatus>, HttpError> {
+    let url = release_url()?;
+    let (manifest, _) = fetch_manifest(&url).await.map_err(update_error)?;
+    *LAST_VERIFIED.lock().unwrap_or_else(PoisonError::into_inner) = Some(manifest.version.clone());
+    Ok(Json(status_with(Some(manifest.version))))
+}
+
+/// `POST /api/v1/update/apply`: installs a verified artifact when `confirm` is true, then runs a health check.
+///
+/// # Errors
+///
+/// 400 without `confirm`, for a failed verification, or when the artifact is not newer; 409 when the version does not
+/// move past the running one.
+async fn apply(Json(req): Json<ApplyRequest>) -> Result<Json<serde_json::Value>, HttpError> {
+    if !req.confirm {
+        return Err(HttpError::new(ErrorCode::BadRequest, "applying an update needs confirm: true"));
+    }
+    let url = release_url()?;
+    let (manifest, _) = fetch_manifest(&url).await.map_err(update_error)?;
+    check_version(CURRENT, &manifest.version, false).map_err(update_error)?;
+    let artifact = fetch(&manifest.artifact_url, MAX_ARTIFACT_BYTES).await.map_err(update_error)?;
+    verify_artifact(&manifest, &artifact).map_err(update_error)?;
+    let current = std::env::current_exe().map_err(|_| HttpError::internal())?;
+    let outcome = blocking(move || -> Result<ApplyStatus, UpdateError> {
+        let staged = stage(&current, &artifact)?;
+        // The health probe runs the installed binary with `--version`; a failure rolls back to the previous one.
+        let mut health = || Command::new(&current).arg("--version").status().is_ok_and(|s| s.success());
+        apply_binary(&current, &staged, &mut health, HEALTH_DEADLINE)
+    })
+    .await?
+    .map_err(update_error)?;
+    Ok(Json(match outcome {
+        ApplyStatus::Applied => json!({ "status": "applied", "version": manifest.version }),
+        ApplyStatus::RolledBack { reason } => json!({ "status": "rolled_back", "reason": reason }),
+    }))
+}
+
+/// The configured manifest URL, or `Unsupported` when none is set.
+fn release_url() -> Result<String, HttpError> {
+    std::env::var(UPDATE_URL_VAR)
+        .ok()
+        .filter(|url| !url.is_empty())
+        .ok_or_else(|| HttpError::new(ErrorCode::Unsupported, "updates are not configured on this server"))
+}
+
+/// The status view for a given latest version. `signed` is true only when a check has verified a manifest.
+fn status_with(latest: Option<String>) -> UpdateStatus {
+    let signed = latest.is_some();
+    UpdateStatus { current: CURRENT.to_owned(), latest, pinned: None, signed }
+}
+
+/// The last verified latest version, if any.
+fn last_verified() -> Option<String> {
+    LAST_VERIFIED.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// Fetches the manifest and `<url>.sig`, then verifies the signature against the compiled-in release key.
+async fn fetch_manifest(url: &str) -> Result<(Manifest, Vec<u8>), UpdateError> {
+    let bytes = fetch(url, MAX_MANIFEST_BYTES).await?;
+    let signature = fetch(&format!("{url}.sig"), SIGNATURE_LIMIT).await?;
+    let manifest = verify_manifest(&PublicKey::new(RELEASE_PUBLIC_KEY), &bytes, &signature)?;
+    Ok((manifest, bytes))
+}
+
+/// GET of `url` through an HTTPS-only client that follows no redirects, reading at most `limit` bytes.
+async fn fetch(url: &str, limit: u64) -> Result<Vec<u8>, UpdateError> {
+    require_https(url)?;
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(FETCH_TIMEOUT)
+        .build()
+        .map_err(|_| UpdateError::Io("http client".to_owned()))?;
+    let mut resp = client.get(url).send().await.map_err(|_| UpdateError::Io("request failed".to_owned()))?;
+    ensure_same_host(url, resp.url().as_str())?;
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|_| UpdateError::Io("read failed".to_owned()))? {
+        if body.len() as u64 + chunk.len() as u64 > limit {
+            return Err(UpdateError::TooLarge { limit });
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+/// Maps an update error to a status. Messages never carry key material.
+fn update_error(err: UpdateError) -> HttpError {
+    match err {
+        UpdateError::Io(_) => HttpError::internal(),
+        UpdateError::NotNewer { .. } => HttpError::new(ErrorCode::Conflict, err.to_string()),
+        other => HttpError::new(ErrorCode::BadRequest, other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use ed25519_compact::{KeyPair, Seed};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn fetch_refuses_plain_http_before_any_connection() {
+        let err = fetch("http://127.0.0.1:9/manifest.json", 1024).await.unwrap_err();
+        assert_eq!(err, UpdateError::InsecureUrl);
+    }
+
+    #[test]
+    fn a_tampered_manifest_is_refused() {
+        let pair = KeyPair::from_seed(Seed::new([7u8; 32]));
+        let manifest =
+            br#"{"version":"9.0.0","artifact_url":"https://example.invalid/a","sha256":"00","size":1}"#;
+        let signature = pair.sk.sign(manifest, None);
+        let mut tampered = manifest.to_vec();
+        tampered[12] ^= 0x01;
+        let key = pair.pk;
+        assert!(verify_manifest(&key, manifest, signature.as_ref()).is_ok());
+        assert_eq!(
+            verify_manifest(&key, &tampered, signature.as_ref()).unwrap_err(),
+            UpdateError::BadSignature
+        );
+    }
+
+    #[test]
+    fn the_placeholder_release_key_fails_closed() {
+        let manifest =
+            br#"{"version":"9.0.0","artifact_url":"https://example.invalid/a","sha256":"00","size":1}"#;
+        let key = PublicKey::new(RELEASE_PUBLIC_KEY);
+        assert!(verify_manifest(&key, manifest, &[0u8; 64]).is_err());
+    }
+}

@@ -161,6 +161,7 @@ mod tests {
             projects: vec![],
             settings: dirigent_types::Settings::default(),
             runs: vec![],
+            browser_session: String::new(),
         });
         state
     }

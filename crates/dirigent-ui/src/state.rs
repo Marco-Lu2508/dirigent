@@ -413,6 +413,7 @@ mod tests {
             projects: vec![],
             settings: dirigent_types::Settings::default(),
             runs: vec![],
+            browser_session: String::new(),
         });
         state
     }
@@ -750,6 +751,7 @@ mod tests {
             projects: vec![project("p1")],
             settings: settings.clone(),
             runs: vec![run("r1", "p1")],
+            browser_session: String::new(),
         });
         assert_eq!(state.projects.len(), 1);
         assert_eq!(state.settings, settings);

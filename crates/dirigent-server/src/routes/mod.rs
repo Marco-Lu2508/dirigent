@@ -6,6 +6,7 @@ mod backup;
 pub mod browser;
 pub mod canvas;
 pub mod capabilities;
+mod custom_css;
 pub mod desktop;
 mod desktop_input;
 mod docs;
@@ -29,6 +30,7 @@ pub(crate) fn router() -> Router<AppState> {
         .merge(browser::router())
         .merge(canvas::router())
         .merge(capabilities::router())
+        .merge(custom_css::router())
         .merge(desktop::router())
         .merge(desktop_input::router())
         .merge(docs::router())

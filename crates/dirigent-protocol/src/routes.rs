@@ -106,6 +106,11 @@ pub const CLI_ASK: &str = "/api/v1/cli/ask";
 pub const APPEARANCE: &str = "/api/v1/appearance";
 /// `POST`: upload a wallpaper image (P5 PFL8). Response: the stored wallpaper id.
 pub const WALLPAPERS: &str = "/api/v1/wallpapers";
+/// `PUT`: store a custom stylesheet (P5 PFL8b). Body: the CSS text, at most 64 KiB, sanitised before storage. Response:
+/// `{"id": ...}`, the server-made id.
+pub const CUSTOM_CSS: &str = "/api/v1/custom-css";
+/// `GET`: the stored, sanitised stylesheet as `text/css`. `{id}` is the id `PUT` returned (P5 PFL8b).
+pub const CUSTOM_CSS_ITEM: &str = "/api/v1/custom-css/{id}";
 /// `GET`: the preview of one document (P5 PFP0). Response: `DocPreview`. `{id}` is the document id.
 pub const DOC_PREVIEW: &str = "/api/v1/docs/{id}/preview";
 /// `GET`: the raw bytes of one document, served with the sandboxed headers of the files service (P5 PFP0).
@@ -334,6 +339,8 @@ pub const ALL: &[&str] = &[
     CLI_ASK,
     APPEARANCE,
     WALLPAPERS,
+    CUSTOM_CSS,
+    CUSTOM_CSS_ITEM,
     BROWSER_TABS,
     BROWSER_TAB_ACTION,
     BROWSER_TAB_CLOSE,
@@ -423,7 +430,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 260);
+        assert_eq!(ALL.len(), 262);
     }
 
     /// The forge, usage and CLI routes of P4 (PI0): each is versioned and listed in `ALL`.

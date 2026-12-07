@@ -281,3 +281,49 @@ where
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
+mod tests {
+    use axum::http::HeaderValue;
+
+    use super::*;
+
+    fn session() -> AuthSession {
+        AuthSession {
+            token_hash: "hash".to_owned(),
+            csrf_token: "csrf-secret".to_owned(),
+            created_at_ms: 1,
+            expires_at_ms: 2,
+            last_seen_ms: 1,
+        }
+    }
+
+    fn headers(csrf: Option<&str>) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        if let Some(value) = csrf {
+            map.insert(CSRF_HEADER, HeaderValue::from_str(value).unwrap());
+        }
+        map
+    }
+
+    /// The handlers check the CSRF token again after the session guard: `caller` and `require_user` (the approve and
+    /// reject gate) refuse a missing, empty or wrong token with 403, and accept the right one. The route test cannot
+    /// see this check alone, because the guard in front of the route refuses the same requests first.
+    #[test]
+    fn caller_and_require_user_check_the_csrf_token_themselves() {
+        let auth = session();
+        for bad in [None, Some(""), Some("wrong")] {
+            let h = headers(bad);
+            assert_eq!(caller(&h, &auth).unwrap_err().status, StatusCode::FORBIDDEN, "caller with {bad:?}");
+            assert_eq!(
+                require_user(&h, &auth).unwrap_err().status,
+                StatusCode::FORBIDDEN,
+                "require_user with {bad:?}"
+            );
+        }
+        let ok = headers(Some("csrf-secret"));
+        assert!(matches!(caller(&ok, &auth), Ok(Actor::User(_))));
+        assert!(matches!(require_user(&ok, &auth), Ok(Actor::User(_))));
+    }
+}

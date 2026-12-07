@@ -42,6 +42,8 @@ pub struct Seams {
     pub resolver: Option<Arc<dyn Resolver>>,
     /// Seams of the orchestration services (spawner, clock, merge port, container engine).
     pub orch: crate::orch_state::OrchSeams,
+    /// Seams of the desktop service (gate, Xvfb program and directories, frame source).
+    pub desktop: crate::routes::desktop::DesktopSeams,
 }
 
 /// Shared state of the server, cloned into every handler and middleware: a cheap handle to [`AppParts`].
@@ -112,6 +114,8 @@ pub struct AppParts {
     /// The orchestration services (halt, delegations, tasks), or `None` when the saved halt could not be read; the
     /// orchestration routes then answer 503.
     pub orch: Option<Arc<crate::orch_state::OrchState>>,
+    /// The computer-use service: the sandbox gate and the virtual desktop. Stopped by the binary.
+    pub desktop: Arc<dirigent_desktop::Supervisor>,
 }
 
 impl AppState {
@@ -327,6 +331,7 @@ impl AppState {
             &read_agents,
             seams.orch,
         );
+        let desktop = crate::routes::desktop::build(seams.desktop, &hub);
         let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,
@@ -353,6 +358,7 @@ impl AppState {
             capabilities: Arc::new(capabilities),
             agents: read_agents,
             orch,
+            desktop,
         });
         if let Some(orch) = &parts.orch {
             orch.attach(&parts);

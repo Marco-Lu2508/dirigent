@@ -95,6 +95,24 @@ impl EventHub {
         self.publish_envelope(Envelope::Scoped { owner: owner.to_owned(), event })
     }
 
+    /// Publishes a bulky live-only event (a desktop frame): subscribers get `event` under the next sequence number,
+    /// but the replay ring keeps the small `stand_in` under the same number, so ten thousand pictures never sit in
+    /// memory and a reconnect never replays stale ones. Nothing is queued when no connection listens.
+    pub fn publish_transient(&self, event: GlobalEvent, stand_in: GlobalEvent) -> Option<u64> {
+        if self.live.receiver_count() == 0 {
+            return None;
+        }
+        let mut inner = self.lock();
+        inner.last_seq += 1;
+        let seq = inner.last_seq;
+        inner.ring.push_back((seq, Envelope::Global(stand_in)));
+        if inner.ring.len() > RING_CAPACITY {
+            inner.ring.pop_front();
+        }
+        let _ = self.live.send((seq, Envelope::Global(event)));
+        Some(seq)
+    }
+
     fn publish_envelope(&self, event: Envelope) -> u64 {
         let mut inner = self.lock();
         inner.last_seq += 1;

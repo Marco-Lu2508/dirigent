@@ -228,6 +228,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let terminals = Arc::clone(&state.terminals);
     let sched = state.sched.clone();
     let orch = state.orch.clone();
+    let desktop = Arc::clone(&state.desktop);
     let app = build_app(state);
     let listener =
         tokio::net::TcpListener::bind(listen).await.with_context(|| format!("cannot listen on {listen}"))?;
@@ -249,6 +250,8 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     }
     // Stop every terminal's process group, so no shell outlives the server.
     terminals.shutdown_all().await;
+    // Stop the virtual desktop: its Xvfb process group must not outlive the server.
+    desktop.stop().await;
     served
 }
 

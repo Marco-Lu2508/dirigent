@@ -21,6 +21,7 @@ sandbox = ["dirigent-drivers/sandbox"]
 dirigent-acp.workspace = true
 dirigent-browser.workspace = true
 dirigent-catalog.workspace = true
+dirigent-desktop.workspace = true
 dirigent-types.workspace = true
 dirigent-backup.workspace = true
 dirigent-update.workspace = true

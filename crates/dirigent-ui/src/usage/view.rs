@@ -100,8 +100,9 @@ fn Heatmap(ctx: Ctx) -> impl IntoView {
                 <div class="usage-heatmap" role="group" aria-label="Tokens per day">
                     {cells.iter().map(|cell| {
                         let label = heatmap::alt_text(cell);
+                        let aria = label.clone();
                         let level = format!("usage-level-{}", cell.level);
-                        view! { <span class=format!("usage-cell {level}") role="img" aria-label=label.clone()>
+                        view! { <span class=format!("usage-cell {level}") role="img" aria-label=aria>
                             <span class="visually-hidden">{label}</span>
                         </span> }
                     }).collect_view()}

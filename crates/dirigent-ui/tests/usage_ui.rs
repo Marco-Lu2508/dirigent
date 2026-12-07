@@ -113,15 +113,15 @@ fn server_cells_of_one_day_are_summed_and_overflow_is_refused() {
 
 #[test]
 fn money_boundaries_and_refusal() {
-    assert_eq!(table::format_micros(0).as_deref(), Some("$0.000000"));
-    assert_eq!(table::format_micros(999_999).as_deref(), Some("$0.999999"));
-    assert_eq!(table::format_micros(1_000_000).as_deref(), Some("$1.000000"));
-    assert_eq!(table::format_micros(-5), None);
+    assert_eq!(breakdown::format_micros(0).as_deref(), Some("$0.000000"));
+    assert_eq!(breakdown::format_micros(999_999).as_deref(), Some("$0.999999"));
+    assert_eq!(breakdown::format_micros(1_000_000).as_deref(), Some("$1.000000"));
+    assert_eq!(breakdown::format_micros(-5), None);
 }
 
 #[test]
 fn mixed_total_marks_unknown_costs() {
-    assert_eq!(table::total_text(&[Some(2_000_000), None]), "$2.000000 (some costs unknown)");
+    assert_eq!(breakdown::total_text(&[Some(2_000_000), None]), "$2.000000 (some costs unknown)");
 }
 
 #[test]
@@ -134,11 +134,11 @@ fn cache_hit_rate_is_integer_percent() {
 #[test]
 fn breakdown_sorts_unknown_costs_last() {
     let mut rows = vec![
-        table::Row { label: "a".into(), tokens: 1, cost: None, sessions: 1 },
-        table::Row { label: "b".into(), tokens: 1, cost: Some(5), sessions: 1 },
+        breakdown::Row { label: "a".into(), tokens: 1, cost: None, sessions: 1 },
+        breakdown::Row { label: "b".into(), tokens: 1, cost: Some(5), sessions: 1 },
     ];
-    table::sort_rows(&mut rows, table::SortBy::Cost, true);
-    assert!(rows.last().map(|r| r.cost.is_none()).unwrap_or(false));
+    breakdown::sort_rows(&mut rows, breakdown::SortBy::Cost, true);
+    assert!(rows.last().is_some_and(|r| r.cost.is_none()));
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! State of the usage pane (P4 PI25): the last fetched views and the revision the server announced. `apply` folds a
 //! `UsageEvent` into it; a newer revision marks the views stale so the pane refetches them. Pure, tested natively.
+#![allow(dead_code)] // `is_stale` is read by the refetch loop of the UI wiring follow-up
 
 use dirigent_types::{HeatmapCell, UsageBucket, UsageEvent, UsageGroup, UsageSummary};
 

@@ -1,5 +1,8 @@
 //! Virtualised session table (P4 PI25, ARCHITECTURE section 5): computes the visible row window from the scroll position,
 //! the viewport and the overscan. Only that window is rendered. Pure, tested natively.
+//!
+//! Not rendered yet: the pane has no per-session table, so these functions are exercised by tests only (UI wiring follow-up).
+#![allow(dead_code)]
 
 /// Rows rendered above and below the viewport.
 pub const OVERSCAN: usize = 5;

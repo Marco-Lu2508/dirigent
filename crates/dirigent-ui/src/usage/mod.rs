@@ -14,6 +14,7 @@ pub use state::{UsageState, apply};
 use dirigent_protocol::api::UsageBreakdownResponse;
 use dirigent_protocol::routes;
 use dirigent_types::{UsageGroup, UsageQuery, UsageSummary};
+use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use self::state::REQUEST_FAILED;

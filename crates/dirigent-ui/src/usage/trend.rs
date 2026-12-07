@@ -83,7 +83,7 @@ mod tests {
 
     #[test]
     fn plot_of_empty_or_all_zero_stays_on_baseline() {
-        assert!(plot(&[], 100, 50).is_empty());
+        assert_eq!(plot(&[], 100, 50).len(), 0);
         let p = plot(&[Point { index: 0, tokens: 0 }], 100, 50);
         assert_eq!(p[0].y, 50);
     }

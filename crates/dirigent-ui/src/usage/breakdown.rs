@@ -1,6 +1,7 @@
 //! Cost formatting and breakdown tables (P4 PI25). Costs are integer micro-dollars and are formatted without floats.
 //! An unknown cost is shown as `unknown`, never as zero; a total that mixes known and unknown costs shows the known sum
 //! and a marker. Pure: no DOM, tested natively.
+#![allow(dead_code)] // the sort and total helpers are used by the pane once the table lands (UI wiring follow-up)
 
 use dirigent_types::UsageBucket;
 
@@ -158,7 +159,7 @@ mod tests {
     fn total_mixing_known_and_unknown_marks_it() {
         assert_eq!(total_text(&[Some(1_500_000), None]), "$1.500000 (some costs unknown)");
         assert_eq!(total_text(&[Some(1), Some(2)]), "$0.000003");
-        assert_eq!(total_text(&[None, None]), format!("{UNKNOWN}"));
+        assert_eq!(total_text(&[None, None]), UNKNOWN);
     }
 
     #[test]

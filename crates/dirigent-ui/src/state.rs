@@ -634,6 +634,7 @@ mod tests {
             ended_at_ms: None,
             exit_code: None,
             output_len: 0,
+            terminal_id: None,
         }
     }
 

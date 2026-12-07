@@ -118,6 +118,27 @@ fn conversation_bodies_round_trip() {
     });
     round_trip(&ScriptRef { project_id: ProjectId::new("p1"), script_id: "sc1".into() });
     round_trip(&ScriptRunRef { run_id: "r1".into() });
+    let run = |terminal_id: Option<dirigent_types::TerminalId>| dirigent_types::ScriptRun {
+        id: "r1".into(),
+        project_id: ProjectId::new("p1"),
+        script_id: "sc1".into(),
+        name: "test".into(),
+        status: dirigent_types::ScriptRunStatus::Running,
+        started_at_ms: 1,
+        ended_at_ms: None,
+        exit_code: None,
+        output_len: 0,
+        terminal_id,
+    };
+    let with_terminal = ScriptOutputResponse {
+        run: run(Some(dirigent_types::TerminalId::new("t1"))),
+        offset: 0,
+        text: String::new(),
+    };
+    round_trip(&with_terminal);
+    assert!(serde_json::to_string(&with_terminal).unwrap().contains(r#""terminal_id":"t1""#));
+    let without = ScriptOutputResponse { run: run(None), offset: 0, text: String::new() };
+    assert!(!serde_json::to_string(&without).unwrap().contains("terminal_id"));
     round_trip(&ScriptOutputRequest { run_id: "r1".into(), since: 40 });
     round_trip(&SettingsUpdateRequest { patch: serde_json::json!({"appearance": {"theme": "dark"}}) });
     round_trip(&SetControlRequest {

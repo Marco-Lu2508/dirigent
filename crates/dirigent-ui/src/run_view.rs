@@ -209,6 +209,7 @@ mod tests {
             ended_at_ms: ended,
             exit_code: exit,
             output_len: 0,
+            terminal_id: None,
         }
     }
 

@@ -1,0 +1,11 @@
+{
+  "id": "r1",
+  "project_id": "p1",
+  "script_id": "sc1",
+  "name": "test",
+  "status": "failed",
+  "started_at_ms": 1700000000000,
+  "ended_at_ms": 1700000000500,
+  "exit_code": -1,
+  "output_len": 0
+}

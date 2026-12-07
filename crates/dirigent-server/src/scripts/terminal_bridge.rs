@@ -6,9 +6,10 @@
 //!   closed. Then `Stopped` when a stop was requested, `Succeeded` for exit code 0, and `Failed` otherwise. A run whose
 //!   terminal cannot be created is recorded at once as `Failed`, without a terminal.
 //! - Who owns the terminal: the server. The terminal is created under the reserved chat session [`script_session`]
-//!   (`script-<project id>`) and registered with the owner marker [`SCRIPT_OWNER`]. No paired client can attach, write,
-//!   resize or close it through the terminal routes: those answer 404, as for a foreign terminal. Only the script routes
-//!   act on it, through this module.
+//!   (`script-<project id>`) and registered with the owner marker [`SCRIPT_OWNER`]. A paired client may READ it (the
+//!   stream and the snapshot, `TerminalService::lookup_read`) so the run shows in a terminal tab, but it cannot write,
+//!   resize, close, extract from or list it: those answer 404, as for a foreign terminal. Only the script routes act
+//!   on it, through this module.
 //! - Command, cwd and env: the command is the argument of `/bin/sh -c` (or of `docker exec` for a sandboxed project),
 //!   never a shell string built here. The cwd is the project root through the terminal manager's cwd guard; the
 //!   environment goes through its scrubbing, as for every terminal (TERM2). A sandboxed run starts only when the route
@@ -24,8 +25,10 @@
 //! - Restart: none. A new start creates a new terminal and a new run id.
 //! - Unchanged: the run history of each project (`KEEP_ENDED`), the exit code stored with the script, the stop button,
 //!   and the output of finished runs, which stays in memory until the run is pruned.
-//! - Deviations from the plan text, kept on purpose: the terminal id is held in the runner's `Run` and not on the wire
-//!   `ScriptRun`, and the `Output` events come from the raw tap, not from the frames.
+//! - The terminal id is on the wire `ScriptRun` (`terminal_id`), set from the start. A terminal is closed 3 s after a
+//!   stop request and collected by the reaper after the idle grace, so the id can outlive its terminal: the stream and
+//!   snapshot then answer 404.
+//! - Deviation from the plan text, kept on purpose: the `Output` events come from the raw tap, not from the frames.
 
 use std::path::PathBuf;
 use std::sync::Arc;

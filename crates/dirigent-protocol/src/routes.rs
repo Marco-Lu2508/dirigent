@@ -19,6 +19,7 @@ mod media;
 mod orch;
 mod p4;
 mod push;
+mod sched;
 mod term;
 
 pub use admin::*;
@@ -34,6 +35,7 @@ pub use media::*;
 pub use orch::*;
 pub use p4::*;
 pub use push::*;
+pub use sched::*;
 pub use term::*;
 
 /// `GET`: liveness probe, no authentication. Returns `ok`.
@@ -376,6 +378,23 @@ mod tests {
         UPDATE_ROLLBACK,
         SCAFFOLD_CREATE,
         SCAFFOLD_TEMPLATES,
+        AUTOMATIONS,
+        AUTOMATIONS,
+        AUTOMATION,
+        AUTOMATION,
+        AUTOMATION_PAUSE,
+        AUTOMATION_RESUME,
+        AUTOMATION_RUN,
+        AUTOMATION_RUNS,
+        AUTOMATION_PREVIEW,
+        SCHEDULES,
+        PERSONAL,
+        PERSONAL,
+        PERSONAL_CREATE,
+        PERSONAL_AGENT,
+        PERSONAL_HANDOFF,
+        PERSONAL_COMPACT,
+        PERSONAL_TIMELINE,
     ];
 
     /// Paths that serve two methods (list and create, get and close, query and clear, the chat collections, the
@@ -389,6 +408,9 @@ mod tests {
         "/api/v1/quick-messages/{id}",
         "/api/v1/sessions/{id}/shares",
         "/api/v1/tasks",
+        "/api/v1/automations",
+        "/api/v1/automations/{id}",
+        "/api/v1/personal",
     ];
 
     #[test]
@@ -401,7 +423,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 243);
+        assert_eq!(ALL.len(), 260);
     }
 
     /// The forge, usage and CLI routes of P4 (PI0): each is versioned and listed in `ALL`.
@@ -547,6 +569,17 @@ mod tests {
             assert!(route.starts_with("/api/v1/"), "unversioned P4 route {route}");
             assert!(ALL.contains(&route), "P4 route missing from ALL: {route}");
         }
+    }
+
+    /// The automation, schedule and personal routes of P3 (`CS15a`): listed in `ALL`, and the paths that serve two
+    /// methods are listed twice like the other shared paths.
+    #[test]
+    fn sched_routes_are_listed_in_all() {
+        for route in [AUTOMATIONS, AUTOMATION, AUTOMATION_PREVIEW, SCHEDULES, PERSONAL, PERSONAL_TIMELINE] {
+            assert!(ALL.contains(&route), "sched route missing from ALL: {route}");
+        }
+        assert_eq!(ALL.iter().filter(|r| **r == AUTOMATIONS).count(), 2);
+        assert_eq!(ALL.iter().filter(|r| **r == PERSONAL).count(), 2);
     }
 
     #[test]

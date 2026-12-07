@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "id": "e-1",
+      "agentId": "pa-1",
+      "seq": 1,
+      "kind": "hand_off",
+      "body": "Handed to session sess-9.",
+      "createdAtMs": 1767225600000
+    }
+  ],
+  "nextCursor": null
+}

@@ -112,6 +112,8 @@ pub struct AppParts {
     /// The orchestration services (halt, delegations, tasks), or `None` when the saved halt could not be read; the
     /// orchestration routes then answer 503.
     pub orch: Option<Arc<crate::orch_state::OrchState>>,
+    /// The realtime companion relay: provider connector, clock and the one-relay-per-session slots (P5 PFM5).
+    pub realtime: crate::realtime::RealtimeRuntime,
 }
 
 impl AppState {
@@ -353,6 +355,7 @@ impl AppState {
             capabilities: Arc::new(capabilities),
             agents: read_agents,
             orch,
+            realtime: crate::realtime::RealtimeRuntime::default(),
         });
         if let Some(orch) = &parts.orch {
             orch.attach(&parts);

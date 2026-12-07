@@ -46,6 +46,7 @@ ammonia.workspace = true
 ed25519-compact.workspace = true
 anyhow.workspace = true
 argon2.workspace = true
+async-trait.workspace = true
 axum.workspace = true
 base64.workspace = true
 clap.workspace = true

@@ -48,6 +48,8 @@ pub enum AuditAction {
     Interrupted,
     /// A delegation was stopped by the user, the parent session, a budget or the halt.
     Stopped,
+    /// A tool of the voice companion ran (P5 PFM5); the payload names the tool and carries `source = "voice"`.
+    VoiceTool,
 }
 
 /// Handle on the audit log of a [`Store`]. Obtain it with [`Store::orch_audit`].

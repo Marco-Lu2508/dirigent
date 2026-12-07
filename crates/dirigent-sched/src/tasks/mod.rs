@@ -14,6 +14,7 @@ pub mod review;
 mod runner;
 pub mod service;
 pub mod state;
+mod voice;
 mod watch;
 
 pub use git_port::{GitPort, RealGit};

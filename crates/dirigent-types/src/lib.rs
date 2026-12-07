@@ -121,8 +121,8 @@ pub use layout::{Axis, LayoutNode, LayoutState, PanelId};
 pub use logs::{LogEntry, LogEvent, LogLevel};
 pub use mcp::{McpError, McpScanHit, McpServer, McpTransport, RegistryHit, SecretRef, valid_env_key};
 pub use media::{
-    DesktopEvent, DesktopSettings, RealtimeClientFrame, RealtimeServerFrame, TranscriptResult, VoiceEvent,
-    VoiceProvider, VoiceSettings,
+    DesktopEvent, DesktopSettings, RealtimeClientFrame, RealtimeServerFrame, RealtimeSettings,
+    TranscriptResult, VoiceEvent, VoiceProvider, VoiceSettings,
 };
 pub use merge::{
     ChunkChoice, ChunkKind, Composed, ConflictFile, ConflictKind, ConflictList, ConflictModel, ConflictSide,

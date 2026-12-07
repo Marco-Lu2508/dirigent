@@ -21,7 +21,6 @@ const KNOWN_UNSERVED: &[(&str, &str)] = &[
     ("/api/v1/desktop/start", "real gap: computer use (PFM1) has no handler yet"),
     ("/api/v1/desktop/stop", "real gap: computer use (PFM1) has no handler yet"),
     ("/api/v1/desktop/input", "real gap: computer use (PFM1) has no handler yet"),
-    ("/api/v1/voice/realtime", "real gap: realtime companion WebSocket (PFM5) has no handler yet"),
 ];
 
 /// The methods the audit tries, in order.

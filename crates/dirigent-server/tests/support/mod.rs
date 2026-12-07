@@ -17,6 +17,7 @@ pub mod orch_agent;
 pub mod orch_fake;
 pub mod orch_fixture;
 pub mod orch_rig;
+pub mod realtime;
 pub mod sim_clock;
 pub mod ws;
 

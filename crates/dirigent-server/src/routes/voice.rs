@@ -165,7 +165,7 @@ fn keyed_providers(state: &AppState) -> Vec<VoiceProvider> {
 }
 
 /// The key of one remote provider, or `None` when none is stored or the store is unavailable.
-fn stored_key(state: &AppState, provider: VoiceProvider) -> Option<ApiKey> {
+pub(crate) fn stored_key(state: &AppState, provider: VoiceProvider) -> Option<ApiKey> {
     let secrets = state.forge.secrets().ok()?;
     let name = match provider {
         VoiceProvider::OpenAi => "openai",

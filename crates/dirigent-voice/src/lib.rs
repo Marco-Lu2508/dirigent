@@ -10,6 +10,7 @@ pub mod groq;
 pub mod local;
 pub mod model;
 pub mod openai;
+pub mod realtime;
 pub mod remote;
 pub mod transcriber;
 

@@ -48,6 +48,7 @@ mod push_hook;
 mod push_routes;
 pub mod queue;
 mod quick_message_routes;
+pub mod realtime;
 pub mod resume;
 pub mod routes;
 mod schedules_api;

@@ -13,6 +13,7 @@ pub mod auth;
 pub mod browser;
 pub mod catalog;
 pub mod cli;
+pub mod cli_routes;
 pub mod commands;
 pub mod config;
 pub mod error;

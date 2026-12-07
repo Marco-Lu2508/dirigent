@@ -18,6 +18,8 @@ pub enum TaskAction {
     Reject,
     /// Answer the question the agent asked.
     Answer,
+    /// Re-queue a task the global halt stopped, after the halt is released (user only; the server checks).
+    Release,
 }
 
 /// The actions a card in `state` offers.
@@ -28,6 +30,7 @@ pub fn actions_for(state: TaskState) -> Vec<TaskAction> {
         TaskState::Running => vec![TaskAction::Diff],
         TaskState::NeedsInput => vec![TaskAction::Answer],
         TaskState::Review => vec![TaskAction::Diff, TaskAction::Approve, TaskAction::Reject],
+        TaskState::Halted => vec![TaskAction::Release],
         _ => Vec::new(),
     }
 }
@@ -83,5 +86,24 @@ pub fn card_view(task: &TaskSummary, used_micro: Option<u64>) -> CardView {
         column: column_of(task.state),
         budget: budget_text(used_micro),
         actions: actions_for(task.state),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn halted_offers_release_and_nothing_else() {
+        assert_eq!(actions_for(TaskState::Halted), vec![TaskAction::Release]);
+    }
+
+    #[test]
+    fn other_states_do_not_offer_release() {
+        for state in
+            [TaskState::Draft, TaskState::Running, TaskState::Review, TaskState::Failed, TaskState::Queued]
+        {
+            assert!(!actions_for(state).contains(&TaskAction::Release), "{state:?}");
+        }
     }
 }

@@ -29,12 +29,32 @@ use crate::sessions::blocking;
 
 type Out = Result<Response, OrchHttpError>;
 
-/// The three review routes.
+/// The review routes, and the release of a halted task.
 pub(crate) fn router() -> Router<AppState> {
     Router::new()
         .route(routes::TASK_APPROVE, post(approve))
         .route(routes::TASK_REJECT, post(reject))
         .route(routes::TASK_ANSWER, post(answer))
+        .route(routes::TASK_RELEASE, post(release))
+}
+
+/// `POST /api/v1/tasks/{id}/release`: re-queues a task the halt stopped. `423 halted` while the halt is engaged, `409`
+/// unless the task is `halted`. The run is not started here: the user starts it with `TASK_RUN`. The user only.
+async fn release(
+    State(state): State<AppState>,
+    Extension(auth): Extension<AuthSession>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Out {
+    let actor = require_user(&headers, &auth)?;
+    let task = task_id(&id)?;
+    let route = format!("{}#{id}", routes::TASK_RELEASE);
+    once(&state, &auth, &headers, &route, &body, || async {
+        orch(&state)?.tasks.release(&task, actor)?;
+        Ok(Reply::no_content())
+    })
+    .await
 }
 
 fn task_id(text: &str) -> Result<TaskId, OrchHttpError> {

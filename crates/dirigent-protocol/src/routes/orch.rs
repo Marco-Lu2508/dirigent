@@ -26,6 +26,9 @@ pub const TASK_REJECT: &str = "/api/v1/tasks/{id}/reject";
 /// Answer a question a task's agent asked. Path `{id}` is the task. Body: [`crate::api::QuestionAnswerRequest`].
 /// Response: [`crate::api::Ack`].
 pub const TASK_ANSWER: &str = "/api/v1/tasks/{id}/answer";
+/// Release a task that the global halt stopped, so it is queued again (user only). Path `{id}` is the task. Body:
+/// empty object. Response: 204, no body. The run does not start by itself: `TASK_RUN` starts it.
+pub const TASK_RELEASE: &str = "/api/v1/tasks/{id}/release";
 /// Engage or release the global halt (admin only). Body: [`crate::api::OrchHaltRequest`]. Response: [`crate::api::Ack`].
 pub const ORCH_HALT: &str = "/api/v1/orch/halt";
 
@@ -44,12 +47,13 @@ mod tests {
         TASK_APPROVE,
         TASK_REJECT,
         TASK_ANSWER,
+        TASK_RELEASE,
         ORCH_HALT,
     ];
 
     #[test]
     fn orch_routes_live_under_the_api_namespace() {
-        assert_eq!(ORCH.len(), 10);
+        assert_eq!(ORCH.len(), 11);
         for route in ORCH {
             assert!(route.starts_with("/api/v1/"), "orchestration route outside the API: {route}");
         }

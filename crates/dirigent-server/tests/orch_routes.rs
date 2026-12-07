@@ -142,6 +142,7 @@ async fn t08_unauthenticated_is_401_and_the_budget_applies() {
         routes::TASK_APPROVE,
         routes::TASK_REJECT,
         routes::TASK_ANSWER,
+        routes::TASK_RELEASE,
         routes::ORCH_HALT,
     ];
     for route in all {

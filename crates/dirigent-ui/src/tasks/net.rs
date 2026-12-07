@@ -107,6 +107,26 @@ pub async fn approve_task(
     post_keyed(&task_path(routes::TASK_APPROVE, task), csrf, key, &serde_json::json!({})).await
 }
 
+/// Releases a halted task (user only). The server answers 204 with no body.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] on transport failure or a non-2xx status (`423` while the halt is engaged).
+pub async fn release_task(csrf: &str, key: &str, task: &TaskId) -> Result<(), CommandError> {
+    let request = Request::post(&task_path(routes::TASK_RELEASE, task))
+        .credentials(RequestCredentials::Include)
+        .header(CSRF_HEADER, csrf)
+        .header(IDEMPOTENCY_HEADER, key)
+        .json(&serde_json::json!({}))
+        .map_err(|_| transport())?;
+    let response = request.send().await.map_err(|_| transport())?;
+    if response.ok() {
+        Ok(())
+    } else {
+        Err(CommandError { status: response.status(), message: TASK_FAILED.to_owned() })
+    }
+}
+
 /// Rejects a task (user only). The server answers 204 with no body.
 ///
 /// # Errors

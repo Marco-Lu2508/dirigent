@@ -173,6 +173,12 @@ fn PairForm(ctx: Ctx) -> impl IntoView {
 
 #[component]
 fn Workspace(ctx: Ctx) -> impl IntoView {
+    // `ctx.state` is one signal, so reading `s.panel` inside the closure below re-ran it on EVERY state change and rebuilt
+    // the whole panel: a pane that loads data on mount (Usage, Admin skills) then changed the state, which rebuilt the
+    // panel, which loaded again: 40 to 300 requests per second in a real browser, ending in a disposed-signal panic.
+    // The memo only notifies when the panel itself changes.
+    let panel_memo = Memo::new(move |_| ctx.state.with(|s| s.panel));
+    let panel = move || panel_memo.get();
     view! {
         <div class="layout">
             // The left column of the two-column grid: the session list, with the roster below it.
@@ -183,7 +189,7 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
             <div class="main-column">
                 <Nav ctx=ctx />
                 <section class="main" aria-label="Session">
-                    {move || match ctx.state.with(|s| s.panel) {
+                    {move || match panel() {
                         Panel::Sessions => view! {
                             <SessionControls ctx=ctx />
                             <ForkBanner ctx=ctx />

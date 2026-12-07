@@ -131,8 +131,12 @@ pub fn default_agent(agents: &[AgentInfo]) -> Option<AgentId> {
 pub fn AdminPage(ctx: Ctx) -> impl IntoView {
     let agent = RwSignal::new(None::<AgentId>);
     let tab = RwSignal::new(Tab::Skills);
-    let agents = move || ctx.state.get().agents;
-    let chosen = move || agent.get().or_else(|| default_agent(&agents()));
+    // The agent list is read through `with`, and the chosen id through a memo: reading `ctx.state.get()` whole made the
+    // page below depend on the entire app state, so every event (each log line, including the warning one failed admin
+    // request produces) rebuilt the page, which sent the request again: a loop of 40 requests per second in a browser.
+    let agents = move || ctx.state.with(|state| state.agents.clone());
+    let chosen_memo = Memo::new(move |_| agent.get().or_else(|| ctx.state.with(|state| default_agent(&state.agents))));
+    let chosen = move || chosen_memo.get();
 
     view! {
         <section class="admin" aria-label="Admin">

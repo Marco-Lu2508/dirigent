@@ -5,3 +5,10 @@ release = true
 
 [watch]
 ignore = ["dist"]
+
+# The server's CSP has no 'unsafe-inline' for scripts, and trunk writes its loader as an inline script. This hook moves
+# the loader into a same-origin file after the build (and fails the build if trunk's output ever changes shape).
+[[hooks]]
+stage = "post_build"
+command = "python3"
+command_arguments = ["hooks/externalise-loader.py"]

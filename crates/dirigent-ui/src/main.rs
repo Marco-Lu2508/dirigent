@@ -75,5 +75,10 @@ mod voice;
 mod windowing;
 
 fn main() {
+    // A panic in the browser ends as a bare `RuntimeError: unreachable` with no message. The hook writes the message and
+    // the source location to the console first, so a user's bug report says where it broke.
+    std::panic::set_hook(Box::new(|info| {
+        web_sys::console::error_1(&format!("dirigent-ui panic: {info}").into());
+    }));
     leptos::mount::mount_to_body(app::App);
 }

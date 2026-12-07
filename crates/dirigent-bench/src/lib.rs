@@ -6,6 +6,7 @@
 pub mod budget;
 pub mod cases;
 pub mod cold_start;
+pub mod desktop_bench;
 pub mod diff_render;
 pub mod editor;
 pub mod git_server;

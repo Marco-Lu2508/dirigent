@@ -20,6 +20,7 @@ axum.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 clap.workspace = true
+dirigent-desktop.workspace = true
 dirigent-diff.workspace = true
 dirigent-docs.workspace = true
 dirigent-editor.workspace = true

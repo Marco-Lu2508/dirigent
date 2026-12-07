@@ -186,6 +186,11 @@ fn test3_interrupted_run_is_not_replayed() {
     let (state, _) = run_row(&f.path, &run_id);
     assert_eq!(state, "running", "the stopped run is left running until its lease ends");
 
+    // A tick while the lease (60 s) is still live must leave the run alone: only an expired lease is swept.
+    let early = rt.block_on(sched.tick(at(30)));
+    assert_eq!(early.swept, 0, "a live lease is not swept");
+    assert_eq!(run_row(&f.path, &run_id).0, "running", "the run with a live lease stays running");
+
     let restart = rt.block_on(sched.tick(at(120)));
     assert_eq!(restart.swept, 1, "the expired lease is swept");
     assert_eq!(restart.errors, Vec::<String>::new());

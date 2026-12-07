@@ -1,0 +1,13 @@
+{
+  "theme":   "dark",
+  "mcpServers": {
+    "docs": {
+      "command": "/opt/tools/docs-server",
+      "args": ["--stdio", "--root", "/srv/docs"],
+      "env": {"API_TOKEN": "secret://docs_token", "PLAIN_VALUE": "not-a-reference"}
+    },
+    "search": { "url": "https://mcp.example.test/search" }
+  },
+  "zeta": [1, 2,   3],
+  "note": "keep \"me\" } exactly"
+}

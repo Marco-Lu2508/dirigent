@@ -1,6 +1,8 @@
 //! MCP server wire types (P4 PB17). A server entry names how to start a Model Context Protocol server and which secrets
 //! it needs. Secret values never appear here: an entry carries only `secret://` references, resolved at spawn time.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// The prefix every secret reference starts with.
@@ -20,6 +22,7 @@ pub enum McpTransport {
         /// Absolute path of the program; no shell is involved.
         command: String,
         /// Arguments, one per entry.
+        #[serde(default)]
         args: Vec<String>,
         /// Working directory; `None` uses the project root.
         cwd: Option<String>,
@@ -29,6 +32,18 @@ pub enum McpTransport {
         /// The endpoint URL.
         url: String,
     },
+}
+
+/// Whether `key` is a usable environment variable name: `[A-Za-z_][A-Za-z0-9_]{0,63}`.
+#[must_use]
+pub fn valid_env_key(key: &str) -> bool {
+    let bytes = key.as_bytes();
+    let Some((first, rest)) = bytes.split_first() else {
+        return false;
+    };
+    bytes.len() <= 64
+        && (first.is_ascii_alphabetic() || *first == b'_')
+        && rest.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_')
 }
 
 /// A reference to a secret held in the secret store, written as `secret://<name>`.
@@ -64,12 +79,14 @@ pub struct McpServer {
     pub name: String,
     /// How to reach the server.
     pub transport: McpTransport,
-    /// Secrets passed to the server as environment variables, by reference only.
-    pub env_refs: Vec<SecretRef>,
+    /// Secrets passed to the server as environment variables, by reference only: the variable name maps to the
+    /// `secret://name` reference whose value the variable gets at spawn time.
+    #[serde(default)]
+    pub env_refs: BTreeMap<String, SecretRef>,
 }
 
 impl McpServer {
-    /// Checks the name and every secret reference.
+    /// Checks the name, every environment variable name and every secret reference.
     ///
     /// # Errors
     ///
@@ -80,7 +97,12 @@ impl McpServer {
         if !name_ok {
             return Err(McpError("mcp server name: 1 to 64 characters of a-z, 0-9 and '-'".to_owned()));
         }
-        for reference in &self.env_refs {
+        for (key, reference) in &self.env_refs {
+            if !valid_env_key(key) {
+                return Err(McpError(
+                    "env_refs: a variable name must match [A-Za-z_][A-Za-z0-9_]{0,63}".to_owned(),
+                ));
+            }
             reference.validate()?;
         }
         Ok(())

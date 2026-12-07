@@ -119,7 +119,7 @@ pub use ids::{
 };
 pub use layout::{Axis, LayoutNode, LayoutState, PanelId};
 pub use logs::{LogEntry, LogEvent, LogLevel};
-pub use mcp::{McpError, McpScanHit, McpServer, McpTransport, RegistryHit, SecretRef};
+pub use mcp::{McpError, McpScanHit, McpServer, McpTransport, RegistryHit, SecretRef, valid_env_key};
 pub use media::{
     DesktopEvent, DesktopSettings, RealtimeClientFrame, RealtimeServerFrame, TranscriptResult, VoiceEvent,
     VoiceProvider, VoiceSettings,

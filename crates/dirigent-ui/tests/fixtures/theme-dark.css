@@ -1,0 +1,17 @@
+[data-theme="dark"] {
+  --bg: #0f1115;
+  --surface: #171a21;
+  --border: #687084;
+  --text: #e6e8ee;
+  --muted: #9aa3b2;
+  --accent: #7aa2f7;
+  --danger: #f7768e;
+  --ok: #9ece6a;
+  --tok-comment: #6b7385;
+  --tok-string: #9ece6a;
+  --tok-keyword: #bb9af7;
+  --tok-number: #ff9e64;
+  --tok-function: #7aa2f7;
+  --tok-type: #2ac3de;
+  --motion: 0.2s;
+}

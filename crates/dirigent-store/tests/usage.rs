@@ -70,7 +70,7 @@ fn migration_applies_to_empty_db_and_to_a_v3_db() {
     drop(Store::open(&empty).expect("open empty"));
     let conn = raw(&empty);
     assert!(table_exists(&conn, "usage_daily"));
-    assert_eq!(schema_version(&conn), 11);
+    assert_eq!(schema_version(&conn), 12);
     drop(conn);
 
     let v3_dir = tempfile::tempdir().expect("tempdir");
@@ -87,7 +87,7 @@ fn migration_applies_to_empty_db_and_to_a_v3_db() {
     drop(Store::open(&v3).expect("upgrade from v3"));
     let conn = raw(&v3);
     assert!(table_exists(&conn, "usage_daily"));
-    assert_eq!(schema_version(&conn), 11);
+    assert_eq!(schema_version(&conn), 12);
 }
 
 #[test]

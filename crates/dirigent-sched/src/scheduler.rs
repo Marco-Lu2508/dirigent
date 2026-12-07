@@ -18,6 +18,7 @@ use crate::SchedError;
 use crate::cron;
 use crate::crud::AutomationPage;
 use crate::runner;
+use crate::source::PickupTick;
 use crate::store::AutomationStore;
 
 /// The source of "now" for the facade. Tests inject a manual clock.
@@ -49,6 +50,7 @@ pub struct Scheduler {
     drivers: Vec<Arc<dyn AgentDriver>>,
     owner: String,
     lease: Duration,
+    pickup: Option<Arc<dyn PickupTick>>,
     running: Mutex<Option<Running>>,
 }
 
@@ -74,8 +76,16 @@ impl Scheduler {
             drivers,
             owner: owner.into(),
             lease,
+            pickup: None,
             running: Mutex::new(None),
         })
+    }
+
+    /// Sets the task pickup that every tick of the runner loop runs (CO9). Call it before [`Scheduler::start`].
+    #[must_use]
+    pub fn with_pickup(mut self, pickup: Arc<dyn PickupTick>) -> Self {
+        self.pickup = Some(pickup);
+        self
     }
 
     /// Creates an automation. See [`AutomationStore::create`].
@@ -185,7 +195,12 @@ impl Scheduler {
     }
 
     fn runner(&self) -> runner::Scheduler {
-        runner::Scheduler::new(self.store.clone(), self.drivers.clone(), self.owner.clone(), self.lease)
+        let runner =
+            runner::Scheduler::new(self.store.clone(), self.drivers.clone(), self.owner.clone(), self.lease);
+        match &self.pickup {
+            Some(pickup) => runner.with_pickup(Arc::clone(pickup)),
+            None => runner,
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<Running>> {

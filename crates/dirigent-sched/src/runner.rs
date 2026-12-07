@@ -19,6 +19,7 @@ use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
 use crate::SchedError;
+use crate::source::{PickupReport, PickupTick};
 use crate::store::{AutomationStore, Fire};
 
 /// Identifier of a run row.
@@ -70,6 +71,8 @@ pub struct TickReport {
     pub runs: Vec<RunTask>,
     /// Store failures of the sweep or the claim, as text. The tick carries on after them.
     pub errors: Vec<String>,
+    /// What the task pickup did in this tick; `None` when no pickup is set (CO9).
+    pub pickup: Option<PickupReport>,
 }
 
 /// Fires automations: claims due ones on each tick and runs them through the drivers.
@@ -78,6 +81,7 @@ pub struct Scheduler {
     drivers: Vec<Arc<dyn AgentDriver>>,
     owner: String,
     lease: Duration,
+    pickup: Option<Arc<dyn PickupTick>>,
 }
 
 impl Scheduler {
@@ -91,7 +95,14 @@ impl Scheduler {
         owner: impl Into<String>,
         lease: Duration,
     ) -> Self {
-        Self { store, drivers, owner: owner.into(), lease }
+        Self { store, drivers, owner: owner.into(), lease, pickup: None }
+    }
+
+    /// Sets the task pickup that every tick runs after the automations (CO9). It asks only the projects that opted in.
+    #[must_use]
+    pub fn with_pickup(mut self, pickup: Arc<dyn PickupTick>) -> Self {
+        self.pickup = Some(pickup);
+        self
     }
 
     /// Sweeps interrupted runs, claims every automation due at `now` and spawns one task per fire.
@@ -106,6 +117,9 @@ impl Scheduler {
         match self.store.claim_due(now, &self.owner, self.lease).await {
             Ok(fires) => report.runs = fires.into_iter().map(|fire| self.spawn_fire(fire, now)).collect(),
             Err(err) => report.errors.push(err.to_string()),
+        }
+        if let Some(pickup) = &self.pickup {
+            report.pickup = Some(pickup.tick().await);
         }
         report
     }

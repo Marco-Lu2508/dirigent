@@ -11,8 +11,8 @@ use crate::error::StoreError;
 use crate::sessions::snake;
 use crate::store::Store;
 
-/// What a new task is made of. The prompt is never stored: only its hash, as for every task (the agent text stays out of
-/// the database rows that are not the prompt itself).
+/// What a new task is made of. A task made from a forge item has no prompt text: the column `prompt` keeps its default
+/// (the empty string), so `run` refuses it until a prompt exists. Only the prompt hash is a field here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewTask {
     /// The project the task belongs to; the caller checks that it exists.

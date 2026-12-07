@@ -7,8 +7,12 @@ use std::collections::HashMap;
 use dirigent_types::{TermSnapshot, TerminalEvent, TerminalId, TerminalInfo, TerminalState};
 
 use super::mirror::{ApplyOutcome, Mirror};
-use super::stream::{StreamEvent, StreamState};
+use super::stream::{Phase, StreamEvent, StreamState};
 use super::tabs::Tabs;
+
+/// Grid size of a terminal that is opened before its first snapshot (the snapshot then sets the real size).
+const DEFAULT_COLS: u16 = 80;
+const DEFAULT_ROWS: u16 = 24;
 
 /// What the browser knows about one terminal.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +84,17 @@ impl TerminalsState {
         entry.stream.apply(StreamEvent::Snapshot { seq });
         self.needs_snapshot.retain(|pending| pending != id);
         true
+    }
+
+    /// Opens the terminal of a script run as a read-only tab titled `title` and makes it active. Returns `true` when
+    /// its stream has not been started yet, so the caller starts it; `false` when it only switched to the open tab.
+    pub fn open_script(&mut self, id: TerminalId, title: String) -> bool {
+        // A lifecycle event may have announced the terminal already; the stream is what has not started yet.
+        let entry =
+            self.entries.entry(id.clone()).or_insert_with(|| TermEntry::new(DEFAULT_COLS, DEFAULT_ROWS));
+        let fresh = entry.stream.phase == Phase::Idle;
+        self.tabs.add_script(id, title);
+        fresh
     }
 
     /// Takes the terminals whose snapshot must be fetched.

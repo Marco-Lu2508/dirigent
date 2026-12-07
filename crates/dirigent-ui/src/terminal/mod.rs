@@ -18,11 +18,14 @@ mod pane;
 pub mod pointer;
 pub mod queue;
 pub mod resize;
+pub mod script;
 pub mod state;
 pub mod stream;
 pub mod tabs;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_script;
 #[cfg(test)]
 mod tests_wiring;
 pub mod wire;
@@ -97,10 +100,15 @@ fn TabBar(ctx: Ctx) -> impl IntoView {
                 tabs()
                     .into_iter()
                     .map(|tab| {
+                        let script = !tab.kind.writable();
                         let is_active = current.as_ref() == Some(&tab.id);
                         let id = tab.id.clone();
                         let close_id = tab.id.clone();
-                        let close_label = format!("Close {}", tab.title);
+                        let close_label = if script {
+                            format!("Hide {}", tab.title)
+                        } else {
+                            format!("Close {}", tab.title)
+                        };
                         view! {
                             <span class="terminal-tab-wrap">
                                 <button
@@ -138,7 +146,9 @@ fn TabBar(ctx: Ctx) -> impl IntoView {
 #[component]
 fn AttachBar(ctx: Ctx, selection: RwSignal<Option<Selection>>, notice: RwSignal<String>) -> impl IntoView {
     let attached = RwSignal::new(false);
-    let has_selection = move || selection.with(Option::is_some);
+    // A script terminal cannot be extracted from (the server answers 404): the button stays disabled there.
+    let can_attach = move || ctx.state.with(|s| s.terminals.tabs.active_writable());
+    let has_selection = move || can_attach() && selection.with(Option::is_some);
     view! {
         <div class="terminal-actions">
             <button

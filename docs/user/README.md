@@ -15,4 +15,6 @@ Dirigent, not for the developer building it.
 - [Agents](agents.md): the agent catalog, installs, pins and updates, offline and seed directories, sign-in, and the
   `dirigent agents` command.
 - [Git](git.md): the Git panel's tabs, staging, commits, branches, stash, worktrees, log, and what is not in this release.
+- [Orchestration](orchestration.md): delegation to child sessions, agent-started sessions, tasks with review, ask-user
+  policies, and the halt.
 - [Diff and merge](diff-and-merge.md): split and inline diffs, word and whitespace options, truncated and binary files, and the merge editor.

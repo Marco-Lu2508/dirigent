@@ -322,6 +322,7 @@ impl AppState {
             &config,
             &store,
             git.runner(),
+            &settings,
             sandbox.clone(),
             &read_agents,
             seams.orch,

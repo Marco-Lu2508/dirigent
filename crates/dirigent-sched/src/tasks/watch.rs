@@ -8,7 +8,8 @@ use std::sync::Arc;
 use dirigent_drivers::ask::Clock;
 use dirigent_store::orch::AuditAction;
 use dirigent_types::{
-    Actor, SessionEventKind, SessionId, SessionState, StopReason as TurnStop, TaskId, TaskRunId, TaskState,
+    Actor, QuestionId, SessionEventKind, SessionId, SessionState, StopReason as TurnStop, TaskId, TaskRunId,
+    TaskState, TranscriptItem,
 };
 use serde_json::json;
 use tokio::sync::mpsc;
@@ -51,6 +52,9 @@ pub(super) async fn watch<G: GitPort, S: SessionSpawner, C: Clock>(
                 }
                 last_stop = Some(stop_reason);
             }
+            SessionEventKind::ItemAdded(TranscriptItem::Question(request)) => {
+                asked(&inner, &ctx, &request.id);
+            }
             SessionEventKind::StateChanged(SessionState::Failed { .. }) => {
                 break Ending::Failed("session_failed");
             }
@@ -69,6 +73,30 @@ pub(super) async fn watch<G: GitPort, S: SessionSpawner, C: Clock>(
     };
     conclude(&inner, &ctx, ending).await;
     lock(&inner.watchers).remove(&ctx.run);
+}
+
+/// Longest question id the audit entry keeps; the id comes from the agent.
+const MAX_ID_CHARS: usize = 64;
+
+/// The agent asked a question during the run: `running -> needs_input`, audited as `asked` with the task and the
+/// (cut) question id, never the question text. A task that is not `running` (already waiting, halted) is left alone.
+fn asked<G: GitPort, S: SessionSpawner, C: Clock>(
+    inner: &Inner<G, S, C>,
+    ctx: &RunCtx,
+    question: &QuestionId,
+) {
+    if !matches!(inner.store.orch().task_row(&ctx.task), Ok(Some(row)) if row.state == TaskState::Running) {
+        return;
+    }
+    match inner.advance(&ctx.task, TaskState::Running, TaskEvent::AskDialog) {
+        Ok(Some(_)) => {
+            let id: String = question.as_str().chars().take(MAX_ID_CHARS).collect();
+            let payload = json!({ "task": ctx.task.as_str(), "question": id });
+            inner.audit(Actor::System, AuditAction::Asked, ctx.task.as_str(), &payload);
+        }
+        Ok(None) => {}
+        Err(error) => tracing::warn!(task = ctx.task.as_str(), %error, "the question was not recorded"),
+    }
 }
 
 /// The ending once the session is idle or closed after a turn; `None` while it never finished one.

@@ -83,6 +83,7 @@ dirigent-git = { workspace = true, features = ["testkit"] }
 tokio = { workspace = true, features = ["test-util"] }
 http-body-util.workspace = true
 reqwest.workspace = true
+rusqlite.workspace = true
 tempfile.workspace = true
 tokio-tungstenite.workspace = true
 

@@ -25,6 +25,8 @@ use dirigent_bench::wasm;
 #[command(name = "dirigent-bench", version, about = "Measure the P0 performance budgets")]
 #[allow(clippy::struct_excessive_bools, reason = "independent command-line switches")]
 struct Args {
+    /// Run one named case instead of the full P0 suite (for example `docs_preview`).
+    case: Option<String>,
     /// Release server binary. Defaults to `dirigent` in the cargo target directory.
     #[arg(long, env = "DIRIGENT_BENCH_SERVER_BIN")]
     server_bin: Option<PathBuf>,
@@ -97,6 +99,9 @@ impl Plan {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
+    if let Some(name) = args.case.as_deref() {
+        return run_case(name);
+    }
     let base = if args.smoke { Plan::SMOKE } else { Plan::FULL };
     let plan = Plan { history_sessions: args.history_sessions.unwrap_or(base.history_sessions), ..base };
     let report = run_all(&args, plan).await?;
@@ -121,6 +126,22 @@ async fn main() -> anyhow::Result<()> {
         Ok(())
     } else {
         std::process::exit(1);
+    }
+}
+
+/// Runs one named case and prints its report. Exits 1 when the case fails its budget.
+fn run_case(name: &str) -> anyhow::Result<()> {
+    match name {
+        "docs_preview" => {
+            let outcome = dirigent_bench::cases::docs_preview::run()?;
+            print!("{}", dirigent_bench::cases::docs_preview::render(&outcome));
+            if outcome.pass() {
+                Ok(())
+            } else {
+                std::process::exit(1);
+            }
+        }
+        other => anyhow::bail!("unknown case `{other}` (known: docs_preview)"),
     }
 }
 

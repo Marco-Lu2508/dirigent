@@ -1607,6 +1607,7 @@ dependencies = [
  "axum",
  "clap",
  "dirigent-diff",
+ "dirigent-docs",
  "dirigent-drivers",
  "dirigent-editor",
  "dirigent-git",
@@ -1625,6 +1626,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "uuid",
+ "zip",
 ]
 
 [[package]]

@@ -4,6 +4,7 @@
 //! run with `bench/baseline.json` and exits 1 on a budget failure or a regression above 10 %.
 
 pub mod budget;
+pub mod cases;
 pub mod cold_start;
 pub mod diff_render;
 pub mod editor;

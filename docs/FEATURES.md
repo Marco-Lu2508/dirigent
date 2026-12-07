@@ -124,26 +124,26 @@ catalogs. Desktop notifications become Web Push.
 
 ## 12. Documents and research (`DOC`)
 
-| ID | Feature | Origin | Phase | Done when |
-|---|---|---|---|---|
-| DOC-01 | **Office documents** with live previews; PDF viewer beside the conversation | C | P5 | DOCX, XLSX, PPTX and PDF preview without leaving the app |
-| DOC-02 | **Research skills** usable by any agent | C | P5 | Skills install per agent through CAP-03 |
+| ID | Feature | Origin | Phase | Done when | Status |
+|---|---|---|---|---|---|
+| DOC-01 | **Office documents** with live previews; PDF viewer beside the conversation | C | P5 | DOCX, XLSX, PPTX and PDF preview without leaving the app | Documented |
+| DOC-02 | **Research skills** usable by any agent | C | P5 | Skills install per agent through CAP-03 | Documented |
 
 ## 13. Platform (`PLAT`)
 
-| ID | Feature | Origin | Phase | Done when |
-|---|---|---|---|---|
-| PLAT-01 | **Distribution**: one static binary and one Docker image; configurable bind address; optional TLS; works behind a reverse proxy | C, N | P0 | `docker run` plus a browser gives a working instance in under a minute |
-| PLAT-02 | **Authentication**: access token with pairing, optional password, HttpOnly session cookies, CSRF protection, rate limits | C, N | P0 | Unauthenticated requests get no data; the security test suite passes |
-| PLAT-03 | **Web Push notifications** when a turn ends or an agent needs input | N | P3 | Notifications arrive with the tab closed |
-| PLAT-04 | **CLI** for scripts and CI: prompt an agent, stream replies or JSON events, attach to a running server | C | P4 | `git diff \| dirigent ask -a codex "review this"` works |
-| PLAT-05 | **Backup and sync**: encrypted backups (age), configuration sync through a file or WebDAV | C | P5 | A restore on a fresh instance reproduces settings, projects and tasks |
-| PLAT-06 | **Settings**: general, appearance, agents, model providers per agent, version control, browser, computer use, collaboration, shortcuts, web service, system, logs | C | P1 to P5 | Every setting is server-side state, never browser-only |
-| PLAT-07 | **Internationalisation**: English, German, Spanish, French, Portuguese, Japanese, Korean, Simplified and Traditional Chinese, Arabic (RTL) | C | P5 | No hard-coded UI strings; RTL layout passes visual checks |
-| PLAT-08 | **Theming**: light, dark, system and 12 themes, token-level recolouring, wallpapers, corner radius, chat width, custom CSS, text size, reduced motion | C, G | P5 | Every theme passes contrast checks |
-| PLAT-09 | **Logs and diagnostics** viewer | C | P2 | Logs are searchable and never contain secrets |
-| PLAT-10 | **Project boot**: scaffold a new project visually with a live preview | C | P5 | A scaffolded project builds and previews |
-| PLAT-11 | **Updates**: self-update of the server and version pinning of agents | C | P5 | A failed update rolls back automatically |
+| ID | Feature | Origin | Phase | Done when | Status |
+|---|---|---|---|---|---|
+| PLAT-01 | **Distribution**: one static binary and one Docker image; configurable bind address; optional TLS; works behind a reverse proxy | C, N | P0 | `docker run` plus a browser gives a working instance in under a minute |  |
+| PLAT-02 | **Authentication**: access token with pairing, optional password, HttpOnly session cookies, CSRF protection, rate limits | C, N | P0 | Unauthenticated requests get no data; the security test suite passes |  |
+| PLAT-03 | **Web Push notifications** when a turn ends or an agent needs input | N | P3 | Notifications arrive with the tab closed |  |
+| PLAT-04 | **CLI** for scripts and CI: prompt an agent, stream replies or JSON events, attach to a running server | C | P4 | `git diff \| dirigent ask -a codex "review this"` works |  |
+| PLAT-05 | **Backup and sync**: encrypted backups (age), configuration sync through a file or WebDAV | C | P5 | A restore on a fresh instance reproduces settings, projects and tasks | Documented |
+| PLAT-06 | **Settings**: general, appearance, agents, model providers per agent, version control, browser, computer use, collaboration, shortcuts, web service, system, logs | C | P1 to P5 | Every setting is server-side state, never browser-only |  |
+| PLAT-07 | **Internationalisation**: English, German, Spanish, French, Portuguese, Japanese, Korean, Simplified and Traditional Chinese, Arabic (RTL) | C | P5 | No hard-coded UI strings; RTL layout passes visual checks |  |
+| PLAT-08 | **Theming**: light, dark, system and 12 themes, token-level recolouring, wallpapers, corner radius, chat width, custom CSS, text size, reduced motion | C, G | P5 | Every theme passes contrast checks |  |
+| PLAT-09 | **Logs and diagnostics** viewer | C | P2 | Logs are searchable and never contain secrets |  |
+| PLAT-10 | **Project boot**: scaffold a new project visually with a live preview | C | P5 | A scaffolded project builds and previews | Documented |
+| PLAT-11 | **Updates**: self-update of the server and version pinning of agents | C | P5 | A failed update rolls back automatically | Documented |
 
 ## 14. Later and optional (`OPT`)
 

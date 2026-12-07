@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::AppState;
 use crate::error::HttpError;
 
-/// Body of `POST /api/scaffold`.
+/// Body of `POST /api/v1/scaffold`.
 #[derive(Debug, Deserialize)]
 struct CreateBody {
     /// Template identifier, for example `web-static`.
@@ -25,7 +25,7 @@ struct CreateBody {
     parent_dir: String,
 }
 
-/// Response of `POST /api/scaffold`.
+/// Response of `POST /api/v1/scaffold`.
 #[derive(Debug, Serialize)]
 struct CreatedBody {
     /// Canonical path of the new project directory.
@@ -51,13 +51,13 @@ fn map_error(err: &ScaffoldError) -> HttpError {
     }
 }
 
-/// `GET /api/scaffold/templates`: the bundled templates, sorted by identifier.
+/// `GET /api/v1/scaffold/templates`: the bundled templates, sorted by identifier.
 async fn list() -> Result<Json<Vec<ScaffoldTemplate>>, HttpError> {
     let items = dirigent_scaffold::list_templates(&templates_root()).map_err(|err| map_error(&err))?;
     Ok(Json(items))
 }
 
-/// `POST /api/scaffold`: create a project under `parent_dir` inside the workspace root.
+/// `POST /api/v1/scaffold`: create a project under `parent_dir` inside the workspace root.
 async fn create(
     State(state): State<AppState>,
     Json(body): Json<CreateBody>,
@@ -72,5 +72,7 @@ async fn create(
 
 /// The routes of this service.
 pub(crate) fn router() -> Router<AppState> {
-    Router::new().route("/api/scaffold/templates", get(list)).route("/api/scaffold", post(create))
+    Router::new()
+        .route(dirigent_protocol::routes::SCAFFOLD_TEMPLATES, get(list))
+        .route(dirigent_protocol::routes::SCAFFOLD_CREATE, post(create))
 }

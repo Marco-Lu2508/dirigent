@@ -297,3 +297,19 @@ async fn ignore_paths_refuses_a_symlinked_gitignore() {
     assert!(matches!(err, GitError::InvalidInput(_)), "got {err:?}");
     assert_eq!(std::fs::read(&target_file).unwrap(), b"keep\n");
 }
+
+/// `discard` re-lists untracked paths itself: a path git does not report as untracked (here an empty directory,
+/// which `git clean -d` would remove) is left alone even when the caller passes it with `include_untracked`.
+#[tokio::test]
+async fn discard_only_cleans_what_git_lists_as_untracked() {
+    let fx = FixtureRepo::new();
+    fx.write_bytes("a.txt", b"base\n");
+    let _ = fx.git(&["add", "-A"]);
+    let _ = fx.git(&["commit", "-q", "-m", "base"]);
+    std::fs::create_dir(fx.root().join("emptydir")).unwrap();
+    fx.write_bytes("u.txt", b"u\n");
+    let repo = open(&fx).await;
+    repo.discard(&strings(&["emptydir", "u.txt"]), true).await.unwrap();
+    assert!(!fx.root().join("u.txt").exists(), "the untracked file is cleaned");
+    assert!(fx.root().join("emptydir").is_dir(), "an empty directory is not an untracked path and must stay");
+}

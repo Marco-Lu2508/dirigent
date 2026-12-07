@@ -7,6 +7,7 @@ pub mod browser;
 pub mod canvas;
 pub mod capabilities;
 pub mod desktop;
+mod desktop_input;
 mod docs;
 pub mod mcp;
 pub mod scaffold;
@@ -29,6 +30,7 @@ pub(crate) fn router() -> Router<AppState> {
         .merge(canvas::router())
         .merge(capabilities::router())
         .merge(desktop::router())
+        .merge(desktop_input::router())
         .merge(docs::router())
         .merge(mcp::router())
         .merge(scaffold::router())

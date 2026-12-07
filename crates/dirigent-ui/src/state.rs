@@ -40,6 +40,8 @@ pub enum Panel {
     Canvas,
     /// The task board: tasks grouped by state, with the draft form.
     Tasks,
+    /// The computer-use pane: the virtual desktop's frames and input (shown only when enabled and sandboxed).
+    Desktop,
 }
 
 /// What the activity badge shows for a session.
@@ -138,6 +140,8 @@ pub struct AppState {
     pub voice: crate::voice::logic::VoiceUi,
     /// The agent catalog, install jobs and roster.
     pub catalog: AgentsState,
+    /// The computer-use pane: the last status and the newest frame.
+    pub desktop: crate::desktop::DesktopState,
     /// History index revision.
     pub history: HistoryState,
     /// Git repository state of the Git panel.
@@ -363,7 +367,7 @@ impl AppState {
             GlobalEvent::Search { search_id, event } => {
                 crate::search::apply_event(&mut self.content_search, search_id, event);
             }
-            GlobalEvent::Desktop(_) => {}
+            GlobalEvent::Desktop(event) => crate::desktop::apply_event(&mut self.desktop, event),
             GlobalEvent::Voice(event) => self.voice.apply(event),
         }
         Action::None

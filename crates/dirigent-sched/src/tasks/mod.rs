@@ -9,6 +9,7 @@ pub mod git_port;
 pub mod merge_port;
 pub mod meter;
 pub mod paths;
+mod release;
 mod repair;
 pub mod review;
 mod runner;

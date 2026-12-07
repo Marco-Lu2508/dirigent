@@ -68,6 +68,22 @@ fn attribute_change_splits_runs() {
     assert_eq!(runs[1], run(3, " plain", Color::Default));
 }
 
+/// Test 7 (mutation TERM4): an attribute change WITHOUT a colour change must split the run too. Bold alone keeps the
+/// colours equal, so a merge that compares only `fg` and `bg` (ignoring the flags) folds `bold` into `plain `.
+#[test]
+fn flags_only_change_splits_runs() {
+    let mut e = emu(20, 5);
+    e.feed(b"plain \x1b[1mbold\x1b[0m");
+    let frame = build_frame(1, &mut e);
+    let runs = &frame.rows[0].runs;
+    assert_eq!(runs.len(), 2, "bold alone must start a new run: {runs:?}");
+    assert_eq!(runs[0].text, "plain ");
+    assert_eq!(runs[0].flags, 0);
+    assert_eq!(runs[1].text, "bold");
+    assert_ne!(runs[1].flags, 0, "the bold run must carry its flag");
+    assert_eq!((runs[0].fg, runs[1].fg), (Color::Default, Color::Default));
+}
+
 /// A snapshot reads the full visible grid, the cursor and the scrollback length, and keeps the damage intact.
 #[test]
 fn snapshot_reads_full_grid_without_resetting_damage() {

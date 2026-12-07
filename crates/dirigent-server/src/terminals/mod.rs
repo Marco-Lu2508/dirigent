@@ -3,6 +3,11 @@
 //! Ownership has two layers. The manager checks the chat session of every terminal. This module also records the
 //! paired client (the token digest of its session cookie) that created the terminal, so a second paired client
 //! cannot read or write it. Both mismatches answer 404, so terminal ids are not probeable.
+//!
+//! One exception, read only: a script terminal (owner [`SCRIPT_OWNER`]) may be watched through the stream and the
+//! snapshot by every paired client, because the run view shows script runs in a terminal tab. Every caller of those
+//! two routes has passed the session guard (cookie, Origin), as for all other routes; an unpaired caller gets 401.
+//! Input, resize, close, info, extract and the list stay owner-only, so a script terminal answers 404 to them.
 
 mod api;
 mod program;
@@ -142,6 +147,16 @@ impl TerminalService {
     fn lookup(&self, token: &str, id: &TerminalId) -> Result<SessionId, TermError> {
         match self.owners().get(id) {
             Some(owner) if owner.token == token => Ok(owner.session.clone()),
+            _ => Err(TermError::NotFound),
+        }
+    }
+
+    /// The chat session of a terminal that `token` may READ: one it owns, or a script terminal ([`SCRIPT_OWNER`]),
+    /// which every paired client of this server may watch. Used by the stream and the snapshot only; writing,
+    /// resizing, closing and extracting keep [`Self::lookup`], so a script terminal answers 404 to them.
+    fn lookup_read(&self, token: &str, id: &TerminalId) -> Result<SessionId, TermError> {
+        match self.owners().get(id) {
+            Some(owner) if owner.token == token || owner.token == SCRIPT_OWNER => Ok(owner.session.clone()),
             _ => Err(TermError::NotFound),
         }
     }

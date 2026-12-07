@@ -38,7 +38,7 @@ enum TermMessage {
     Frame(TermFrame),
 }
 
-/// Upgrades to the terminal stream of one owned terminal.
+/// Upgrades to the terminal stream of one terminal the caller may read: an owned one or a script terminal.
 pub(crate) async fn upgrade(
     State(state): State<AppState>,
     Extension(auth): Extension<AuthSession>,
@@ -47,7 +47,7 @@ pub(crate) async fn upgrade(
     ws: WebSocketUpgrade,
 ) -> Result<Response, HttpError> {
     let id = TerminalId::new(raw);
-    let session = state.terminals.lookup(&auth.token_hash, &id).map_err(map_err)?;
+    let session = state.terminals.lookup_read(&auth.token_hash, &id).map_err(map_err)?;
     state.terminals.manager().info(&session, &id).map_err(map_err)?;
     Ok(ws.on_upgrade(move |socket| run(state, session, id, query.since, socket)))
 }

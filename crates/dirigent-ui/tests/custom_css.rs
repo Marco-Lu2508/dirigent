@@ -1,14 +1,8 @@
-//! PFL8 acceptance tests: the custom CSS sanitiser (P5 look, D10). The sanitiser is included by path, as the PFL6 tests
-//! include the theme modules: it is pure and runs natively.
+//! PFL8 acceptance tests: the custom CSS sanitiser (P5 look, D10). The sanitiser lives in `dirigent-types::custom_css` (shared with the server).
 #![allow(dead_code)]
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-#[path = "../src/theme/sanitise.rs"]
-mod sanitise;
-#[path = "../src/theme/sanitise_grammar.rs"]
-mod sanitise_grammar;
-
-use sanitise::{SanitiseError, sanitise};
+use dirigent_types::custom_css::{SanitiseError, sanitise};
 
 /// Acceptance 1: a plain rule is kept, written under the scope class.
 #[test]

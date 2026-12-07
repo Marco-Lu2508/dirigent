@@ -1,5 +1,3 @@
-//! Not mounted in the UI yet: the settings pane that calls these is a later step, so the items are unused in the bin.
-#![allow(dead_code)]
 //! Custom CSS sanitiser (P5 look, PFL8, D10). The input is untrusted CSS pasted from the web.
 //!
 //! The sanitiser first refuses any input that contains a forbidden construct as a raw token (escapes, comments,
@@ -8,7 +6,7 @@
 //! `sanitise_grammar.rs`, and writes the output again from the parse tree. Nothing reaches the output unless it was
 //! parsed and accepted, and every accepted selector is written under [`SCOPE_CLASS`].
 
-use super::sanitise_grammar::{PROPERTIES, VALUE_MAX, parse_selector, parse_value};
+use super::grammar::{PROPERTIES, VALUE_MAX, parse_selector, parse_value};
 
 /// The class every accepted rule is written under; the UI puts it on the page root so custom rules cannot reach the
 /// application chrome outside it.

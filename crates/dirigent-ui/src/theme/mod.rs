@@ -5,8 +5,6 @@
 pub mod catalog;
 pub mod css;
 pub mod motion;
-pub mod sanitise;
-mod sanitise_grammar;
 pub mod text_scale;
 pub mod wallpaper;
 

@@ -17,6 +17,8 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
 clap.workspace = true
 dirigent-diff.workspace = true
 dirigent-docs.workspace = true
@@ -25,6 +27,7 @@ dirigent-drivers.workspace = true
 dirigent-git = { workspace = true, features = ["testkit"] }
 dirigent-history.workspace = true
 dirigent-protocol.workspace = true
+dirigent-sched.workspace = true
 dirigent-server.workspace = true
 dirigent-store.workspace = true
 dirigent-types.workspace = true

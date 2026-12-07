@@ -2,3 +2,4 @@
 //! budgets; the full P0 suite stays in `main.rs`. Run one case with `cargo run -p dirigent-bench -- <case>`.
 
 pub mod docs_preview;
+pub mod sched;

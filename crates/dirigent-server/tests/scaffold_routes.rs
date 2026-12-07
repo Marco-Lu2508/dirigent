@@ -30,7 +30,8 @@ async fn old_scaffold_paths_are_not_served() {
 async fn paired_client_lists_the_bundled_templates() {
     let server = TestServer::start().await;
     let client = Client::pair(&server).await;
-    let resp = client.http.get(format!("{}{}", client.base, routes::SCAFFOLD_TEMPLATES)).send().await.unwrap();
+    let resp =
+        client.http.get(format!("{}{}", client.base, routes::SCAFFOLD_TEMPLATES)).send().await.unwrap();
     assert_eq!(resp.status(), 200);
     let body: serde_json::Value = resp.json().await.unwrap();
     assert!(body.as_array().is_some_and(|items| !items.is_empty()), "{body}");

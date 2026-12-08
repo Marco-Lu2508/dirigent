@@ -160,15 +160,39 @@ fn inherited_env() -> Vec<(&'static str, OsString)> {
     ENV_ALLOW.iter().filter_map(|key| std::env::var_os(key).map(|value| (*key, value))).collect()
 }
 
-/// False when the kernel forbids unprivileged user namespaces, the case that needs `--no-sandbox`.
+/// False when the kernel, `AppArmor` or container seccomp forbids unprivileged user namespaces, the case that needs
+/// `--no-sandbox`.
 fn user_namespaces_available() -> bool {
-    if !Path::new("/proc/self/ns/user").exists() {
+    let status = fs::read_to_string("/proc/self/status").ok();
+    user_namespaces_allowed(
+        Path::new("/proc/self/ns/user").exists(),
+        fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone").ok().as_deref(),
+        fs::read_to_string("/proc/sys/kernel/apparmor_restrict_unprivileged_userns").ok().as_deref(),
+        status.as_deref(),
+    )
+}
+
+/// Pure policy check for [`user_namespaces_available`].
+fn user_namespaces_allowed(
+    has_user_ns: bool,
+    unprivileged_clone: Option<&str>,
+    apparmor_restrict: Option<&str>,
+    proc_status: Option<&str>,
+) -> bool {
+    if !has_user_ns {
         return false;
     }
-    match fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone") {
-        Ok(value) => value.trim() == "1",
-        Err(_) => true,
+    if unprivileged_clone.is_some_and(|v| v.trim() == "0")
+        || apparmor_restrict.is_some_and(|v| v.trim() == "1")
+    {
+        return false;
     }
+    if proc_status
+        .is_some_and(|s| s.lines().any(|line| line.starts_with("Seccomp:") && line.trim_end().ends_with('2')))
+    {
+        return false;
+    }
+    true
 }
 
 /// Kills the process group led by `pid`. A group that already exited is not an error.
@@ -178,5 +202,20 @@ fn kill_group(pid: u32) {
     };
     if let Err(e) = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL) {
         tracing::debug!(error = %e, "kill of the Chromium process group failed");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::user_namespaces_allowed;
+
+    #[test]
+    fn user_namespaces_policy_checks_kernel_apparmor_and_seccomp() {
+        assert!(user_namespaces_allowed(true, Some("1\n"), Some("0\n"), Some("Seccomp:\t0\n")));
+        assert!(user_namespaces_allowed(true, None, None, Some("Seccomp:\t0\n")));
+        assert!(!user_namespaces_allowed(false, Some("1\n"), None, None));
+        assert!(!user_namespaces_allowed(true, Some("0\n"), None, None));
+        assert!(!user_namespaces_allowed(true, Some("1\n"), Some("1\n"), Some("Seccomp:\t0\n")));
+        assert!(!user_namespaces_allowed(true, Some("1\n"), Some("0\n"), Some("Seccomp:\t2\n")));
     }
 }

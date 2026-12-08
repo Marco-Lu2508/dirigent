@@ -31,7 +31,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Cache prime-agent binary
         id: prime-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/dirigent/prime-agent/${{ env.PRIME_AGENT_VERSION }}
           key: prime-agent-${{ env.PRIME_AGENT_VERSION }}-linux-x64

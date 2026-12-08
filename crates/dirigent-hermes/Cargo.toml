@@ -29,7 +29,7 @@ test-seams = ["dirigent-acp/test-seams"]
 
 [dev-dependencies]
 # P1-HMH6: the local `state.db` reader (HI-H16) is checked against the same Hermes projection.
-dirigent-history = { path = "../dirigent-history", version = "1.0.2" }
+dirigent-history = { path = "../dirigent-history", version = "1.0.3" }
 # P1-HMH6: a second connection that holds a write transaction, and damaged copies of the fixture store.
 rusqlite.workspace = true
 tempfile.workspace = true

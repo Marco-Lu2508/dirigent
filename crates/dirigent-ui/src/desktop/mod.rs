@@ -16,7 +16,6 @@ use web_sys::RequestCredentials;
 
 pub use self::frame::{Frame, apply_frame};
 use crate::app::Ctx;
-use crate::state::Panel;
 
 /// What the desktop pane knows: the last status the server reported and the newest frame.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -68,26 +67,6 @@ pub fn apply_event(state: &mut DesktopState, event: &DesktopEvent) {
                 status.height = 0;
             }
         }
-    }
-}
-
-/// The nav tab of the desktop. It also loads the status, so the tab appears on the first load when the server
-/// reports `enabled && sandboxed`.
-pub fn desktop_tab(ctx: Ctx) -> impl IntoView {
-    load_status(ctx);
-    let selected = move || ctx.state.with(|s| s.panel) == Panel::Desktop;
-    let live = move || ctx.state.with(|s| pane_state(s.desktop.status.as_ref())) == PaneState::Live;
-    view! {
-        <Show when=live>
-            <button
-                type="button"
-                class="nav-tab"
-                aria-current=move || if selected() { "page" } else { "false" }
-                on:click=move |_| ctx.state.update(|s| s.panel = Panel::Desktop)
-            >
-                "Desktop"
-            </button>
-        </Show>
     }
 }
 

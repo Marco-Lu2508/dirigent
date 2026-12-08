@@ -3,7 +3,7 @@
 //! The decisions are pure and tested natively: [`decide_action`] maps a key press to an action, [`hint`] and
 //! [`steer_disabled_reason`] give the footer text.
 
-use dirigent_types::{Chord, SessionState, ShortcutError, ShortcutSettings};
+use dirigent_types::{Chord, ProjectId, SessionState, ShortcutError, ShortcutSettings};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
 
@@ -16,6 +16,7 @@ use crate::context::{CompactButton, ContextMeter};
 use crate::controls::ControlsBar;
 use crate::git::WorktreeSwitcher;
 use crate::queue_view::QueueView;
+use crate::wb_state::{WorkbenchState, resolved_draft_agent};
 
 /// What a key press or button asks the composer to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,6 +184,7 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
     // The attachment tray's rows (upload progress); the uploaded ones also sit in `composer.attachments`.
     let attachments = RwSignal::new(Vec::<crate::act_attach::Entry>::new());
 
+    let wb = use_context::<RwSignal<WorkbenchState>>();
     let session = move || {
         ctx.state.with(|s| {
             let id = s.open.as_ref()?;
@@ -190,16 +192,19 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
         })
     };
     let busy = move || session().is_some_and(|state| state.is_busy());
-    let idle = move || matches!(session(), Some(SessionState::Idle));
+    let has_draft_agent =
+        move || wb.is_some_and(|w| w.with(|st| ctx.state.with(|s| resolved_draft_agent(st, s).is_some())));
+    let can_send_idle = move || {
+        session().map_or_else(has_draft_agent, |st| {
+            matches!(st, SessionState::Idle | SessionState::Closed | SessionState::Failed { .. })
+        })
+    };
     let steer_supported = move || {
         ctx.state
             .with(|s| s.open.as_ref().and_then(|id| s.details.get(id)).is_some_and(|d| d.capabilities.steer))
     };
     let attachment_ids = move || {
         ctx.state.with_untracked(|s| s.composer.attachments.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
-    };
-    let paused = move || {
-        ctx.state.with(|s| s.open.as_ref().and_then(|id| s.details.get(id)).is_some_and(|d| d.queue.paused))
     };
 
     // Prefill fills the draft once, when the server asks for it (for example after a fork).
@@ -241,7 +246,19 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
             Err(message) => error.set(Some(message)),
         });
         match action {
-            ComposerAction::Send => act_queue::send(ctx, SendKind::Prompt, body, ids, done),
+            ComposerAction::Send => {
+                if session().is_some() {
+                    act_queue::send(ctx, SendKind::Prompt, body, ids, done);
+                } else if let Some(wb_sig) = wb
+                    && let Some(agent) =
+                        wb_sig.with_untracked(|w| ctx.state.with_untracked(|s| resolved_draft_agent(w, s)))
+                {
+                    let project = wb_sig.with_untracked(|w| w.draft_project.clone());
+                    act_queue::send_draft(ctx, agent.id, project, body, ids, done);
+                } else {
+                    error.set(Some("No available agent selected.".to_owned()));
+                }
+            }
             ComposerAction::Queue => act_queue::send(ctx, SendKind::Queue, body, ids, done),
             ComposerAction::Steer => act_queue::send(ctx, SendKind::Steer, body, ids, done),
             ComposerAction::Cancel => crate::actions::cancel_turn(ctx),
@@ -261,7 +278,7 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
     let on_submit = move |ev: SubmitEvent| {
         ev.prevent_default();
         let ctx_now = current_ctx();
-        if idle() && ctx_now.has_content {
+        if can_send_idle() && ctx_now.has_content {
             run(ComposerAction::Send);
         }
     };
@@ -273,49 +290,118 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
             <QueueView ctx=ctx />
             <AttachmentTray ctx=ctx entries=attachments />
             <ComposerInput text=text on_key=on_key />
-            <p id="composer-hint" class="composer-hint">{move || hint(session().as_ref())}</p>
+            <p id="composer-hint" class="composer-hint">
+                {move || match session() {
+                    None => "Enter sends with the selected agent. Shift+Enter adds a line.",
+                    Some(_) => hint(session().as_ref()),
+                }}
+            </p>
             <Show when=move || error.get().is_some()>
                 <p class="composer-error" role="alert">{move || error.get().unwrap_or_default()}</p>
             </Show>
-            <div class="composer-footer">
+            <ComposerFooter
+                ctx=ctx
+                wb=wb
+                attachments=attachments
+                text=text
+                run=Callback::new(run)
+            />
+        </form>
+    }
+}
+
+#[component]
+fn ComposerFooter(
+    ctx: Ctx,
+    wb: Option<RwSignal<WorkbenchState>>,
+    attachments: RwSignal<Vec<crate::act_attach::Entry>>,
+    text: RwSignal<String>,
+    run: Callback<ComposerAction>,
+) -> impl IntoView {
+    let session = move || {
+        ctx.state.with(|s| {
+            let id = s.open.as_ref()?;
+            s.sessions.iter().find(|info| &info.id == id).map(|info| info.state.clone())
+        })
+    };
+    let busy = move || session().is_some_and(|state| state.is_busy());
+    let steer_supported = move || {
+        ctx.state
+            .with(|s| s.open.as_ref().and_then(|id| s.details.get(id)).is_some_and(|d| d.capabilities.steer))
+    };
+    let attachment_ids = move || {
+        ctx.state.with_untracked(|s| s.composer.attachments.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
+    };
+    let paused = move || {
+        ctx.state.with(|s| s.open.as_ref().and_then(|id| s.details.get(id)).is_some_and(|d| d.queue.paused))
+    };
+    let projects = move || ctx.state.with(|s| s.projects.clone());
+
+    view! {
+        <div class="composer-footer">
             <AttachButton ctx=ctx entries=attachments />
             <crate::voice::button::DictationButton ctx=ctx />
+            <Show when=move || session().is_none()>
+                <select
+                    class="wb-draft-project"
+                    aria-label="Project workspace"
+                    prop:value=move || {
+                        wb.and_then(|w| w.with(|st| st.draft_project.as_ref().map(ToString::to_string)))
+                            .unwrap_or_default()
+                    }
+                    on:change=move |ev| {
+                        let val = event_target_value(&ev);
+                        if let Some(w) = wb {
+                            w.update(|st| st.draft_project = (!val.is_empty()).then(|| ProjectId::new(val)));
+                        }
+                    }
+                >
+                    <option value="">"Chat mode (no project)"</option>
+                    <For
+                        each=projects
+                        key=|p| p.id.clone()
+                        children=move |p| {
+                            let val = p.id.to_string();
+                            view! { <option value=val>{p.name.clone()}</option> }
+                        }
+                    />
+                </select>
+            </Show>
             <ControlsBar ctx=ctx />
             <WorktreeSwitcher ctx=ctx />
             <ContextMeter ctx=ctx />
             <CompactButton ctx=ctx />
-                <div class="composer-actions">
-                    <Show when=busy>
-                        <button type="button" class="btn" on:click=move |_| run(ComposerAction::Queue)>
-                            "Queue"
-                        </button>
-                        <button
-                            type="button"
-                            class="btn"
-                            disabled=move || !steer_supported()
-                            aria-describedby="steer-reason"
-                            on:click=move |_| run(ComposerAction::Steer)
-                        >
-                            "Steer"
-                        </button>
-                        <p id="steer-reason" class="composer-hint">
-                            {move || steer_disabled_reason(steer_supported()).unwrap_or("")}
-                        </p>
-                        <button type="button" class="btn btn-reject" on:click=move |_| run(ComposerAction::Cancel)>
-                            "Stop"
-                        </button>
-                    </Show>
-                    <Show when=move || !busy()>
-                        <button type="submit" disabled=move || !has_content(&text.get(), attachment_ids().len())>
-                            "Send"
-                        </button>
-                    </Show>
-                    <Show when=paused>
-                        <span class="composer-hint">"Queue paused."</span>
-                    </Show>
-                </div>
+            <div class="composer-actions">
+                <Show when=busy>
+                    <button type="button" class="btn" on:click=move |_| run.run(ComposerAction::Queue)>
+                        "Queue"
+                    </button>
+                    <button
+                        type="button"
+                        class="btn"
+                        disabled=move || !steer_supported()
+                        aria-describedby="steer-reason"
+                        on:click=move |_| run.run(ComposerAction::Steer)
+                    >
+                        "Steer"
+                    </button>
+                    <p id="steer-reason" class="composer-hint">
+                        {move || steer_disabled_reason(steer_supported()).unwrap_or("")}
+                    </p>
+                    <button type="button" class="btn btn-reject" on:click=move |_| run.run(ComposerAction::Cancel)>
+                        "Stop"
+                    </button>
+                </Show>
+                <Show when=move || !busy()>
+                    <button type="submit" disabled=move || !has_content(&text.get(), attachment_ids().len())>
+                        "Send"
+                    </button>
+                </Show>
+                <Show when=paused>
+                    <span class="composer-hint">"Queue paused."</span>
+                </Show>
             </div>
-        </form>
+        </div>
     }
 }
 

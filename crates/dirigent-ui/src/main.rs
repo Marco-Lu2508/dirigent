@@ -72,6 +72,13 @@ mod transcript;
 mod usage;
 mod user_message;
 mod voice;
+mod wb_chrome;
+mod wb_icons;
+mod wb_inspector;
+mod wb_search;
+mod wb_sidebar;
+mod wb_state;
+mod wb_welcome;
 mod windowing;
 
 fn main() {

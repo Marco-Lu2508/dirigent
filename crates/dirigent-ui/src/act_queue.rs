@@ -4,17 +4,19 @@
 //! queue answer updates the open session's detail at once; the server also sends `QueueChanged`.
 
 use dirigent_protocol::api::{
-    Ack, PromptRequest, QueueAddRequest, QueueItemRef, QueueReorderRequest, QueueResponse,
-    QueueUpdateRequest, SessionRef, SteerRequest, SteerResponse,
+    Ack, CreateSessionRequest, PromptRequest, QueueAddRequest, QueueItemRef, QueueReorderRequest,
+    QueueResponse, QueueUpdateRequest, SessionRef, SteerRequest, SteerResponse,
 };
 use dirigent_protocol::routes;
-use dirigent_types::{AttachmentId, QueueItemId, QueueState, SessionId};
+use dirigent_types::{AgentId, AttachmentId, ProjectId, QueueItemId, QueueState, SessionId, SessionInfo};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde::Serialize;
 
+use crate::actions::load_transcript;
 use crate::api::{CommandError, post};
 use crate::app::Ctx;
+use crate::sidebar_sessions::create_request;
 
 /// Which send the composer asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +90,42 @@ pub fn send(
                 done.run(Ok(()));
             }
             Err(err) => done.run(Err(error_text(kind, err.status, &err.message))),
+        }
+    });
+}
+
+/// Creates a new session for `agent_id` (optionally in `project_id`), opens it, and immediately sends the first
+/// prompt + attachments from the Welcome draft composer.
+pub fn send_draft(
+    ctx: Ctx,
+    agent_id: AgentId,
+    project_id: Option<ProjectId>,
+    text: String,
+    attachments: Vec<AttachmentId>,
+    done: Callback<Result<(), String>>,
+) {
+    let request: CreateSessionRequest = create_request(agent_id, project_id);
+    spawn_local(async move {
+        let token = csrf(ctx);
+        let created =
+            match post::<_, SessionInfo>(routes::CREATE_SESSION, Some(token.as_str()), &request).await {
+                Ok(info) => info,
+                Err(err) => {
+                    done.run(Err(err.message));
+                    return;
+                }
+            };
+        let session_id = created.id.clone();
+        ctx.state.update(|s| {
+            s.sessions.retain(|known| known.id != created.id);
+            s.sessions.insert(0, created);
+            s.open = Some(session_id.clone());
+        });
+        load_transcript(ctx, session_id.clone()).await;
+        let body = PromptRequest { session_id, text, attachments };
+        match post::<_, Ack>(routes::PROMPT, Some(token.as_str()), &body).await {
+            Ok(_) => done.run(Ok(())),
+            Err(err) => done.run(Err(err.message)),
         }
     });
 }

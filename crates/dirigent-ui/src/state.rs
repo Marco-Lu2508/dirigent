@@ -44,6 +44,18 @@ pub enum Panel {
     Layout,
     /// The computer-use pane: the virtual desktop's frames and input (shown only when enabled and sandboxed).
     Desktop,
+    /// Token usage, cache hit rate, heatmap and cost breakdown.
+    Usage,
+    /// Automations, cron schedules and heartbeat runs.
+    Schedules,
+    /// Forge repository panel: issues, pull requests, checks and merges.
+    Forge,
+    /// Installed skills and MCP capability packs.
+    Capabilities,
+    /// Personal assistant profiles, rules and push notifications.
+    Personal,
+    /// Live server and session logs.
+    Logs,
 }
 
 /// What the activity badge shows for a session.

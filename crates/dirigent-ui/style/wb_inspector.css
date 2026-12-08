@@ -1,0 +1,331 @@
+/* Right side panel with vertical icon rail, session details, plan progress, message nav,
+   universal search modal and sub-hub navigation. Logical properties only. */
+
+.wb-inspector-wrap {
+  display: flex;
+  flex: none;
+  min-block-size: 0;
+  background: var(--bg-chrome);
+  border-inline-start: 1px solid var(--hairline);
+}
+
+.wb-inspector-body {
+  inline-size: 340px;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  border-inline-end: 1px solid var(--hairline);
+  background: var(--bg-stage);
+}
+
+.wb-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 36px;
+  padding: 4px 10px 4px 12px;
+  border-block-end: 1px solid var(--hairline);
+  background: var(--bg-chrome);
+}
+
+.wb-inspector-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.wb-inspector-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wb-inspector-scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 12px;
+  scrollbar-width: thin;
+}
+
+.wb-rail {
+  inline-size: 40px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-block: 8px;
+  gap: 4px;
+  background: var(--bg-chrome);
+}
+
+.wb-rail-btn {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  min-block-size: 30px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  border-radius: var(--radius-sm);
+}
+
+.wb-rail-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.wb-rail-btn[aria-pressed="true"] {
+  background: var(--surface-active);
+  color: var(--accent);
+}
+
+.wb-rail-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Session Details inside right panel */
+.wb-details {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wb-detail-card {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  border: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wb-detail-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wb-detail-heading {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.wb-detail-agent {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wb-prop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 6px 0 0;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--hairline);
+}
+
+.wb-prop-grid dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.wb-prop-grid dd {
+  margin: 2px 0 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wb-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.wb-plan-segments {
+  display: flex;
+  gap: 3px;
+  block-size: 5px;
+}
+
+.wb-plan-segments span {
+  flex: 1;
+  border-radius: 999px;
+  background: var(--surface-active);
+}
+
+.wb-plan-segments .seg-done { background: var(--ok); }
+.wb-plan-segments .seg-run { background: var(--accent); }
+
+.wb-plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+
+.wb-plan-list .plan-done { color: var(--muted); text-decoration: line-through; }
+.wb-plan-list .plan-run { color: var(--text); font-weight: 600; }
+
+.wb-msg-nav {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wb-msg-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 28px;
+  padding: 4px 8px;
+  background: transparent;
+  border-color: transparent;
+  text-align: start;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wb-msg-nav-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.wb-msg-nav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wb-msg-idx { font-family: var(--mono); color: var(--accent); flex: none; }
+.wb-msg-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Universal Search modal */
+.wb-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: start center;
+  padding-block-start: 12vh;
+  padding-inline: 16px;
+  background: rgba(0, 0, 0, 0.48);
+}
+
+.wb-search-modal {
+  inline-size: min(100%, 560px);
+  background: var(--surface-card);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.wb-search-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-block-end: 1px solid var(--hairline);
+}
+
+.wb-search-input-row input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+}
+
+.wb-search-input-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.wb-search-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--hairline);
+}
+
+.wb-search-results {
+  max-block-size: 360px;
+  overflow-y: auto;
+  padding: 6px 8px 10px;
+}
+
+.wb-search-group {
+  margin: 8px 6px 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.wb-search-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 32px;
+  padding: 5px 8px;
+  background: transparent;
+  border-color: transparent;
+  text-align: start;
+  font-size: 13px;
+}
+
+.wb-search-item:hover:not(:disabled) { background: var(--surface-hover); }
+.wb-search-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wb-search-item-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-search-item-meta { font-size: 11.5px; color: var(--muted); }
+
+/* Agents hub sub-bar & constrained full-page views */
+.wb-hub-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-end: 14px;
+}
+
+.wb-main > :is(.wb-hub, .activity, .projects, .git-panel, .agents, .admin, .settings, .tasks, .capabilities, .schedules, .personal, .usage, .history, .forge, .logs, .canvas, .browser, .desktop) {
+  max-inline-size: 1120px;
+  inline-size: 100%;
+  margin-inline: auto;
+  padding: 20px 24px;
+}
+
+@media (max-width: 1024px) {
+  .wb-inspector-body {
+    position: fixed;
+    inset-block: 42px 28px;
+    inset-inline-end: 40px;
+    z-index: 25;
+    box-shadow: var(--shadow-card);
+  }
+}
+
+@media (max-width: 640px) {
+  .wb-rail { inline-size: 34px; }
+  .wb-inspector-body {
+    inset-inline-end: 34px;
+    inline-size: min(300px, calc(100vw - 34px));
+  }
+}

@@ -1,0 +1,246 @@
+/* Codeg-inspired workbench tokens, interactive defaults, status dots and pairing auth stage.
+   Derives a 4-tier surface hierarchy from the active theme tokens via color-mix(in oklab, ...),
+   preserving all 14 built-in themes. Logical properties only (rtl_lint.rs). */
+
+:root {
+  --bg-chrome: color-mix(in oklab, var(--bg) 76%, var(--surface));
+  --bg-stage: var(--bg);
+  --surface-card: var(--surface);
+  --surface-elevated: color-mix(in oklab, var(--surface) 84%, var(--text) 5%);
+  --surface-hover: color-mix(in oklab, var(--text) 7%, transparent);
+  --surface-active: color-mix(in oklab, var(--text) 11%, transparent);
+  --hairline: color-mix(in oklab, var(--border) 55%, transparent);
+  --hairline-strong: color-mix(in oklab, var(--border) 88%, var(--text) 10%);
+  --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);
+  --accent-mid: color-mix(in oklab, var(--accent) 32%, transparent);
+  --radius-sm: 7px;
+  --radius-md: 11px;
+  --radius-lg: 16px;
+  --shadow-card: 0 20px 56px rgba(0, 0, 0, 0.36), 0 1px 0 color-mix(in oklab, var(--text) 6%, transparent) inset;
+  --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.24);
+}
+
+html,
+body {
+  background: var(--bg-stage);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+}
+
+::-webkit-scrollbar { inline-size: 6px; block-size: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+/* Interactive controls */
+button,
+input,
+select,
+textarea {
+  border-radius: var(--radius-sm);
+  border-color: var(--hairline-strong);
+  transition: background-color var(--motion, 0.14s) ease, border-color var(--motion, 0.14s) ease, color var(--motion, 0.14s) ease;
+}
+
+select,
+input[type="text"],
+input[type="search"],
+input[type="password"],
+input[type="url"],
+input[type="email"],
+input[type="number"],
+input:not([type]) {
+  min-block-size: 32px;
+  background: var(--bg-stage);
+  padding-inline: 10px;
+}
+
+button,
+.btn,
+.primary {
+  min-block-size: 32px;
+  padding-block: 5px;
+  padding-inline: 11px;
+  font-weight: 500;
+  background: var(--surface-card);
+  border: 1px solid var(--hairline-strong);
+  color: var(--text);
+}
+
+button:hover:not(:disabled),
+select:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: color-mix(in oklab, var(--text) 26%, var(--border));
+}
+
+.primary,
+button[type="submit"] {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.primary:hover:not(:disabled),
+button[type="submit"]:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--accent) 88%, var(--text));
+  border-color: transparent;
+  color: var(--bg);
+}
+
+button[type="submit"]:disabled,
+.primary:disabled {
+  background: color-mix(in oklab, var(--accent) 22%, var(--surface));
+  border: 1px solid var(--hairline-strong);
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.btn-reject {
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+  border-color: color-mix(in oklab, var(--danger) 42%, transparent);
+  color: var(--danger);
+}
+
+.btn-reject:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--danger) 20%, transparent);
+  border-color: var(--danger);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.wb-ico {
+  flex: none;
+  display: block;
+}
+
+.wb-dot {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--muted);
+}
+
+.dot-running { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dot-waiting { background: var(--warn, #e0af68); }
+.dot-idle { background: var(--ok); }
+.dot-failed { background: var(--danger); }
+.dot-closed { background: var(--muted); opacity: 0.55; }
+
+.wb-kbd {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--hairline-strong);
+  background: color-mix(in oklab, var(--bg) 60%, transparent);
+  color: var(--muted);
+}
+
+/* Loading & auth stage */
+.wb-boot {
+  margin: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.wb-boot-mark { color: var(--accent); }
+
+.wb-auth-stage {
+  min-block-size: 100%;
+  inline-size: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(640px 360px at 50% 24%, color-mix(in oklab, var(--accent) 10%, transparent), transparent 72%),
+    var(--bg-stage);
+}
+
+.wb-auth-card {
+  max-inline-size: 420px;
+  inline-size: min(100%, 420px);
+  margin: 0;
+  padding: 28px;
+  gap: 18px;
+  background: var(--surface-card);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.pair-head { display: flex; align-items: center; gap: 12px; }
+
+.pair-mark {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: none;
+}
+
+.pair-title-wrap { min-inline-size: 0; }
+.pair-badge-row { display: flex; align-items: center; gap: 8px; }
+.pair h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+.pair .muted { margin: 2px 0 0; font-size: 13px; }
+
+.wb-auth-chip {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.wb-auth-field { display: flex; flex-direction: column; gap: 6px; }
+.wb-auth-field label { font-size: 12px; font-weight: 500; color: var(--muted); }
+.wb-token-row { display: flex; align-items: center; gap: 6px; }
+
+.wb-token-row input {
+  flex: 1;
+  min-block-size: 42px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.wb-token-row input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wb-reveal-btn {
+  min-block-size: 42px;
+  min-inline-size: 42px;
+  border-radius: 10px;
+  background: var(--bg-stage);
+  border: 1px solid var(--hairline-strong);
+}
+.wb-auth-hint { margin: 0; font-size: 12px; color: var(--muted); }
+.wb-auth-hint code { font-family: var(--mono); font-size: 11.5px; }
+
+.wb-auth-card button[type="submit"] {
+  min-block-size: 42px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.wb-auth-card button[type="submit"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

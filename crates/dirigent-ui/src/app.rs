@@ -1,10 +1,10 @@
-//! Root component: the pairing gate, the workspace layout and the wiring from the event stream into the state.
+//! Root component: the pairing gate, the Codeg-style workbench layout and event stream wiring.
 
 use std::rc::Rc;
 
 use dirigent_protocol::api::PairRequest;
 use dirigent_protocol::routes;
-use leptos::ev::SubmitEvent;
+use leptos::ev::{KeyboardEvent, SubmitEvent, keydown};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -16,46 +16,49 @@ use crate::agents::view::AgentsPage;
 use crate::api::post_empty;
 use crate::browser::BrowserPane;
 use crate::canvas::CanvasPane;
+use crate::capabilities::CapabilitiesPanel;
 use crate::composer::Composer;
-use crate::desktop::{desktop_tab, pane::DesktopPane};
+use crate::desktop::pane::DesktopPane;
+use crate::forge::ForgePane;
 use crate::fork_banner::ForkBanner;
 use crate::git::GitPanel;
 use crate::history::view::HistoryPage;
 use crate::i18n::{apply_html, locale_from_tag};
+use crate::logs::view::LogsPanel;
 use crate::panel_activity::ActivityPanel;
 use crate::panel_projects::ProjectsPanel;
 use crate::panel_settings::SettingsPanel;
-use crate::roster::Roster;
+use crate::personal::PersonalPane;
+use crate::schedules::SchedulesPanel;
 use crate::session_controls::SessionControls;
-use crate::sidebar::Sidebar;
 use crate::socket::{self, SocketEvent};
 use crate::state::{Action, AppState, Panel};
 use crate::tasks::TasksPage;
+use crate::terminal::TerminalPanel;
 use crate::transcript::Transcript;
+use crate::usage::view::UsagePane;
+use crate::wb_chrome::{StatusBar, TopChrome};
+use crate::wb_icons as ico;
+use crate::wb_inspector::RightInspector;
+use crate::wb_search::UniversalSearch;
+use crate::wb_sidebar::WbSidebar;
+use crate::wb_state::WorkbenchState;
 
 /// Where the app is in its start-up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gate {
-    /// Waiting for the first bootstrap.
     Loading,
-    /// The server answered 401; the token field is shown.
     Pairing,
-    /// Bootstrap succeeded; the workspace is shown.
     Ready,
 }
 
-/// Reactive handles shared by all components. Copying it copies handles, not data.
+/// Reactive handles shared by all components.
 #[derive(Debug, Clone, Copy)]
 pub struct Ctx {
-    /// Sessions, transcripts and the open session.
     pub state: RwSignal<AppState>,
-    /// CSRF token for state-changing requests.
     pub csrf: RwSignal<String>,
-    /// Start-up progress.
     pub gate: RwSignal<Gate>,
-    /// Last error to show in the banner.
     pub error: RwSignal<Option<String>>,
-    /// Whether the event socket has been opened.
     pub socket_started: RwSignal<bool>,
 }
 
@@ -69,7 +72,6 @@ pub fn App() -> impl IntoView {
         error: RwSignal::new(None),
         socket_started: RwSignal::new(false),
     };
-    // The interface locale follows the server's appearance settings, and one effect mirrors it to `<html>`.
     let locale = RwSignal::new(Locale::En);
     provide_context(locale);
     Effect::new(move |_| {
@@ -81,7 +83,10 @@ pub fn App() -> impl IntoView {
     view! {
         <main class="app dirigent-custom">
             <Show when=move || ctx.gate.get() == Gate::Loading>
-                <p role="status" class="muted">"Connecting to Dirigent…"</p>
+                <div class="wb-boot" role="status">
+                    <span class="wb-boot-mark" aria-hidden="true">{ico::icon(ico::BRAND, 22)}</span>
+                    <span>"Connecting to Dirigent…"</span>
+                </div>
             </Show>
             <Show when=move || ctx.gate.get() == Gate::Pairing>
                 <PairForm ctx=ctx />
@@ -105,7 +110,6 @@ pub fn App() -> impl IntoView {
     }
 }
 
-/// Bootstraps and, once authorised, opens the event stream. Runs once per page.
 async fn start(ctx: Ctx) {
     if bootstrap(ctx).await.is_ok() && !ctx.socket_started.get_untracked() {
         ctx.socket_started.set(true);
@@ -113,18 +117,19 @@ async fn start(ctx: Ctx) {
     }
 }
 
-/// Exchanges the access token for a session cookie, then bootstraps again.
 fn pair(ctx: Ctx, token: String) {
     spawn_local(async move {
         let body = PairRequest { token };
         match post_empty(routes::PAIR, None, &body).await {
-            Ok(()) => start(ctx).await,
+            Ok(()) => {
+                ctx.error.set(None);
+                start(ctx).await;
+            }
             Err(err) => ctx.error.set(Some(err.message)),
         }
     });
 }
 
-/// Handles one message or notification from the event socket.
 fn on_socket(ctx: Ctx, event: SocketEvent) {
     let message = match event {
         SocketEvent::Message(message) => message,
@@ -139,7 +144,7 @@ fn on_socket(ctx: Ctx, event: SocketEvent) {
     match action {
         Action::None => {}
         Action::Send(message) => {
-            socket::send(&message);
+            let _ = socket::send(&message);
         }
         Action::Resync => spawn_local(reload(ctx)),
     }
@@ -148,149 +153,248 @@ fn on_socket(ctx: Ctx, event: SocketEvent) {
 #[component]
 fn PairForm(ctx: Ctx) -> impl IntoView {
     let token = RwSignal::new(String::new());
+    let revealed = RwSignal::new(false);
+    let busy = RwSignal::new(false);
     let on_submit = move |ev: SubmitEvent| {
         ev.prevent_default();
-        let value = token.get_untracked();
+        let value = token.get_untracked().trim().to_owned();
+        if value.is_empty() {
+            return;
+        }
+        busy.set(true);
         token.set(String::new());
         pair(ctx, value);
+        busy.set(false);
     };
     view! {
-        <form class="pair" on:submit=on_submit>
-            <div class="pair-head">
-                <span class="pair-mark" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M4 18L20 6" />
-                        <circle cx="19" cy="7" r="2" />
-                        <path d="M5 9h5" />
-                        <path d="M13 17h6" />
-                    </svg>
-                </span>
-                <div>
-                    <h1>"Dirigent"</h1>
-                    <p class="muted">"Connect this browser to your workspace."</p>
+        <div class="wb-auth-stage">
+            <form class="pair wb-auth-card" on:submit=on_submit>
+                <div class="pair-head">
+                    <span class="pair-mark" aria-hidden="true">{ico::icon(ico::BRAND, 22)}</span>
+                    <div class="pair-title-wrap">
+                        <div class="pair-badge-row">
+                            <h1>"Dirigent"</h1>
+                            <span class="wb-auth-chip">"Workspace"</span>
+                        </div>
+                        <p class="muted">"Multi-agent coding workspace"</p>
+                    </div>
                 </div>
-            </div>
-            <label for="pair-token">"Access token"</label>
-            <input
-                id="pair-token"
-                type="password"
-                autocomplete="off"
-                placeholder="Paste access token…"
-                prop:value=move || token.get()
-                on:input=move |ev| token.set(event_target_value(&ev))
-            />
-            <button type="submit">"Connect"</button>
-        </form>
+                <div class="wb-auth-field">
+                    <label for="pair-token">"Access token"</label>
+                    <div class="wb-token-row">
+                        <input
+                            id="pair-token"
+                            type=move || if revealed.get() { "text" } else { "password" }
+                            autocomplete="off"
+                            autofocus=true
+                            placeholder="Paste server access token…"
+                            prop:value=move || token.get()
+                            on:input=move |ev| token.set(event_target_value(&ev))
+                        />
+                        <button
+                            type="button"
+                            class="wb-mini-btn wb-reveal-btn"
+                            aria-label="Toggle token visibility"
+                            aria-pressed=move || revealed.get().to_string()
+                            on:click=move |_| revealed.update(|v| *v = !*v)
+                        >
+                            {ico::icon(ico::EYE, 15)}
+                        </button>
+                    </div>
+                    <p class="wb-auth-hint">
+                        "Find the token in your server logs or "
+                        <code>"DIRIGENT_TOKEN"</code>
+                        "."
+                    </p>
+                </div>
+                <button type="submit" disabled=move || busy.get() || token.get().trim().is_empty()>
+                    "Connect to workspace"
+                </button>
+            </form>
+        </div>
     }
 }
 
 #[component]
 fn Workspace(ctx: Ctx) -> impl IntoView {
-    // `ctx.state` is one signal, so reading `s.panel` inside the closure below re-ran it on EVERY state change and rebuilt
-    // the whole panel: a pane that loads data on mount (Usage, Admin skills) then changed the state, which rebuilt the
-    // panel, which loaded again: 40 to 300 requests per second in a real browser, ending in a disposed-signal panic.
-    // The memo only notifies when the panel itself changes.
+    let wb = RwSignal::new(WorkbenchState::for_viewport());
+    provide_context(wb);
+
+    // Keep open conversation tabs synced whenever a session is opened/created.
+    Effect::new(move |_| {
+        if let Some(id) = ctx.state.with(|s| s.open.clone()) {
+            wb.update(|w| w.ensure_tab(&id));
+        }
+    });
+
+    // Global Codeg-style workspace shortcuts: Cmd/Ctrl + B / E / J / K / T.
+    let key_listener = window_event_listener(keydown, move |ev: KeyboardEvent| {
+        if !(ev.ctrl_key() || ev.meta_key()) || ev.alt_key() || ev.shift_key() {
+            return;
+        }
+        match ev.key().to_ascii_lowercase().as_str() {
+            "b" => {
+                ev.prevent_default();
+                wb.update(|w| w.sidebar_open = !w.sidebar_open);
+            }
+            "e" => {
+                ev.prevent_default();
+                wb.update(|w| w.inspector_open = !w.inspector_open);
+            }
+            "j" => {
+                ev.prevent_default();
+                wb.update(|w| w.terminal_open = !w.terminal_open);
+            }
+            "k" => {
+                ev.prevent_default();
+                wb.update(|w| w.search_open = !w.search_open);
+            }
+            "t" => {
+                ev.prevent_default();
+                ctx.state.update(|s| {
+                    s.panel = Panel::Sessions;
+                    s.open = None;
+                });
+            }
+            _ => {}
+        }
+    });
+    on_cleanup(move || key_listener.remove());
+
     let panel_memo = Memo::new(move |_| ctx.state.with(|s| s.panel));
     let panel = move || panel_memo.get();
+    let is_sessions = move || panel() == Panel::Sessions;
+
     view! {
-        <div class="layout">
-            // The left column of the two-column grid: the session list, with the roster below it.
-            <div class="left-column">
-                <Sidebar ctx=ctx />
-                <Roster ctx=ctx />
+        <div class="wb-shell">
+            <TopChrome ctx=ctx />
+            <div class="wb-body">
+                <Show when=move || wb.with(|w| w.sidebar_open)>
+                    <WbSidebar ctx=ctx />
+                </Show>
+
+                <div class="wb-center">
+                    <section class="main wb-main" aria-label="Workspace">
+                        {move || match panel() {
+                            Panel::Sessions => view! {
+                                <SessionSubHeader ctx=ctx />
+                                <SessionControls ctx=ctx />
+                                <ForkBanner ctx=ctx />
+                                <Transcript ctx=ctx />
+                                <Composer ctx=ctx />
+                            }
+                            .into_any(),
+                            Panel::Agents | Panel::Capabilities | Panel::Personal | Panel::Admin => {
+                                view! { <AgentsHub ctx=ctx /> }.into_any()
+                            }
+                            Panel::Activity => view! { <ActivityPanel ctx=ctx /> }.into_any(),
+                            Panel::Projects => view! { <ProjectsPanel ctx=ctx /> }.into_any(),
+                            Panel::History => view! { <HistoryPage ctx=ctx /> }.into_any(),
+                            Panel::Settings => view! { <SettingsPanel ctx=ctx /> }.into_any(),
+                            Panel::Git => view! { <GitPanel ctx=ctx /> }.into_any(),
+                            Panel::Browser => view! { <BrowserPane ctx=ctx /> }.into_any(),
+                            Panel::Canvas => view! { <CanvasPane ctx=ctx /> }.into_any(),
+                            Panel::Tasks => view! { <TasksPage ctx=ctx /> }.into_any(),
+                            Panel::Layout => view! { <crate::layout::LayoutHost ctx=ctx /> }.into_any(),
+                            Panel::Desktop => view! { <DesktopPane ctx=ctx /> }.into_any(),
+                            Panel::Usage => view! { <UsagePane ctx=ctx /> }.into_any(),
+                            Panel::Schedules => view! { <SchedulesPanel ctx=ctx /> }.into_any(),
+                            Panel::Forge => view! { <ForgePane ctx=ctx /> }.into_any(),
+                            Panel::Logs => view! { <LogsPanel ctx=ctx /> }.into_any(),
+                        }}
+                    </section>
+
+                    <Show when=move || is_sessions() && wb.with(|w| w.terminal_open)>
+                        <div class="wb-terminal-drawer">
+                            <div class="wb-drawer-head">
+                                <span>"Terminal"</span>
+                                <button
+                                    type="button"
+                                    class="wb-mini-btn"
+                                    aria-label="Close terminal"
+                                    on:click=move |_| wb.update(|w| w.terminal_open = false)
+                                >
+                                    {ico::icon(ico::CLOSE, 13)}
+                                </button>
+                            </div>
+                            <div class="wb-drawer-body">
+                                <TerminalPanel ctx=ctx />
+                            </div>
+                        </div>
+                    </Show>
+                </div>
+
+                <Show when=is_sessions>
+                    <RightInspector ctx=ctx />
+                </Show>
             </div>
-            <div class="main-column">
-                <Nav ctx=ctx />
-                <section class="main" aria-label="Session">
-                    {move || match panel() {
-                        Panel::Sessions => view! {
-                            <SessionControls ctx=ctx />
-                            <ForkBanner ctx=ctx />
-                            <Transcript ctx=ctx />
-                            <Composer ctx=ctx />
-                        }
-                        .into_any(),
-                        Panel::Activity => view! { <ActivityPanel ctx=ctx /> }.into_any(),
-                        Panel::Projects => view! { <ProjectsPanel ctx=ctx /> }.into_any(),
-                        Panel::Agents => view! { <AgentsPage ctx=ctx /> }.into_any(),
-                        Panel::History => view! { <HistoryPage ctx=ctx /> }.into_any(),
-                        Panel::Admin => view! { <AdminPage ctx=ctx /> }.into_any(),
-                        Panel::Settings => view! { <SettingsPanel ctx=ctx /> }.into_any(),
-                        Panel::Git => view! { <GitPanel ctx=ctx /> }.into_any(),
-                        Panel::Browser => view! { <BrowserPane ctx=ctx /> }.into_any(),
-                        Panel::Canvas => view! { <CanvasPane ctx=ctx /> }.into_any(),
-                        Panel::Tasks => view! { <TasksPage ctx=ctx /> }.into_any(),
-                        Panel::Layout => view! { <crate::layout::LayoutHost ctx=ctx /> }.into_any(),
-                        Panel::Desktop => view! { <DesktopPane ctx=ctx /> }.into_any(),
-                    }}
-                </section>
-            </div>
+            <StatusBar ctx=ctx />
+            <UniversalSearch ctx=ctx />
         </div>
     }
 }
 
-/// The Git tab of the navigation bar, with the number of changed files of the selected repository.
-fn git_tab(ctx: Ctx) -> impl IntoView {
-    let selected = move || ctx.state.with(|s| s.panel) == Panel::Git;
+#[component]
+fn SessionSubHeader(ctx: Ctx) -> impl IntoView {
+    let info = move || {
+        ctx.state.with(|s| {
+            let id = s.open.as_ref()?;
+            let session = s.sessions.iter().find(|i| &i.id == id)?;
+            let project = session
+                .project_id
+                .as_ref()
+                .and_then(|pid| s.projects.iter().find(|p| &p.id == pid))
+                .map_or_else(|| "Chat".to_owned(), |p| p.name.clone());
+            let title = if session.title.trim().is_empty() {
+                session.agent_id.to_string()
+            } else {
+                session.title.clone()
+            };
+            Some((project, title))
+        })
+    };
     view! {
-        <button
-            type="button"
-            class="nav-tab"
-            aria-current=move || if selected() { "page" } else { "false" }
-            on:click=move |_| ctx.state.update(|s| s.panel = Panel::Git)
-        >
-            "Changes"
-            <Show when=move || ctx.state.with(|s| s.git.changed_count() > 0)>
-                <span class="nav-badge">{move || ctx.state.with(|s| s.git.changed_count())}</span>
-            </Show>
-        </button>
+        <Show when=move || info().is_some()>
+            <div class="wb-subhead">
+                {move || info().map(|(proj, title)| view! {
+                    <span class="wb-sub-proj">{proj}</span>
+                    <span class="wb-crumb-sep" aria-hidden="true">"›"</span>
+                    <span class="wb-sub-title">{title}</span>
+                })}
+            </div>
+        </Show>
     }
 }
 
-/// Navigation between the panels. The Activity tab shows how many sessions need the user.
 #[component]
-fn Nav(ctx: Ctx) -> impl IntoView {
-    let attention = move || ctx.state.with(AppState::attention_count);
-    let tab = move |panel: Panel, label: &'static str| {
-        let selected = move || ctx.state.with(|s| s.panel) == panel;
+fn AgentsHub(ctx: Ctx) -> impl IntoView {
+    let panel = move || ctx.state.with(|s| s.panel);
+    let sub_btn = move |target: Panel, label: &'static str| {
         view! {
             <button
                 type="button"
-                class="nav-tab"
-                aria-current=move || if selected() { "page" } else { "false" }
-                on:click=move |_| ctx.state.update(|s| s.panel = panel)
+                class="wb-cat-pill"
+                aria-pressed=move || (panel() == target).to_string()
+                on:click=move |_| ctx.state.update(|s| s.panel = target)
             >
                 {label}
             </button>
         }
     };
     view! {
-        <nav class="nav" aria-label="Panels">
-            <span class="nav-brand" aria-hidden="true">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M4 18L20 6" />
-                    <circle cx="19" cy="7" r="2" />
-                </svg>
-                "Dirigent"
-            </span>
-            {tab(Panel::Sessions, "Sessions")}
-            {tab(Panel::Activity, "Activity")}
-            <Show when=move || { attention() > 0 }>
-                <span class="badge badge-warn nav-badge" aria-label="Sessions needing attention">
-                    {move || attention()}
-                </span>
-            </Show>
-            {tab(Panel::Projects, "Projects")}
-            {git_tab(ctx)}
-            {tab(Panel::Agents, "Agents")}
-            {tab(Panel::Browser, "Browser")}
-            {tab(Panel::Canvas, "Canvas")}
-            {tab(Panel::Tasks, "Tasks")}
-            {tab(Panel::Layout, "Layout")}
-            {desktop_tab(ctx)}
-            {tab(Panel::History, "History")}
-            {tab(Panel::Admin, "Admin")}
-            {tab(Panel::Settings, "Settings")}
-        </nav>
+        <div class="wb-hub">
+            <div class="wb-hub-bar" role="navigation" aria-label="Agent sections">
+                {sub_btn(Panel::Agents, "Agent Catalog")}
+                {sub_btn(Panel::Capabilities, "Skills & MCP")}
+                {sub_btn(Panel::Personal, "Personal Assistants")}
+                {sub_btn(Panel::Admin, "Hermes Admin")}
+            </div>
+            {move || match panel() {
+                Panel::Capabilities => view! { <CapabilitiesPanel ctx=ctx /> }.into_any(),
+                Panel::Personal => view! { <PersonalPane ctx=ctx /> }.into_any(),
+                Panel::Admin => view! { <AdminPage ctx=ctx /> }.into_any(),
+                _ => view! { <AgentsPage ctx=ctx /> }.into_any(),
+            }}
+        </div>
     }
 }

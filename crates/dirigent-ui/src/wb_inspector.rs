@@ -1,0 +1,268 @@
+//! Codeg-style right auxiliary side panel with its vertical icon rail, session details, live plan bar,
+//! message navigation and embedded Files / Changes / Logs / Tasks / Forge / Schedules views.
+
+use dirigent_types::{PlanEntry, PlanEntryStatus, TranscriptItem};
+use leptos::prelude::*;
+
+use crate::app::Ctx;
+use crate::files::FilesBrowser;
+use crate::forge::ForgePane;
+use crate::git::GitPanel;
+use crate::layout::host_panels::files_project;
+use crate::logs::view::LogsPanel;
+use crate::schedules::SchedulesPanel;
+use crate::tasks::TasksPage;
+use crate::wb_icons as ico;
+use crate::wb_state::{InspectorTab, WorkbenchState, status_dot_class};
+
+fn jump_to_row(index: usize) {
+    let sel = format!(".transcript .row[data-index='{index}']");
+    if let Ok(Some(el)) = document().query_selector(&sel) {
+        el.scroll_into_view();
+    }
+}
+
+/// Right side panel + icon rail. Clicking the currently active rail button collapses the panel, matching Codeg.
+#[component]
+pub fn RightInspector(ctx: Ctx) -> impl IntoView {
+    let wb = expect_context::<RwSignal<WorkbenchState>>();
+    let open = move || wb.with(|w| w.inspector_open);
+    let tab = move || wb.with(|w| w.inspector_tab);
+
+    let rail_btn = move |target: InspectorTab, icon_paths: &'static str| {
+        let label = target.label();
+        view! {
+            <button
+                type="button"
+                class="wb-rail-btn"
+                title=label
+                aria-label=label
+                aria-pressed=move || (open() && tab() == target).to_string()
+                on:click=move |_| {
+                    wb.update(|w| {
+                        if w.inspector_open && w.inspector_tab == target {
+                            w.inspector_open = false;
+                        } else {
+                            w.inspector_tab = target;
+                            w.inspector_open = true;
+                        }
+                    });
+                }
+            >
+                {ico::icon(icon_paths, 16)}
+            </button>
+        }
+    };
+
+    view! {
+        <aside class="wb-inspector-wrap" aria-label="Workspace inspector">
+            <Show when=open>
+                <div class="wb-inspector-body">
+                    <header class="wb-inspector-head">
+                        <span class="wb-inspector-title">{move || tab().label()}</span>
+                        <div class="wb-inspector-head-actions">
+                            {move || tab().full_panel().map(|target| {
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="wb-mini-btn"
+                                        title="Open full page"
+                                        on:click=move |_| ctx.state.update(|s| s.panel = target)
+                                    >
+                                        "Expand"
+                                    </button>
+                                }
+                            })}
+                            <button
+                                type="button"
+                                class="wb-mini-btn"
+                                aria-label="Close side panel"
+                                on:click=move |_| wb.update(|w| w.inspector_open = false)
+                            >
+                                {ico::icon(ico::CLOSE, 13)}
+                            </button>
+                        </div>
+                    </header>
+                    <div class="wb-inspector-scroll">
+                        {move || match tab() {
+                            InspectorTab::Details => view! { <SessionDetailsTab ctx=ctx /> }.into_any(),
+                            InspectorTab::Files => view! { <FilesTab ctx=ctx /> }.into_any(),
+                            InspectorTab::Changes => view! { <GitPanel ctx=ctx /> }.into_any(),
+                            InspectorTab::Logs => view! { <LogsPanel ctx=ctx /> }.into_any(),
+                            InspectorTab::Tasks => view! { <TasksPage ctx=ctx /> }.into_any(),
+                            InspectorTab::Forge => view! { <ForgePane ctx=ctx /> }.into_any(),
+                            InspectorTab::Schedules => view! { <SchedulesPanel ctx=ctx /> }.into_any(),
+                        }}
+                    </div>
+                </div>
+            </Show>
+
+            <nav class="wb-rail" aria-label="Side panel tabs">
+                {rail_btn(InspectorTab::Details, ico::DETAILS)}
+                {rail_btn(InspectorTab::Files, ico::FILES)}
+                {rail_btn(InspectorTab::Changes, ico::GIT_BRANCH)}
+                {rail_btn(InspectorTab::Logs, ico::LOGS)}
+                {rail_btn(InspectorTab::Tasks, ico::CHECK_SQ)}
+                {rail_btn(InspectorTab::Forge, ico::CANVAS)}
+                {rail_btn(InspectorTab::Schedules, ico::ZAP)}
+            </nav>
+        </aside>
+    }
+}
+
+#[component]
+fn FilesTab(ctx: Ctx) -> impl IntoView {
+    let project = Memo::new(move |_| ctx.state.with(files_project));
+    view! {
+        {move || match project.get() {
+            Some(root) => view! { <FilesBrowser root=root /> }.into_any(),
+            None => view! { <p class="muted wb-empty-note">"Add or select a project to browse its files."</p> }.into_any(),
+        }}
+    }
+}
+
+#[component]
+fn SessionDetailsTab(ctx: Ctx) -> impl IntoView {
+    let summary = move || {
+        ctx.state.with(|s| {
+            let id = s.open.as_ref()?;
+            let info = s.sessions.iter().find(|i| &i.id == id)?.clone();
+            let project = info
+                .project_id
+                .as_ref()
+                .and_then(|pid| s.projects.iter().find(|p| &p.id == pid))
+                .map(|p| p.name.clone());
+            Some((info, project))
+        })
+    };
+
+    let latest_plan = move || -> Vec<PlanEntry> {
+        ctx.state.with(|s| {
+            let Some(id) = s.open.as_ref() else { return Vec::new() };
+            let Some(tv) = s.transcripts.get(id) else { return Vec::new() };
+            tv.transcript
+                .items
+                .iter()
+                .rev()
+                .find_map(|item| match item {
+                    TranscriptItem::Plan { entries } => Some(entries.clone()),
+                    _ => None,
+                })
+                .unwrap_or_default()
+        })
+    };
+
+    let message_nav = move || -> Vec<(usize, String)> {
+        ctx.state.with(|s| {
+            let Some(id) = s.open.as_ref() else { return Vec::new() };
+            let Some(tv) = s.transcripts.get(id) else { return Vec::new() };
+            tv.transcript
+                .items
+                .iter()
+                .enumerate()
+                .filter_map(|(idx, item)| match item {
+                    TranscriptItem::UserMessage { text, .. } => {
+                        let first_line = text.lines().next().unwrap_or("").trim().to_owned();
+                        Some((
+                            idx,
+                            if first_line.is_empty() { "(Attachment)".to_owned() } else { first_line },
+                        ))
+                    }
+                    _ => None,
+                })
+                .collect()
+        })
+    };
+
+    view! {
+        <div class="wb-details">
+            {move || match summary() {
+                None => view! {
+                    <div class="wb-detail-card">
+                        <p class="wb-detail-heading">"Draft conversation"</p>
+                        <p class="muted">"Pick an agent and send your first message, or choose a session from the sidebar."</p>
+                    </div>
+                }
+                .into_any(),
+                Some((info, project)) => {
+                    let dot = status_dot_class(&info.state);
+                    let title = if info.title.trim().is_empty() { "Untitled conversation".to_owned() } else { info.title.clone() };
+                    let sid = info.id.to_string();
+                    let short_id = sid.chars().take(12).collect::<String>();
+                    let agent = info.agent_id.to_string();
+                    let proj = project.unwrap_or_else(|| "Chat mode".to_owned());
+                    view! {
+                        <div class="wb-detail-card">
+                            <div class="wb-detail-top">
+                                <span class=format!("wb-dot {dot}") aria-hidden="true"></span>
+                                <span class="wb-detail-heading">{title}</span>
+                            </div>
+                            <p class="wb-detail-agent">{agent}</p>
+                            <dl class="wb-prop-grid">
+                                <div><dt>"Workspace"</dt><dd>{proj}</dd></div>
+                                <div><dt>"Session"</dt><dd title=sid>{short_id}</dd></div>
+                            </dl>
+                        </div>
+                    }
+                    .into_any()
+                }
+            }}
+
+            <Show when=move || !latest_plan().is_empty()>
+                <section class="wb-detail-section">
+                    <div class="wb-section-bar">
+                        <span>"Agent plan"</span>
+                        <span class="wb-count-pill">
+                            {move || {
+                                let entries = latest_plan();
+                                let done = entries.iter().filter(|e| e.status == PlanEntryStatus::Completed).count();
+                                format!("{done}/{}", entries.len())
+                            }}
+                        </span>
+                    </div>
+                    <div class="wb-plan-segments" aria-hidden="true">
+                        {move || latest_plan().into_iter().map(|e| {
+                            let cls = match e.status {
+                                PlanEntryStatus::Completed => "seg-done",
+                                PlanEntryStatus::InProgress => "seg-run",
+                                PlanEntryStatus::Pending => "seg-todo",
+                            };
+                            view! { <span class=cls></span> }
+                        }).collect_view()}
+                    </div>
+                    <ul class="wb-plan-list">
+                        {move || latest_plan().into_iter().map(|e| {
+                            let cls = match e.status {
+                                PlanEntryStatus::Completed => "plan-done",
+                                PlanEntryStatus::InProgress => "plan-run",
+                                PlanEntryStatus::Pending => "plan-todo",
+                            };
+                            view! { <li class=cls>{e.content}</li> }
+                        }).collect_view()}
+                    </ul>
+                </section>
+            </Show>
+
+            <Show when=move || !message_nav().is_empty()>
+                <section class="wb-detail-section">
+                    <div class="wb-section-bar">
+                        <span>"Messages"</span>
+                        <span class="wb-count-pill">{move || message_nav().len()}</span>
+                    </div>
+                    <ol class="wb-msg-nav">
+                        {move || message_nav().into_iter().enumerate().map(|(num, (row_idx, line))| {
+                            view! {
+                                <li>
+                                    <button type="button" class="wb-msg-nav-btn" on:click=move |_| jump_to_row(row_idx)>
+                                        <span class="wb-msg-idx">{format!("#{}", num + 1)}</span>
+                                        <span class="wb-msg-preview">{line}</span>
+                                    </button>
+                                </li>
+                            }
+                        }).collect_view()}
+                    </ol>
+                </section>
+            </Show>
+        </div>
+    }
+}

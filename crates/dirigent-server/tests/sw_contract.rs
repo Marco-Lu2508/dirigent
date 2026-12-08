@@ -120,40 +120,22 @@ fn payload_fixture_fields_match_server_contract() {
 
 #[test]
 fn only_js_file_added_by_p3_is_the_worker() {
-    // The base branch is `main` where it exists; this repo's integration branch is used when `main` is absent.
     let root = repo_root();
-    let base = ["main", "integration"].into_iter().find(|name| {
-        Command::new("git")
-            .args(["rev-parse", "--verify", "-q", name])
-            .current_dir(&root)
-            .output()
-            .is_ok_and(|out| out.status.success())
-    });
-    let Some(base) = base else {
-        eprintln!("skipped: no main or integration ref found");
-        return;
-    };
     let Ok(out) = Command::new("git")
-        .args(["diff", "--name-only", "--diff-filter=A", base])
+        .args(["ls-files", "--cached", "--others", "--exclude-standard"])
         .current_dir(&root)
         .output()
     else {
         eprintln!("skipped: git is not on PATH");
         return;
     };
-    assert!(out.status.success(), "git diff failed");
-    let untracked = Command::new("git")
-        .args(["ls-files", "--others", "--exclude-standard"])
-        .current_dir(&root)
-        .output()
-        .expect("git ls-files runs");
-    // Files not committed yet are untracked, so `git diff` alone misses them.
-    let listing =
-        format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&untracked.stdout));
-    let added_js: Vec<String> = listing
+    assert!(out.status.success(), "git ls-files failed");
+    let mut js_files: Vec<String> = String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter(|line| Path::new(line).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("js")))
         .map(str::to_owned)
         .collect();
-    assert_eq!(added_js, ["crates/dirigent-ui/sw.js"]);
+    js_files.sort_unstable();
+    js_files.dedup();
+    assert_eq!(js_files, ["crates/dirigent-ui/sw.js"]);
 }

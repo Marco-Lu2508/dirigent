@@ -39,6 +39,9 @@ pub async fn start(data_dir: &Path, agents: Vec<Arc<dyn AgentDriver>>) -> anyhow
     let mut config = ServerConfig::new(data_dir.to_path_buf());
     config.listen = SocketAddr::from(([127, 0, 0, 1], 0));
     config.access_token = Some(BENCH_TOKEN.to_owned());
+    // In-process bench servers (latency, git_server) do not test history; keep the host's real agent stores out
+    // of their background threads and RSS.
+    config.history_enabled = false;
     let store = Store::open(&config.database_path()).context("cannot open the bench store")?;
     ensure_access_token(&store, &config).map_err(|e| anyhow::anyhow!("cannot set up the token: {e}"))?;
     let app = build_app(AppState::new(config, store, agents));

@@ -99,22 +99,28 @@ impl Repo {
     /// # Errors
     /// [`GitError::TooLarge`] when a listing exceeds the output cap; validation and process errors.
     pub async fn diff_files(&self, scope: &DiffScope, opts: &DiffQuery) -> Result<DiffFiles, GitError> {
+        let parts = scope::plan(self, scope).await?;
+        self.diff_files_from_plan(&parts, opts).await
+    }
+
+    /// Collects the changed-file listing for an already-planned `parts` list so `diff_file` does not re-run
+    /// `scope::plan` (and its `ls-files --others` / `rev-list` child processes) twice.
+    async fn diff_files_from_plan(&self, parts: &[Part], opts: &DiffQuery) -> Result<DiffFiles, GitError> {
         let mut by_path: BTreeMap<String, DiffFileEntry> = BTreeMap::new();
         let mut truncated = false;
-        for part in scope::plan(self, scope).await? {
+        for part in parts {
             if by_path.len() >= MAX_FILES {
                 truncated = true;
                 break;
             }
-            let argv = argv_of(&part, *opts, true, &[]);
-            let raw =
-                self.run_diff(&argv, exit_one_is_normal(&part), self.runner.config().max_output).await?;
+            let argv = argv_of(part, *opts, true, &[]);
+            let raw = self.run_diff(&argv, exit_one_is_normal(part), self.runner.config().max_output).await?;
             if raw.truncated {
                 return Err(GitError::TooLarge);
             }
             let mut recs = parse::records(&raw.stdout);
             // An empty untracked file has no diff output, but it is still a new file.
-            if let (Part::Untracked(path), true) = (&part, recs.is_empty()) {
+            if let (Part::Untracked(path), true) = (part, recs.is_empty()) {
                 recs.push(Rec {
                     path: path.clone(),
                     old_path: None,
@@ -156,7 +162,8 @@ impl Repo {
         opts: &DiffQuery,
     ) -> Result<FileDiff, GitError> {
         check_rel_path(path)?;
-        let listing = self.diff_files(scope, opts).await?;
+        let parts = scope::plan(self, scope).await?;
+        let listing = self.diff_files_from_plan(&parts, opts).await?;
         let Some(entry) =
             listing.files.iter().find(|e| e.path == path || e.old_path.as_deref() == Some(path))
         else {
@@ -170,15 +177,15 @@ impl Repo {
 
         let mut bytes = Vec::new();
         let mut cut = false;
-        for part in scope::plan(self, scope).await? {
+        for part in &parts {
             // Only the untracked run of the requested file; other untracked files are not part of this diff.
-            if let Part::Untracked(p) = &part
+            if let Part::Untracked(p) = part
                 && *p != entry.path
             {
                 continue;
             }
-            let argv = argv_of(&part, *opts, false, &pathspecs);
-            let raw = self.run_diff(&argv, exit_one_is_normal(&part), MAX_PATCH_BYTES).await?;
+            let argv = argv_of(part, *opts, false, &pathspecs);
+            let raw = self.run_diff(&argv, exit_one_is_normal(part), MAX_PATCH_BYTES).await?;
             cut |= raw.truncated;
             bytes.extend_from_slice(&raw.stdout);
         }

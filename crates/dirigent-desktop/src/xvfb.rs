@@ -19,6 +19,8 @@ pub const DISPLAY_FIRST: u32 = 99;
 pub const DISPLAY_LAST: u32 = 199;
 /// Mode of the display socket directory: only the server's own user.
 pub const SOCKET_DIR_MODE: u32 = 0o700;
+/// Mode of a system-owned shared X11 socket directory (`root`, sticky world-writable `drwxrwxrwt`).
+const SYSTEM_SOCKET_DIR_MODE: u32 = 0o1777;
 /// How long the display may take to create its lock file.
 const READY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -45,8 +47,10 @@ pub fn pick_display(lock_dir: &Path, socket_dir: &Path) -> Result<u32, DesktopEr
         .ok_or(DesktopError::NoDisplay)
 }
 
-/// Makes sure the socket directory exists, is a real directory (not a link), belongs to this user and has mode
-/// `0700`. A directory of this user with wider rights is tightened; anything else is refused.
+/// Makes sure the socket directory exists, is a real directory (not a link), and is safe for X11 sockets:
+/// - created as `0700` when missing;
+/// - owned by this user and tightened to `0700` when wider;
+/// - or an existing system directory owned by `root` with sticky mode `1777` (as created by `systemd-tmpfiles`).
 ///
 /// # Errors
 /// [`DesktopError::SocketDir`] when the directory cannot be made safe.
@@ -60,21 +64,35 @@ pub fn ensure_socket_dir(dir: &Path) -> Result<(), DesktopError> {
             .map_err(|_| DesktopError::SocketDir)?,
         Err(_) => return Err(DesktopError::SocketDir),
         Ok(meta) => {
-            if !meta.is_dir() || meta.uid() != uid {
+            if !meta.is_dir() {
                 return Err(DesktopError::SocketDir);
             }
-            if meta.mode() & 0o7077 != 0 {
-                fs::set_permissions(dir, fs::Permissions::from_mode(SOCKET_DIR_MODE))
-                    .map_err(|_| DesktopError::SocketDir)?;
+            if meta.uid() == uid {
+                if meta.mode() & 0o7077 != 0 {
+                    fs::set_permissions(dir, fs::Permissions::from_mode(SOCKET_DIR_MODE))
+                        .map_err(|_| DesktopError::SocketDir)?;
+                }
+            } else if is_safe_system_socket_dir(true, meta.uid(), meta.mode()) {
+                return Ok(());
+            } else {
+                return Err(DesktopError::SocketDir);
             }
         }
     }
     let meta = fs::symlink_metadata(dir).map_err(|_| DesktopError::SocketDir)?;
-    if meta.is_dir() && meta.uid() == uid && meta.mode() & 0o7777 == SOCKET_DIR_MODE {
+    if meta.is_dir()
+        && ((meta.uid() == uid && meta.mode() & 0o7777 == SOCKET_DIR_MODE)
+            || is_safe_system_socket_dir(true, meta.uid(), meta.mode()))
+    {
         Ok(())
     } else {
         Err(DesktopError::SocketDir)
     }
+}
+
+/// True only for a real directory owned by `root` (`uid == 0`) with sticky `1777` permissions.
+const fn is_safe_system_socket_dir(is_dir: bool, owner_uid: u32, mode: u32) -> bool {
+    is_dir && owner_uid == 0 && (mode & 0o7777) == SYSTEM_SOCKET_DIR_MODE
 }
 
 /// The arguments after the program name: `:<n> -screen 0 <w>x<h>x24 -nolisten tcp`. The display never listens on TCP.
@@ -175,5 +193,15 @@ mod tests {
         let link = root.path().join("link");
         std::os::unix::fs::symlink(&wide, &link).unwrap();
         assert_eq!(ensure_socket_dir(&link), Err(DesktopError::SocketDir));
+    }
+
+    /// A system-owned directory is accepted only when it is a real directory owned by `root` with sticky mode `1777`.
+    #[test]
+    fn system_socket_dir_requires_root_and_sticky_bit() {
+        assert!(is_safe_system_socket_dir(true, 0, 0o41777));
+        assert!(!is_safe_system_socket_dir(false, 0, 0o41777));
+        assert!(!is_safe_system_socket_dir(true, 1000, 0o41777));
+        assert!(!is_safe_system_socket_dir(true, 0, 0o40777));
+        assert!(!is_safe_system_socket_dir(true, 0, 0o40755));
     }
 }

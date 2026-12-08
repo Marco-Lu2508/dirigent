@@ -64,10 +64,11 @@ pub fn ComposerInput(text: RwSignal<String>, on_key: Callback<KeyInfo, bool>) ->
         }
     };
     view! {
-        <label for="prompt">"Message"</label>
+        <label for="prompt" class="sr-only">"Message"</label>
         <textarea
             id="prompt"
-            rows="3"
+            rows="2"
+            placeholder="Message Dirigent…"
             aria-describedby="composer-hint"
             prop:value=move || text.get()
             on:input=move |ev| text.set(event_target_value(&ev))

@@ -156,17 +156,30 @@ fn PairForm(ctx: Ctx) -> impl IntoView {
     };
     view! {
         <form class="pair" on:submit=on_submit>
-            <h1>"Pair with Dirigent"</h1>
-            <p class="muted">"Enter the access token printed by the server."</p>
+            <div class="pair-head">
+                <span class="pair-mark" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 18L20 6" />
+                        <circle cx="19" cy="7" r="2" />
+                        <path d="M5 9h5" />
+                        <path d="M13 17h6" />
+                    </svg>
+                </span>
+                <div>
+                    <h1>"Dirigent"</h1>
+                    <p class="muted">"Connect this browser to your workspace."</p>
+                </div>
+            </div>
             <label for="pair-token">"Access token"</label>
             <input
                 id="pair-token"
                 type="password"
                 autocomplete="off"
+                placeholder="Paste access token…"
                 prop:value=move || token.get()
                 on:input=move |ev| token.set(event_target_value(&ev))
             />
-            <button type="submit">"Pair"</button>
+            <button type="submit">"Connect"</button>
         </form>
     }
 }
@@ -253,6 +266,13 @@ fn Nav(ctx: Ctx) -> impl IntoView {
     };
     view! {
         <nav class="nav" aria-label="Panels">
+            <span class="nav-brand" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 18L20 6" />
+                    <circle cx="19" cy="7" r="2" />
+                </svg>
+                "Dirigent"
+            </span>
             {tab(Panel::Sessions, "Sessions")}
             {tab(Panel::Activity, "Activity")}
             <Show when=move || { attention() > 0 }>

@@ -6,6 +6,7 @@ use dirigent_types::{SessionState, TranscriptItem};
 use leptos::html;
 use leptos::prelude::*;
 
+use crate::actions::create_session;
 use crate::agent_note::agent_note;
 use crate::app::Ctx;
 use crate::chat::message::AgentBody;
@@ -14,6 +15,7 @@ use crate::compaction::CompactionItem;
 use crate::items::{notice, permission, plan, tool_card, turn_end};
 use crate::message_actions::{MessageActions, MessageRole, fork_anchor_for};
 use crate::question::question_dialog;
+use crate::sidebar_sessions::create_request;
 use crate::user_message::UserMessageView;
 use crate::windowing::{self, ESTIMATED_HEIGHT, OVERSCAN, WINDOW_THRESHOLD};
 
@@ -133,11 +135,43 @@ pub fn Transcript(ctx: Ctx) -> impl IntoView {
         (top, bottom, rendered)
     };
 
+    let available_agents =
+        move || ctx.state.with(|s| s.agents.iter().filter(|a| a.available).cloned().collect::<Vec<_>>());
+
     view! {
         <div class="transcript" role="log" aria-live="polite" aria-label="Transcript" tabindex="0"
             node_ref=node on:scroll=on_scroll>
             <Show when=move || !has_session()>
-                <p class="muted empty">"Start a session with an agent, or pick one from the sidebar."</p>
+                <div class="welcome-stage">
+                    <span class="welcome-mark" aria-hidden="true">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 18L20 6" />
+                            <circle cx="19" cy="7" r="2" />
+                            <path d="M5 9h5" />
+                            <path d="M13 17h6" />
+                        </svg>
+                    </span>
+                    <h2>"What are we building?"</h2>
+                    <p class="muted">"Start a session with an available agent below, or pick one from the sidebar."</p>
+                    <div class="welcome-agents">
+                        <For
+                            each=available_agents
+                            key=|agent| agent.id.clone()
+                            children=move |agent| {
+                                let id = agent.id.clone();
+                                view! {
+                                    <button
+                                        type="button"
+                                        class="welcome-agent"
+                                        on:click=move |_| create_session(ctx, create_request(id.clone(), None))
+                                    >
+                                        {agent.name}
+                                    </button>
+                                }
+                            }
+                        />
+                    </div>
+                </div>
             </Show>
             <div class="spacer" style:height=move || format!("{}px", rows().0) aria-hidden="true"></div>
             {move || rows().2.into_iter().collect_view()}

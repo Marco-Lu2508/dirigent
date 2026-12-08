@@ -6,9 +6,6 @@ Dirigent runs on your server and gives you a browser UI for Claude Code, Codex, 
 Pi, oh-my-pi, Prime Agent, Hermes Agent and any other [Agent Client Protocol](https://agentclientprotocol.com) agent,
 with native, first-class drivers for **Prime Agent** and **Hermes Agent**.
 
-> **Status: pre-alpha, specification phase.** Nothing runs yet. This repository holds the specification,
-> architecture and roadmap that the implementation follows. Issues and discussion are welcome.
-
 ## Goals
 
 - **Everything in one place.** The union of what [Codeg](https://github.com/spacering-net/codeg) and
@@ -36,7 +33,16 @@ with native, first-class drivers for **Prime Agent** and **Hermes Agent**.
 
 Dirigent is one binary that serves the browser UI and drives the agents. Start it with Docker, or build it from source.
 
-With Docker (the image builds the UI and the server; no Rust toolchain needed on the host):
+With Docker (prebuilt multi-arch image from GitHub Container Registry):
+
+```sh
+docker run -d --name dirigent --restart unless-stopped \
+  -p 127.0.0.1:3080:3080 \
+  -v dirigent-data:/data \
+  ghcr.io/marco-lu2508/dirigent:latest
+```
+
+Or build the image locally from source (no Rust toolchain needed on the host):
 
 ```sh
 docker build -t dirigent:local .

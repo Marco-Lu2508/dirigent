@@ -1,9 +1,9 @@
 services:
   dirigent:
+    image: ghcr.io/marco-lu2508/dirigent:latest
     build:
       context: .
       dockerfile: Dockerfile
-    image: dirigent:local
     restart: unless-stopped
     ports:
       # Publish on loopback only. Put a TLS reverse proxy in front before exposing it beyond this host.

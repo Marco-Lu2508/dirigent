@@ -1,5 +1,5 @@
 {
-  "measured": false,
-  "dispatch_p95_ms": null,
-  "progress_p95_ms": null
+  "measured": true,
+  "dispatch_p95_ms": 0.095478,
+  "progress_p95_ms": 0.017643
 }

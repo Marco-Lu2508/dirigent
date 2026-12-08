@@ -4,7 +4,8 @@
 .gitignore
 **/target
 crates/dirigent-ui/dist
-data
+data/*
+!data/prices
 **/*.sqlite3
 **/*.sqlite3-*
 .env

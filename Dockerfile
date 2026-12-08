@@ -13,6 +13,11 @@ ARG TRUNK_VERSION
 ARG TARGETARCH
 WORKDIR /src
 
+# Install python3 so Trunk's post_build CSP loader hook (hooks/externalise-loader.py) can run in the builder image.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 \
+ && rm -rf /var/lib/apt/lists/*
+
 # The pinned trunk binary (prebuilt release, verified against its published
 # SHA-256, no compile step). The trunk asset is chosen by the target architecture.
 RUN case "${TARGETARCH}" in \
@@ -57,9 +62,11 @@ RUN apt-get update \
 
 COPY --from=builder /out-dirigent /usr/local/bin/dirigent
 COPY --from=builder /out-dirigent-fake-agent /usr/local/bin/dirigent-fake-agent
+COPY --from=builder /src/templates /usr/local/share/dirigent/templates
 
 ENV DIRIGENT_DATA_DIR=/data \
-    DIRIGENT_LISTEN=0.0.0.0:3080
+    DIRIGENT_LISTEN=0.0.0.0:3080 \
+    DIRIGENT_TEMPLATES_DIR=/usr/local/share/dirigent/templates
 
 VOLUME /data
 EXPOSE 3080

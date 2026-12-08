@@ -32,9 +32,17 @@ struct CreatedBody {
     path: String,
 }
 
-/// The bundled template root: the `templates/` directory of this repository.
+/// The bundled template root: `DIRIGENT_TEMPLATES_DIR` when set, else the repository's `templates/` directory,
+/// else the container install path `/usr/local/share/dirigent/templates`.
 fn templates_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates")
+    if let Some(dir) = std::env::var_os("DIRIGENT_TEMPLATES_DIR").filter(|v| !v.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../templates");
+    if repo.is_dir() {
+        return repo;
+    }
+    PathBuf::from("/usr/local/share/dirigent/templates")
 }
 
 /// Maps a scaffold error to an HTTP error. Messages come from [`ScaffoldError`] and never contain file contents.

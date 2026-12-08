@@ -271,6 +271,11 @@ strip = true
 [profile.release.package.dirigent-ui]
 opt-level = "z"
 
+# The UI is built for size. `trunk build --release --cargo-profile wasm-release` (justfile, Dockerfile, release workflow).
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+
 # Keeps our crates debuggable while Argon2, SQLite and serde run at release speed in tests.
 [profile.dev.package."*"]
 opt-level = 2

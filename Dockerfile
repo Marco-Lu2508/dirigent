@@ -35,7 +35,7 @@ COPY . .
 RUN rustup toolchain install && rustup show active-toolchain
 
 # The UI build writes crates/dirigent-ui/dist, which rust-embed embeds into the server binary.
-RUN cd crates/dirigent-ui && trunk build --release
+RUN cd crates/dirigent-ui && trunk build --release --cargo-profile wasm-release
 
 # `sandbox` compiles the Docker Engine client (bollard) that runs agents in a container (ADR 0002); without it the
 # server answers "no sandbox support" to every sandbox call.

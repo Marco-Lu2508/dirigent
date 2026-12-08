@@ -199,6 +199,17 @@ async fn run_case(name: &str) -> anyhow::Result<()> {
             print!("{}", browser_budget::render(&verdict));
             std::process::exit(verdict.exit_code());
         }
+        "git_server" => {
+            // The three git metrics of the full suite on their own (diff_10k_server_ms, git_status_5k_ms,
+            // git_idle_rss_mb): a minute instead of the ten of the whole run, for tuning and for CI.
+            let metrics = dirigent_bench::git_server::run(false).await?;
+            for (name, value) in &metrics {
+                println!("  {name:<28} {value:>10.3}");
+            }
+            let diff = metrics.get("diff_10k_server_ms").copied().unwrap_or(f64::INFINITY);
+            println!("diff_10k_server_ms budget < 150: {}", if diff < 150.0 { "PASS" } else { "FAIL" });
+            if diff < 150.0 { Ok(()) } else { std::process::exit(1) }
+        }
         "docs_preview" => {
             let outcome = docs_preview::run()?;
             print!("{}", docs_preview::render(&outcome));
@@ -229,7 +240,7 @@ async fn run_case(name: &str) -> anyhow::Result<()> {
             Ok(())
         }
         other => anyhow::bail!(
-            "unknown case `{other}` (known: docs_preview, browser_budget, sched_tick_1000_automations, cron_next_after, sched_idle_rss, desktop_frame_encode)"
+            "unknown case `{other}` (known: docs_preview, git_server, browser_budget, sched_tick_1000_automations, cron_next_after, sched_idle_rss, desktop_frame_encode)"
         ),
     }
 }
@@ -297,14 +308,9 @@ async fn run_all(args: &Args, plan: Plan) -> anyhow::Result<Report> {
     .await?;
     metrics.insert("transcript_load_ms".to_owned(), stats::median(&mut tr).unwrap_or(f64::NAN));
 
-    // Blocking work (generation, indexing, searching) stays off the async runtime.
-    let sessions = plan.history_sessions;
-    let history = tokio::task::spawn_blocking(move || history_search::run(sessions))
-        .await
-        .context("history search task failed")??;
-    metrics.extend(history);
-
-    // Git benchmarks (GIT33): the render pipeline and the merge run blocking, the server measurements are async.
+    // Git benchmarks (GIT33) run BEFORE the 100,000-session history corpus: `history_search` leaves several
+    // hundred MiB of freed Tantivy arenas in this process's glibc heap, which would both inflate `git_idle_rss_mb`
+    // and force every `git` fork in `git_server` to copy those page tables.
     let smoke = args.smoke;
     let diff = tokio::task::spawn_blocking(move || diff_render::run(smoke))
         .await
@@ -315,6 +321,13 @@ async fn run_all(args: &Args, plan: Plan) -> anyhow::Result<Report> {
         .await
         .context("merge bench task failed")??;
     metrics.extend(merge);
+
+    // Blocking work (generation, indexing, searching) stays off the async runtime.
+    let sessions = plan.history_sessions;
+    let history = tokio::task::spawn_blocking(move || history_search::run(sessions))
+        .await
+        .context("history search task failed")??;
+    metrics.extend(history);
 
     Ok(Report { unix_time: 0, metrics })
 }

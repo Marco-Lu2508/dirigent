@@ -37,7 +37,7 @@ jobs:
         with:
           tool: trunk
       - name: Build browser UI
-        run: cd crates/dirigent-ui && trunk build --release
+        run: cd crates/dirigent-ui && trunk build --release --cargo-profile wasm-release
       - name: Build release binaries
         run: >
           cargo build --release --locked --target ${{ matrix.target }}

@@ -9,11 +9,22 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 
+[features]
+# Syntax highlighting (syntect). The browser UI turns it off: it uses only the buffer, cursor, edit and lines modules.
+# The server and the bench keep the default.
+default = ["highlight"]
+highlight = ["dep:syntect"]
+
 [dependencies]
 dirigent-types.workspace = true
 ropey.workspace = true
-syntect.workspace = true
+syntect = { workspace = true, optional = true }
 thiserror.workspace = true
 
 [lints]
 workspace = true
+
+[[test]]
+name = "highlight"
+path = "tests/highlight.rs"
+required-features = ["highlight"]

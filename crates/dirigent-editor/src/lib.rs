@@ -9,6 +9,7 @@ pub mod buffer;
 pub mod cursor;
 pub mod edit;
 pub mod error;
+#[cfg(feature = "highlight")]
 pub mod highlight;
 pub mod history;
 pub mod lines;

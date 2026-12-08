@@ -63,16 +63,91 @@ impl Catalogue {
 }
 
 /// Parses one bundled file into its flat message map, skipping the `[status]` table.
+///
+/// The bundled files use a deliberately tiny subset of TOML: blank lines, `#` comments, one `[status]` header and
+/// `"key" = "value"` lines whose strings carry no backslash. A full TOML parser (with the `config` and `toml_parser`
+/// crates behind it) would add about 40 KiB of WebAssembly to the browser bundle for that, so this reads the subset
+/// itself and rejects anything else as malformed. `tests/catalogue.rs` parses every bundled file with it.
 fn parse_table(locale: Locale, source: &str) -> Result<BTreeMap<String, String>, I18nError> {
     let malformed = I18nError::Malformed(locale.tag());
-    let table: toml::Table = toml::from_str(source).map_err(|_| malformed)?;
     let mut messages = BTreeMap::new();
-    for (key, value) in table {
-        if key == STATUS_TABLE {
+    let mut in_status = false;
+    for line in source.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let text = value.as_str().ok_or(malformed)?;
-        messages.insert(key, text.to_owned());
+        if let Some(header) = line.strip_prefix('[') {
+            if header.strip_suffix(']') != Some(STATUS_TABLE) {
+                return Err(malformed);
+            }
+            in_status = true;
+            continue;
+        }
+        let (key, value) = line.split_once('=').ok_or(malformed)?;
+        let (key, value) = (unquote(key.trim()).ok_or(malformed)?, unquote(value.trim()).ok_or(malformed)?);
+        if in_status {
+            continue;
+        }
+        if messages.insert(key.to_owned(), value.to_owned()).is_some() {
+            return Err(malformed);
+        }
     }
     Ok(messages)
+}
+
+/// The text between a pair of double quotes, or `None` when the text is not one plain quoted string: no escapes and
+/// no further quote inside.
+fn unquote(text: &str) -> Option<&str> {
+    let inner = text.strip_prefix('"')?.strip_suffix('"')?;
+    (!inner.contains(['"', '\\'])).then_some(inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The hand-written reader gives exactly what a full TOML parser gives for every bundled file: the same keys with
+    /// the same texts, and the `[status]` table left out.
+    #[test]
+    fn the_small_reader_agrees_with_a_full_toml_parser_on_every_bundled_file() {
+        for (locale, source) in SOURCES {
+            let ours = parse_table(locale, source).expect("bundled file parses");
+            let full: toml::Table = toml::from_str(source).expect("valid toml");
+            let expected: BTreeMap<String, String> = full
+                .into_iter()
+                .filter(|(key, _)| key != STATUS_TABLE)
+                .map(|(key, value)| (key, value.as_str().expect("string value").to_owned()))
+                .collect();
+            assert_eq!(ours, expected, "{} differs", locale.tag());
+        }
+    }
+
+    /// Anything outside the subset is refused, never half-read.
+    #[test]
+    fn input_outside_the_subset_is_malformed() {
+        for bad in [
+            "\"a\" = \"b\\n\"",
+            "\"a\" = 'b'",
+            "a = \"b\"",
+            "\"a\" \"b\"",
+            "\"a\" = \"b\"\n\"a\" = \"c\"",
+            "[other]\n\"a\" = \"b\"",
+            "\"a\" = \"b\" # trailing",
+            "\"a\" = \"he said \"hi\"\"",
+            "\"a\" = \"\"\"multi\"\"\"",
+        ] {
+            assert_eq!(parse_table(Locale::En, bad), Err(I18nError::Malformed("en")), "accepted: {bad:?}");
+        }
+    }
+
+    /// Comments, blank lines and the status table are skipped; the status keys are not messages.
+    #[test]
+    fn comments_blank_lines_and_the_status_table_are_skipped() {
+        let source = "# c\n\n\"a\" = \"b\"\n  \"c\" = \"d e\"  \n[status]\n\"a\" = \"draft\"\n";
+        let table = parse_table(Locale::En, source).expect("parses");
+        assert_eq!(table.len(), 2);
+        assert_eq!(table.get("a").map(String::as_str), Some("b"));
+        assert_eq!(table.get("c").map(String::as_str), Some("d e"));
+    }
 }

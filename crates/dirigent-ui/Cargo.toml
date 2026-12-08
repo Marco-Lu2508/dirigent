@@ -17,7 +17,7 @@ perf = []
 dirigent-types.workspace = true
 dirigent-protocol.workspace = true
 dirigent-diff.workspace = true
-dirigent-editor.workspace = true
+dirigent-editor = { workspace = true, default-features = false }
 dirigent-i18n.workspace = true
 leptos.workspace = true
 wasm-bindgen.workspace = true

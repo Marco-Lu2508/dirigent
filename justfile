@@ -22,7 +22,7 @@ licenses:
 
 # Build the browser UI into crates/dirigent-ui/dist (embedded by the server at compile time).
 ui-build:
-    cd crates/dirigent-ui && trunk build --release
+    cd crates/dirigent-ui && trunk build --release --cargo-profile wasm-release
 
 # Run the server with the UI built in release mode.
 run *ARGS: ui-build

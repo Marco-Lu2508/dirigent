@@ -39,7 +39,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
@@ -55,48 +55,48 @@ age = "=0.11.2"
 # workspace's aws-lc-rs rustls provider (no `ring`), so the build has one provider.
 bollard = { version = "0.22.0", default-features = false, features = ["http", "pipe", "aws-lc-rs"] }
 # Internal crates
-dirigent-types = { path = "crates/dirigent-types", version = "1.0.0" }
-dirigent-protocol = { path = "crates/dirigent-protocol", version = "1.0.0" }
-dirigent-acp = { path = "crates/dirigent-acp", version = "1.0.0" }
-dirigent-drivers = { path = "crates/dirigent-drivers", version = "1.0.0" }
-dirigent-fake-prime = { path = "crates/dirigent-fake-prime", version = "1.0.0" }
-dirigent-prime = { path = "crates/dirigent-prime", version = "1.0.0" }
-dirigent-history = { path = "crates/dirigent-history", version = "1.0.0" }
-dirigent-store = { path = "crates/dirigent-store", version = "1.0.0" }
-dirigent-backup = { path = "crates/dirigent-backup", version = "1.0.0" }
+dirigent-types = { path = "crates/dirigent-types", version = "1.0.1" }
+dirigent-protocol = { path = "crates/dirigent-protocol", version = "1.0.1" }
+dirigent-acp = { path = "crates/dirigent-acp", version = "1.0.1" }
+dirigent-drivers = { path = "crates/dirigent-drivers", version = "1.0.1" }
+dirigent-fake-prime = { path = "crates/dirigent-fake-prime", version = "1.0.1" }
+dirigent-prime = { path = "crates/dirigent-prime", version = "1.0.1" }
+dirigent-history = { path = "crates/dirigent-history", version = "1.0.1" }
+dirigent-store = { path = "crates/dirigent-store", version = "1.0.1" }
+dirigent-backup = { path = "crates/dirigent-backup", version = "1.0.1" }
 # PFP5 (scaffold): project template copy with name substitution only, pure std plus dirigent-types.
-dirigent-scaffold = { path = "crates/dirigent-scaffold", version = "1.0.0" }
-dirigent-catalog = { path = "crates/dirigent-catalog", version = "1.0.0" }
-dirigent-hermes = { path = "crates/dirigent-hermes", version = "1.0.0" }
+dirigent-scaffold = { path = "crates/dirigent-scaffold", version = "1.0.1" }
+dirigent-catalog = { path = "crates/dirigent-catalog", version = "1.0.1" }
+dirigent-hermes = { path = "crates/dirigent-hermes", version = "1.0.1" }
 # P2-GIT0b (git): pure text algorithms, builds for wasm32 so the UI can use it.
-dirigent-diff = { path = "crates/dirigent-diff", version = "1.0.0" }
+dirigent-diff = { path = "crates/dirigent-diff", version = "1.0.1" }
 # PFP1 (docs): document preview (OOXML text, PDF text via poppler), std-only runner. Pinned exactly; MIT (crates.io
 # 0.42.0, Cargo.toml license field). Used by dirigent-docs for XML parsing without entity expansion.
 quick-xml = "=0.42.0"
 # PFP1 (docs): document preview crate, used by the server docs routes.
-dirigent-docs = { path = "crates/dirigent-docs", version = "1.0.0" }
-dirigent-i18n = { path = "crates/dirigent-i18n", version = "1.0.0" }
+dirigent-docs = { path = "crates/dirigent-docs", version = "1.0.1" }
+dirigent-i18n = { path = "crates/dirigent-i18n", version = "1.0.1" }
 # P2-GIT0b (git): git CLI runner, repository operations and change watcher.
-dirigent-git = { path = "crates/dirigent-git", version = "1.0.0" }
+dirigent-git = { path = "crates/dirigent-git", version = "1.0.1" }
 # P4-PI1 (forge): forge clients (GitHub, GitLab, Gitea, Forgejo), polling only, SSRF-safe base URLs (D1, D4).
-dirigent-forge = { path = "crates/dirigent-forge", version = "1.0.0" }
+dirigent-forge = { path = "crates/dirigent-forge", version = "1.0.1" }
 # PFM3 (dictation): the transcriber trait is object-safe through boxed futures; already in Cargo.lock (0.1.92).
 async-trait = "=0.1.92"
 # PFM3 (dictation): transcriber trait, providers and decoders; used by the server voice routes.
-dirigent-desktop = { path = "crates/dirigent-desktop", version = "1.0.0" }
-dirigent-voice = { path = "crates/dirigent-voice", version = "1.0.0" }
+dirigent-desktop = { path = "crates/dirigent-desktop", version = "1.0.1" }
+dirigent-voice = { path = "crates/dirigent-voice", version = "1.0.1" }
 # P5-PFP4 (update): Ed25519 verification of signed release manifests. Pinned exactly; the only user is dirigent-update.
 ed25519-compact = "=2.6.1"
 # P2-TERM0b (term): secret-shaped text and field redaction, no dependencies.
-dirigent-redact = { path = "crates/dirigent-redact", version = "1.0.0" }
+dirigent-redact = { path = "crates/dirigent-redact", version = "1.0.1" }
 # P2-TERM0b (term): server-side PTY sessions, VT emulation, frames, env scrubbing and cwd guard.
-dirigent-term = { path = "crates/dirigent-term", version = "1.0.0" }
+dirigent-term = { path = "crates/dirigent-term", version = "1.0.1" }
 # P5-PFP4 (update): signed self-update, verify, apply and rollback.
-dirigent-update = { path = "crates/dirigent-update", version = "1.0.0" }
+dirigent-update = { path = "crates/dirigent-update", version = "1.0.1" }
 # P4-PB0 (browser): the browser service crate; the server uses it, the UI never does.
-dirigent-browser = { path = "crates/dirigent-browser", version = "1.0.0" }
+dirigent-browser = { path = "crates/dirigent-browser", version = "1.0.1" }
 # P2-ED27 (editor): rope buffers, search and highlighting core; the bench scenarios measure it.
-dirigent-editor = { path = "crates/dirigent-editor", version = "1.0.0" }
+dirigent-editor = { path = "crates/dirigent-editor", version = "1.0.1" }
 # P5-PFL3 (look): interface message catalogues and reading direction; the browser UI reads them for `lang` and `dir`.
 # P2-TERM0b (term): VT emulator (grid, scrollback, colours, alternate screen). Pinned exactly: emulator.rs is the only user.
 # Apache-2.0, latest stable on crates.io checked 2026-12-06 (released 2026-04-06), rust-version 1.85.
@@ -189,7 +189,7 @@ hkdf = "=0.13.0"
 # P3-CS12 (push): AES-128-GCM for the Web Push payload. Only the software AES backend, no getrandom feature.
 aes-gcm = { version = "=0.11.1", default-features = false, features = ["aes"] }
 # P0-T8 (bench): the server library, started in-process for the event latency and transcript measurements.
-dirigent-server = { path = "crates/dirigent-server", version = "1.0.0" }
+dirigent-server = { path = "crates/dirigent-server", version = "1.0.1" }
 # P0-T7 (server): parses the agents file (`agents.toml`); the only format the operator edits by hand.
 toml = "1.2.3"
 # P0-T7 (server): MIME type of embedded UI files from their extension; rust-embed's own mime feature pulls the same crate.
@@ -216,12 +216,12 @@ chrono = "=0.4.45"
 chrono-tz = "=0.10.4"
 
 # P2-ED6 (editor): server-side path safety and workspace root resolution, pure std and dirigent-types.
-dirigent-files = { path = "crates/dirigent-files", version = "1.0.0" }
+dirigent-files = { path = "crates/dirigent-files", version = "1.0.1" }
 
 # P2-ED8 (editor): path index with notify invalidation; server-only, feeds the finder and content search.
-dirigent-search = { path = "crates/dirigent-search", version = "1.0.0" }
+dirigent-search = { path = "crates/dirigent-search", version = "1.0.1" }
 # P3-CS0 (sched): automations, scheduled runs, run history and the merged schedule list; never imported by the UI.
-dirigent-sched = { path = "crates/dirigent-sched", version = "1.0.0" }
+dirigent-sched = { path = "crates/dirigent-sched", version = "1.0.1" }
 
 # Browser side
 leptos = { version = "0.8.23", features = ["csr"] }

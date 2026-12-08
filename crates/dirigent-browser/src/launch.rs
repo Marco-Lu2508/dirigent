@@ -17,7 +17,7 @@ use crate::profile;
 /// Prefix of the stderr line Chromium prints once its `DevTools` endpoint is listening.
 const DEVTOOLS_PREFIX: &str = "DevTools listening on ";
 /// How long the launch waits for the `DevTools` line.
-const LAUNCH_TIMEOUT: Duration = Duration::from_secs(10);
+const LAUNCH_TIMEOUT: Duration = Duration::from_secs(30);
 /// The only parent environment variables the child inherits.
 const ENV_ALLOW: [&str; 4] = ["PATH", "HOME", "LANG", "TMPDIR"];
 
@@ -60,8 +60,8 @@ impl Drop for Launched {
 /// # Errors
 ///
 /// [`BrowserError::Launch`] for a bad profile name, a symlink in the profile path, a malformed host or a failed
-/// start; [`BrowserError::ChromiumMissing`] when the executable does not exist; [`BrowserError::Timeout`] when no
-/// `DevTools` line appears within 10 s.
+/// [`BrowserError::ChromiumMissing`] when the executable does not exist; [`BrowserError::Timeout`] when no
+/// `DevTools` line appears within 30 s.
 pub async fn launch(cfg: &BrowserConfig, profile: &str) -> Result<Launched, BrowserError> {
     let dirs = profile::prepare(&cfg.home, profile)?;
     let rules = resolver_rules(&cfg.resolved_hosts)?;
@@ -126,6 +126,8 @@ fn chromium_args(data: &Path, rules: &str, no_sandbox: bool) -> Vec<String> {
         format!("--user-data-dir={}", data.display()),
         "--disable-extensions".to_owned(),
         "--disable-background-networking".to_owned(),
+        "--disable-gpu".to_owned(),
+        "--disable-dev-shm-usage".to_owned(),
         "--no-first-run".to_owned(),
         format!("--host-resolver-rules={rules}"),
     ];

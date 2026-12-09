@@ -14,7 +14,7 @@
 }
 .palette-item:hover, .finder-row:hover { background: var(--bg); }
 .palette-item.selected, .palette-item[aria-selected="true"], .finder-row[aria-selected="true"] {
-  background: var(--accent); color: var(--bg);
+  background: var(--accent); color: var(--on-accent, var(--bg));
 }
 .palette-status { margin: 0; font-size: 12px; color: var(--muted); }
 .palette-status:empty { display: none; }

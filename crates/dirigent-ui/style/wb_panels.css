@@ -169,7 +169,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+  transition: border-color var(--motion, 0.14s) ease, background-color var(--motion, 0.14s) ease;
 }
 .agent-card:hover { border-color: var(--hairline-strong); background: var(--surface-elevated); }
 .agent-card h3 { font-size: 14.5px; font-weight: 600; }
@@ -391,4 +391,13 @@
   .wb-settings-shell { grid-template-columns: minmax(0, 1fr); }
   .wb-settings-nav { position: static; flex-direction: row; flex-wrap: wrap; }
   .wb-settings-nav-btn { inline-size: auto; }
+}
+
+@media (max-width: 480px) {
+  .wb-main > :is(.wb-hub, .activity, .projects, .git-panel, .agents, .admin, .settings, .tasks, .capabilities, .schedules, .personal, .usage, .history, .forge, .logs, .canvas, .browser, .desktop) {
+    padding: 14px 12px;
+  }
+  .wb-main table { display: block; overflow-x: auto; }
+  .wb-panel-head h2 { font-size: 18px; }
+  .theme-options label { inline-size: 100%; }
 }

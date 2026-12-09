@@ -83,7 +83,7 @@ select:hover:not(:disabled) {
 button[type="submit"] {
   background: var(--accent);
   border-color: transparent;
-  color: var(--bg);
+  color: var(--on-accent, var(--bg));
   font-weight: 600;
 }
 
@@ -91,7 +91,7 @@ button[type="submit"] {
 button[type="submit"]:hover:not(:disabled) {
   background: color-mix(in oklab, var(--accent) 88%, var(--text));
   border-color: transparent;
-  color: var(--bg);
+  color: var(--on-accent, var(--bg));
 }
 
 button[type="submit"]:disabled,
@@ -136,7 +136,7 @@ summary:focus-visible {
 }
 
 .dot-running { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.dot-waiting { background: var(--warn, #e0af68); }
+.dot-waiting { background: var(--warn); }
 .dot-idle { background: var(--ok); }
 .dot-failed { background: var(--danger); }
 .dot-closed { background: var(--muted); opacity: 0.55; }

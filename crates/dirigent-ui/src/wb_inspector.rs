@@ -114,7 +114,7 @@ pub fn RightInspector(ctx: Ctx) -> impl IntoView {
                 {rail_btn(InspectorTab::History, ico::HISTORY)}
                 {rail_btn(InspectorTab::Logs, ico::LOGS)}
                 {rail_btn(InspectorTab::Tasks, ico::CHECK_SQ)}
-                {rail_btn(InspectorTab::Forge, ico::CANVAS)}
+                {rail_btn(InspectorTab::Forge, ico::FORGE)}
                 {rail_btn(InspectorTab::Schedules, ico::ZAP)}
                 {rail_btn(InspectorTab::Activity, ico::BELL)}
             </nav>

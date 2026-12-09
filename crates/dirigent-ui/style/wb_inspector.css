@@ -23,7 +23,7 @@
   align-items: center;
   justify-content: space-between;
   min-block-size: 36px;
-  padding: 4px 10px 4px 12px;
+  padding-block: 4px; padding-inline: 10px; padding-inline-start: 12px;
   border-block-end: 1px solid var(--hairline);
   background: var(--bg-chrome);
 }
@@ -293,9 +293,11 @@
 }
 
 .wb-search-item:hover:not(:disabled) { background: var(--surface-hover); }
+.wb-search-item.active { background: var(--surface-active); }
 .wb-search-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wb-search-item-title { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-search-item-meta { font-size: 11.5px; color: var(--muted); }
+.wb-search-empty { margin: 12px 8px; font-size: 12.5px; color: var(--muted); }
 
 /* Agents hub sub-bar & constrained full-page views */
 .wb-hub-bar {
@@ -318,6 +320,7 @@
 .wb-jump-latest { min-block-size: 20px; padding: 1px 7px; font-size: 11px; }
 
 .wb-ready-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.wb-empty-note { margin: 0; font-size: 12.5px; line-height: 1.5; }
 .wb-shortcut-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .wb-shortcut-row {
   display: flex;

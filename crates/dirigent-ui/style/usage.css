@@ -12,7 +12,7 @@
 .usage-trend { margin: 0; color: var(--accent); max-inline-size: 100%; overflow-x: auto; }
 .usage-trend svg { display: block; max-inline-size: 100%; block-size: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .usage-trend figcaption { color: var(--muted); font-size: 12px; margin-block-start: 4px; }
-.usage-breakdown h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.usage-breakdown h4 { margin: 0 0 6px; font-size: 12px; text-transform: none; letter-spacing: normal; color: var(--muted); }
 .usage-breakdown table { inline-size: 100%; max-inline-size: 48rem; border-collapse: collapse; }
 .usage-breakdown th, .usage-breakdown td { padding-block: 4px; padding-inline: 10px; text-align: start; border-block-end: 1px solid var(--border); }
 .usage-breakdown th { font-size: 12px; color: var(--muted); }

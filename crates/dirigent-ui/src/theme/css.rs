@@ -64,11 +64,40 @@ fn check(theme: &Theme) -> Result<(), CssError> {
     Ok(())
 }
 
-/// One declaration block: `selector { --token: value; ... }`, one declaration per line, in token order.
+/// Relative luminance (WCAG 2.x) of a `#rrggbb` colour: the same maths the theme tests use.
+fn luminance(hex: &str) -> f64 {
+    let channel = |range: std::ops::Range<usize>| {
+        let value = f64::from(u8::from_str_radix(&hex[range], 16).unwrap_or(0)) / 255.0;
+        if value <= 0.03928 { value / 12.92 } else { ((value + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * channel(1..3) + 0.7152 * channel(3..5) + 0.0722 * channel(5..7)
+}
+
+/// The readable text colour on the accent fill: white or black, whichever contrasts more (the crossover
+/// luminance is `sqrt(1.05 * 0.05) - 0.05`). Derived per theme so primary buttons stay legible in every
+/// palette instead of taking the page background as their text colour.
+fn on_accent(accent: &str) -> &'static str {
+    if luminance(accent) < 0.179_129 { "#ffffff" } else { "#000000" }
+}
+
+/// The catalogue value of `token` in `theme`, for the derived aliases below.
+fn token_value<'a>(theme: &'a Theme, token: &str) -> Option<&'a str> {
+    TOKEN_NAMES.iter().position(|name| *name == token).map(|index| theme.values[index])
+}
+
+/// One declaration block: `selector { --token: value; ... }`, one declaration per line, in token order,
+/// followed by the two derived aliases: `--on-accent` (legible text on the accent fill) and `--warn`
+/// (the warning hue the stylesheets already reference with a fallback; here it is defined for every theme).
 fn block(selector: &str, theme: &Theme) -> String {
     let mut out = format!("{selector} {{\n");
     for (token, value) in TOKEN_NAMES.iter().zip(theme.values.iter()) {
         let _ = writeln!(out, "  --{token}: {value};");
+    }
+    if let Some(accent) = token_value(theme, "accent") {
+        let _ = writeln!(out, "  --on-accent: {};", on_accent(accent));
+    }
+    if let Some(warn) = token_value(theme, "tok-number") {
+        let _ = writeln!(out, "  --warn: {warn};");
     }
     out.push_str("}\n");
     out

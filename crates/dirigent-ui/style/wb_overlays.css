@@ -17,6 +17,8 @@
 .question-dialog,
 .agent-dialog,
 .task-confirm {
+  min-inline-size: 0;
+  max-inline-size: min(34rem, calc(100vw - 32px));
   background: var(--surface-card);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-lg);
@@ -37,7 +39,7 @@
   margin-block: 6px;
 }
 
-.permission { border-inline-start: 3px solid var(--warn, #e0af68); }
+.permission { border-inline-start: 3px solid var(--warn); }
 .delegation-card { border-inline-start: 3px solid var(--accent); }
 
 .halt-banner,

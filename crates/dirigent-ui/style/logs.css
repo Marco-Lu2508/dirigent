@@ -1,7 +1,7 @@
 /* Logs viewer. The list is windowed with ROW_HEIGHT = 20px (logs/list.rs): a row is one nowrap line of exactly that height. */
 .logs-panel { display: flex; flex-direction: column; gap: 8px; min-block-size: 0; padding: 12px; }
 .logs-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.logs-filter input { min-inline-size: 14rem; }
+.logs-filter input { min-inline-size: min(14rem, 100%); flex: 1 1 14rem; }
 .logs-notice { margin: 0; padding: 6px 10px; border: 1px solid var(--accent); border-radius: var(--radius); color: var(--muted); }
 .logs-list {
   block-size: 600px; max-block-size: 70vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius);

@@ -149,3 +149,10 @@
 .spinner {
   color: var(--muted);
 }
+
+@media (max-width: 720px) {
+  .changes-tab { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(10rem, 40%) 1fr auto; }
+  .changes-list { grid-column: 1; grid-row: 1; }
+  .changes-detail { grid-column: 1; grid-row: 2; }
+  .commit-box { grid-row: 3; }
+}

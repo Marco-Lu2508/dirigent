@@ -5,7 +5,7 @@
   gap: 0.25rem;
   margin-top: 0.25rem;
   opacity: 0;
-  transition: opacity 120ms ease;
+  transition: opacity var(--motion, 0.12s) ease;
 }
 
 .msg:hover .message-actions,

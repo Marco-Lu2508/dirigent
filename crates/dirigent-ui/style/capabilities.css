@@ -2,7 +2,7 @@
 .capabilities { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .capabilities > h2 { flex-basis: 100%; margin: 0; }
 .capabilities-groups { flex-basis: 100%; display: grid; gap: 16px; }
-.capabilities-group h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.capabilities-group h3 { margin: 0 0 6px; font-size: 12px; text-transform: none; letter-spacing: normal; color: var(--muted); }
 .capabilities-table { inline-size: 100%; border-collapse: collapse; border: 1px solid var(--border); border-radius: var(--radius); }
 .capabilities-table th, .capabilities-table td { padding-block: 4px; padding-inline: 10px; text-align: start; border-block-end: 1px solid var(--border); }
 .capabilities-table th { font-size: 12px; color: var(--muted); background: var(--surface); }

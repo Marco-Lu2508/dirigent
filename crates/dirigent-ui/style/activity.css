@@ -12,7 +12,7 @@
   min-width: 9rem;
   color: var(--muted);
   font-size: 0.8rem;
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.04em;
 }
 

@@ -23,7 +23,7 @@
 }
 .task-column {
   display: flex; align-items: flex-end; block-size: 96px; margin: 0; padding-block-end: 6px; font-size: 12px;
-  text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); border-block-end: 1px solid var(--border);
+  text-transform: none; letter-spacing: normal; color: var(--muted); border-block-end: 1px solid var(--border);
 }
 .task-card {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center;

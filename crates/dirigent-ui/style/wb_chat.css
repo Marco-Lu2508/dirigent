@@ -281,14 +281,16 @@
 .msg-agent { background: transparent; border: 0; padding: 4px 2px; }
 
 .message-actions {
+  opacity: 0;
   max-block-size: 0;
   overflow: hidden;
   margin-block-start: 0;
-  transition: opacity 120ms ease, max-block-size 120ms ease, margin-block-start 120ms ease;
+  transition: opacity var(--motion, 0.12s) ease, max-block-size var(--motion, 0.12s) ease, margin-block-start var(--motion, 0.12s) ease;
 }
 
 .msg:hover .message-actions,
 .message-actions:focus-within {
+  opacity: 1;
   max-block-size: 34px;
   margin-block-start: 6px;
 }
@@ -531,6 +533,8 @@
 .thought summary { cursor: pointer; font-size: 12.5px; font-weight: 500; }
 
 @media (max-width: 720px) {
+  .context-meter-text { display: none; }
+  .wb-composer-below { flex-wrap: wrap; }
   .wb-welcome { margin-block: 0; padding-block: 16px 8px; }
   .wb-quick-grid { grid-template-columns: minmax(0, 1fr); }
   .wb-composer-shell { inline-size: calc(100% - 20px); }

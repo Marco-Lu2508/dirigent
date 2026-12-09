@@ -129,6 +129,13 @@ pub fn ThemePicker(ctx: Ctx, errors: SettingErrors) -> impl IntoView {
         let motion_value = motion::motion_for(&appearance.theme, reduced);
         apply(&attrs(&appearance, prefers_dark.get()), motion_value);
     });
+    // The stored value when it is not one of the three radio choices (a catalogue theme): the radios then
+    // show no selection and the note below names the active palette, so the picker never silently disagrees
+    // with the applied theme.
+    let unlisted = move || {
+        let theme = ctx.state.with(|s| s.settings.appearance.theme.clone());
+        (!["system", "light", "dark"].contains(&theme.as_str())).then_some(theme)
+    };
     let themes = [("system", "Follow the browser"), ("light", "Light"), ("dark", "Dark")];
     view! {
         <section class="theme-picker" aria-labelledby="theme-picker-title">
@@ -159,6 +166,7 @@ pub fn ThemePicker(ctx: Ctx, errors: SettingErrors) -> impl IntoView {
                     .collect_view()}
             </fieldset>
             {field_error(errors, "appearance.theme".to_owned())}
+            {move || unlisted().map(|theme| view! { <p role="status" class="field-note">{format!("Active palette: {theme} — pick a preset above or set any palette in the Look pane below.")}</p> })}
             <div class="settings-field">
                 <label for="appearance-text_percent">"Text size"</label>
                 <select

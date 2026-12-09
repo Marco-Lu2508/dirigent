@@ -41,7 +41,8 @@ fn dark_block_has_each_token_once_with_dark_values() {
     let dark = find_theme("dark");
     let block = theme_block(dark).expect("dark is a valid theme");
     let decls = declarations(&block);
-    assert_eq!(decls.len(), TOKEN_NAMES.len(), "{block}");
+    // Catalogue tokens plus the two derived aliases (`--on-accent`, `--warn`) the generator appends.
+    assert_eq!(decls.len(), TOKEN_NAMES.len() + 2, "{block}");
     for name in TOKEN_NAMES {
         let count = decls.iter().filter(|(token, _)| token == name).count();
         assert_eq!(count, 1, "token {name} appears {count} times");
@@ -53,7 +54,9 @@ fn dark_block_has_each_token_once_with_dark_values() {
 /// Acceptance 2: every catalogue theme gives one block with the same token names in the same order.
 #[test]
 fn every_theme_block_has_the_same_token_names() {
-    let expected: Vec<&str> = TOKEN_NAMES.to_vec();
+    let mut expected: Vec<&str> = TOKEN_NAMES.to_vec();
+    expected.push("on-accent");
+    expected.push("warn");
     assert_eq!(THEMES.len(), 14);
     for theme in THEMES {
         let block = theme_block(&theme).expect("catalogue theme is valid");
@@ -167,5 +170,25 @@ fn every_theme_meets_the_wcag_thresholds() {
         assert!(ratio >= 3.0, "{}: accent on bg is {ratio:.2}:1", theme.name);
         let ratio = contrast(v("border"), v("surface"));
         assert!(ratio >= 3.0, "{}: border on surface is {ratio:.2}:1", theme.name);
+        // The derived `--on-accent` text colour must be legible on the accent fill at 4.5:1.
+        let block = theme_block(&theme).expect("valid theme");
+        let on_accent = declarations(&block)
+            .iter()
+            .find(|(name, _)| name == "on-accent")
+            .map(|(_, value)| value.clone())
+            .expect("derived on-accent is generated");
+        let ratio = contrast(&on_accent, v("accent"));
+        assert!(
+            ratio >= 4.5,
+            "{}: on-accent {on_accent} on accent {} is {ratio:.2}:1",
+            theme.name,
+            v("accent")
+        );
+        let warn = declarations(&block)
+            .iter()
+            .find(|(name, _)| name == "warn")
+            .map(|(_, value)| value.clone())
+            .expect("derived warn is generated");
+        assert_eq!(warn, v("tok-number"), "{}: warn aliases tok-number", theme.name);
     }
 }

@@ -102,7 +102,7 @@
 
 /* Project groups of the windowed list; the spacers carry their height from the Rust side. */
 .history-groups { overflow-y: auto; min-block-size: 0; max-block-size: 60vh; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
-.history-group-head { margin: 0; padding-block: 4px; padding-inline: 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--surface); position: sticky; inset-block-start: 0; }
+.history-group-head { margin: 0; padding-block: 4px; padding-inline: 10px; font-size: 12px; text-transform: none; letter-spacing: normal; color: var(--muted); background: var(--surface); position: sticky; inset-block-start: 0; }
 .history-spacer { flex: none; }
 .history-title { font-weight: 600; }
 .history-problem { margin: 0; color: var(--danger); font-size: 12px; }

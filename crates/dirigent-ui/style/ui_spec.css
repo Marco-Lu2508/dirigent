@@ -51,7 +51,7 @@
 }
 
 .ui-badge.tone-warn {
-    background: var(--warn, #b26a00);
+    background: var(--warn);
     color: #ffffff;
 }
 

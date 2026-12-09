@@ -14,4 +14,6 @@
   --tok-function: #7aa2f7;
   --tok-type: #2ac3de;
   --motion: 0.2s;
+  --on-accent: #000000;
+  --warn: #ff9e64;
 }

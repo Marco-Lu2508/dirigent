@@ -223,6 +223,8 @@
 .wb-sidebar-tools { display: flex; align-items: center; gap: 2px; }
 .wb-tab-add { flex: none; }
 
+.wb-folder { min-inline-size: 0; }
+.wb-folder-add { flex: none; }
 .wb-folders { flex: 1; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 4px; }
 .wb-folder-head { display: flex; align-items: center; gap: 2px; }
 
@@ -244,10 +246,10 @@
 .wb-folder-toggle:hover:not(:disabled) { background: var(--surface-hover); }
 .wb-folder-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .wb-folder-name { flex: 1; min-inline-size: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wb-chevron { transition: transform 0.14s ease; display: inline-grid; }
+.wb-chevron { transition: transform var(--motion, 0.14s) ease; display: inline-grid; }
 .wb-chevron.rotated { transform: rotate(90deg); }
 
-.wb-thread-list { list-style: none; margin: 2px 0 6px; padding: 0 0 0 14px; display: flex; flex-direction: column; gap: 1px; }
+.wb-thread-list { list-style: none; margin: 2px 0 6px; padding: 0; padding-inline-start: 14px; display: flex; flex-direction: column; gap: 1px; }
 .wb-thread-item { position: relative; }
 .wb-thread-row { display: flex; align-items: center; gap: 2px; }
 
@@ -341,6 +343,7 @@
 }
 
 .wb-status-left, .wb-status-right { display: flex; align-items: center; gap: 6px; }
+.wb-status-live { color: var(--text); font-weight: 500; }
 .wb-status-item { display: inline-flex; align-items: center; gap: 6px; }
 
 .wb-status-btn {
@@ -356,7 +359,7 @@
 }
 
 .wb-status-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
-.wb-status-btn[data-alert="true"] { color: var(--warn, #e0af68); font-weight: 600; }
+.wb-status-btn[data-alert="true"] { color: var(--warn); font-weight: 600; }
 .wb-status-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 @media (max-width: 900px) {

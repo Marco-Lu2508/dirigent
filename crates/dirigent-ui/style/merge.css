@@ -95,3 +95,8 @@
 .merge-result-col h3 {
     margin: 0 0 4px;
 }
+
+@media (max-width: 720px) {
+    .merge-panes { grid-template-columns: minmax(0, 1fr); }
+    .merge-column, .merge-result { height: 320px; }
+}

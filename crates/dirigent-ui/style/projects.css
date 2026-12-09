@@ -121,6 +121,4 @@ select:focus-visible {
   border: 0;
 }
 
-.muted {
-  opacity: 0.75;
-}
+/* .muted keeps the colour token from main.css; no extra opacity (it double-muted muted text). */

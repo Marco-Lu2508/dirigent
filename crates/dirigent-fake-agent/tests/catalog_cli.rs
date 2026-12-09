@@ -71,17 +71,17 @@ async fn prefetch_fills_a_seed_dir_that_installs_without_the_server() {
 
 /// Spec test 4: `check --all` prints one row per built-in entry and exits 0 on the fixture setup.
 #[tokio::test]
-async fn check_all_prints_22_rows_and_exits_0() {
+async fn check_all_prints_23_rows_and_exits_0() {
     let ids = all_ids();
     let names: Vec<&str> = ids.iter().map(String::as_str).collect();
-    assert_eq!(names.len(), 22, "the catalog ships 22 built-in entries");
+    assert_eq!(names.len(), 23, "the catalog ships 23 built-in entries");
     let fixture = multi::fixture(&names, &[]);
     let server = fixture.serve().await;
     let (env, _) = fixture.env("data", &server.base(), Vec::new());
     let (code, out, err) = exec(&env, check(true, true, &[])).await;
     assert_eq!(code, 0, "check --all failed:\n{out}\n{err}");
     let rows: Vec<&str> = out.lines().collect();
-    assert_eq!(rows.len(), 22, "one row per entry:\n{out}");
+    assert_eq!(rows.len(), 23, "one row per entry:\n{out}");
     for id in &names {
         assert!(rows.iter().any(|r| r.split_whitespace().next() == Some(id)), "no row for {id}:\n{out}");
     }

@@ -40,6 +40,7 @@ mod error;
 pub mod hermes;
 pub mod mcp;
 pub mod prime;
+pub mod primecortex;
 mod request;
 pub mod sandbox;
 pub mod skills;

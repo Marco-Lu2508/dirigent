@@ -1,0 +1,38 @@
+{
+  "chunk_delay_ms": 1,
+  "prompts": [
+    {
+      "match": "stream",
+      "steps": [
+        { "thought": "planning the answer" },
+        { "tool_call": { "id": "pc1", "title": "Read notes", "kind": "read", "status": "pending" } },
+        { "tool_update": { "id": "pc1", "status": "completed", "text": "done" } },
+        { "message": "primecortex answer" },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "permit",
+      "steps": [
+        { "tool_call": { "id": "pc2", "title": "Run rm", "kind": "execute", "status": "pending" } },
+        {
+          "permission": {
+            "tool_call_id": "pc2",
+            "title": "Run rm?",
+            "options": [
+              { "id": "allow", "name": "Allow", "kind": "allow_once" },
+              { "id": "reject", "name": "Reject", "kind": "reject_once" }
+            ],
+            "on_reject": "end_turn"
+          }
+        },
+        { "message": "continued" },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "slow",
+      "steps": [ { "sleep_ms": 5000 }, { "message": "never" } ]
+    }
+  ]
+}

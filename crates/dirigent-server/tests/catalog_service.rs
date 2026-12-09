@@ -52,7 +52,7 @@ fn job(job_id: &str, state: JobState, phase: Option<JobPhase>) -> JobView {
     }
 }
 
-// Test 3: 22 built-ins plus the file entries, unique ids; the file entry is read-only.
+// Test 3: 23 built-ins plus the file entries, unique ids; the file entry is read-only.
 #[tokio::test]
 async fn start_lists_builtins_and_file_entries_with_unique_ids() {
     let rig = Rig::new();
@@ -73,10 +73,10 @@ async fn start_lists_builtins_and_file_entries_with_unique_ids() {
         options,
     );
     let entries = service.entries();
-    assert_eq!(Catalog::builtin().agents().len(), 22);
-    assert_eq!(entries.len(), 23);
+    assert_eq!(Catalog::builtin().agents().len(), 23);
+    assert_eq!(entries.len(), 24);
     let ids: std::collections::HashSet<&str> = entries.iter().map(|e| e.spec.id.as_str()).collect();
-    assert_eq!(ids.len(), 23, "ids are unique");
+    assert_eq!(ids.len(), 24, "ids are unique");
     let from_file = entries.iter().find(|e| e.spec.id.as_str() == "from-file").expect("file entry");
     assert!(!from_file.editable);
     assert_eq!(from_file.spec.source, AgentSource::File);
@@ -148,7 +148,7 @@ async fn taken_ids_and_aliases_are_bad_requests() {
     service.add(&command_request("fresh", &program)).expect("a free id is accepted");
     let twice = service.add(&command_request("fresh", &program)).expect_err("second add");
     assert_eq!(twice.0.code, ErrorCode::BadRequest);
-    assert_eq!(service.entries().len(), 24, "nothing was added by the refused requests");
+    assert_eq!(service.entries().len(), 25, "nothing was added by the refused requests");
 }
 
 // Test 6: `available` comes from the last level-0 status; unknown is NotFound; a disabled agent is unavailable.
@@ -296,7 +296,7 @@ async fn constructor_returns_fast_and_preflight_finishes_afterwards() {
     let took = started.elapsed();
     assert!(took < Duration::from_secs(2), "constructor took {took:?}");
     let entries = service.entries();
-    assert_eq!(entries.len(), 22);
+    assert_eq!(entries.len(), 23);
     assert!(entries.iter().all(|e| e.status.checked_at_ms.is_none()), "nothing checked yet");
     let since = rig.hub.server_seq();
     service.spawn_preflight();
@@ -304,7 +304,7 @@ async fn constructor_returns_fast_and_preflight_finishes_afterwards() {
     assert!(service.entries().iter().all(|e| e.status.checked_at_ms.is_some()));
     let announced =
         catalog_events(&rig.hub, since).iter().filter(|e| matches!(e, CatalogEvent::Agent(_))).count();
-    assert_eq!(announced, 22, "one Agent event per entry whose status changed");
+    assert_eq!(announced, 23, "one Agent event per entry whose status changed");
 }
 
 // Test 9: a secret value reaches the resolver and the encrypted file only; entries() shows names.
@@ -371,7 +371,7 @@ async fn update_check_never_makes_no_request() {
 async fn sessions_use_the_directory() {
     let rig = Rig::new();
     let state = AppState::new_with_catalog(rig.config.clone(), open_store(&rig), vec![], rig.options());
-    assert_eq!(state.sessions.agents().len(), 22);
+    assert_eq!(state.sessions.agents().len(), 23);
     let unknown = state.sessions.create(id("nobody"), None).await.expect_err("unknown agent");
     assert_eq!(unknown.0.code, ErrorCode::NotFound);
     let not_installed = state.sessions.create(id("codex"), None).await.expect_err("not installed");

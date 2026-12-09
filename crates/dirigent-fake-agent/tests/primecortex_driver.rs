@@ -74,7 +74,7 @@ fn is_idle(kind: &SessionEventKind) -> bool {
     matches!(kind, SessionEventKind::StateChanged(SessionState::Idle))
 }
 
-/// PC-1: the catalog launch is `primecortex serve --acp` with the model and reasoning
+/// PC-1: the catalog launch is `primecortex acp` with the model and reasoning
 /// defaults, and the driver carries `PrimeCortex` identity.
 #[test]
 fn pc1_catalog_launch_and_identity() {

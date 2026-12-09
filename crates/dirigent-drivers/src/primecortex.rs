@@ -3,7 +3,7 @@
 //! Decision (2026-12-09): `PrimeCortex` is a plain ACP agent, so it reuses the generic
 //! [`crate::acp::AcpDriver`] instead of growing a protocol of its own. `PrimeCortex`
 //! differs from the other catalog agents only in identity and defaults: the binary is
-//! `primecortex`, a session is started with `serve --acp`, and the model defaults come
+//! `primecortex`, a session is started with the `acp` subcommand, and the model defaults come
 //! from the environment (`PRIMECORTEX_MODEL`, `PRIMECORTEX_REASONING`). This wrapper
 //! owns exactly those facts; everything else — `initialize`, `session/new`,
 //! `session/prompt` with streaming, `session/cancel`, and the
@@ -11,22 +11,19 @@
 //! generic ACP driver's job, and its event/error contract (missing binary reported as
 //! [`DriverError::NotFound`]) is inherited unchanged.
 //!
-//! Start-command assumption: `primecortex serve --acp`. The `PrimeCortex` CLI accepts
-//! both `serve` and `acp` as the subcommand today, and its README documents
-//! `primecortex serve --acp` as the Dirigent entry point, so the catalog launch is
-//! `["serve", "--acp"]`. If `PrimeCortex` later prefers the bare `acp` subcommand, only
-//! the catalog entry and [`PrimeCortexDriver::command`] change.
-//!
-//!_Wire caveat (honest gap, 2026-12-09): the `PrimeCortex` ACP server currently speaks
-//! `initialize` / `session/new` / `session/prompt` / `session/cancel` /
-//! `session/request_permission` as a transport-agnostic JSON-RPC facade; its stdio
-//! transport lands in the parallel `PrimeCortex` wave. Until then `primecortex serve
-//! --acp` prints a readiness line and exits: Dirigent reports that as a failed start
-//! (the agent process ended), never as a working session. Once the transport exists,
-//! this driver needs no change. Note also that `PrimeCortex` answers a prompt with one
-//! result object (`text`, `toolsRun`) rather than streamed `session/update`
-//! notifications today; the generic driver maps streamed updates, so full streaming
-//! follows when the `PrimeCortex` transport emits them.
+//! Launch alignment (2026-12-09): the catalog and this driver launch
+//! `primecortex acp`. The `PrimeCortex` CLI on `main` dispatches both `serve` and
+//! `acp` to the same stdio ACP server (`serve_stdio`), but its flag parser rejects
+//! the old `--acp` flag (`unknown flag`), so `primecortex serve --acp` never
+//! started a server there. The bare `acp` subcommand works against `main` today
+//! and keeps working if the CLI later also accepts `serve --acp` — there is
+//! nothing to change back. The stdio transport itself exists on the
+//! `PrimeCortex` side (newline-delimited JSON-RPC with streamed
+//! `session/update` notifications, `session/cancel` and the permission
+//! round-trip), so no driver change was needed for the transport; only the
+//! launch args moved. Host `fs/*` callbacks are not implemented on the
+//! `PrimeCortex` side (tools run locally in the workspace), which the generic
+//! ACP driver already tolerates.
 
 use dirigent_acp::AgentCommand;
 use dirigent_types::{AgentId, AgentInfo, AgentProtocol};
@@ -44,7 +41,7 @@ pub const DESCRIPTION: &str = "Marco's own Rust coding agent (eval-driven learni
 /// Binary that starts the ACP server.
 pub const PROGRAM: &str = "primecortex";
 /// Arguments that put the binary into ACP server mode.
-pub const ARGS: [&str; 2] = ["serve", "--acp"];
+pub const ARGS: [&str; 1] = ["acp"];
 /// Default model when neither the catalog entry nor the user overrides it.
 pub const DEFAULT_MODEL: &str = "meta/muse-ember-1.1";
 /// Default reasoning effort when nothing overrides it.
@@ -58,7 +55,7 @@ pub struct PrimeCortexDriver {
 }
 
 impl PrimeCortexDriver {
-    /// A driver for the catalog entry: `primecortex serve --acp` with the model and
+    /// A driver for the catalog entry: `primecortex acp` with the model and
     /// reasoning defaults in the environment. Creating it starts no process.
     #[must_use]
     pub fn new() -> Self {

@@ -34,19 +34,70 @@ pub fn WbSidebar(ctx: Ctx) -> impl IntoView {
     let menu_open: RwSignal<Option<SessionId>> = RwSignal::new(None);
     let renaming: RwSignal<Option<(SessionId, String, Option<&'static str>)>> = RwSignal::new(None);
     let dialog: RwSignal<DeleteDialog> = RwSignal::new(DeleteDialog::Closed);
+    let all_collapsed = move || wb.with(|w| !w.collapsed_folders.is_empty());
+
+    let toggle_all_folders = move |_| {
+        let keys: Vec<String> = ctx.state.with(|s| {
+            let mut all = s.sessions.clone();
+            all.extend(s.archived.iter().cloned());
+            group_sessions(&all, &s.projects, s.show_archived)
+                .into_iter()
+                .map(|g| format!("{:?}", g.key))
+                .collect()
+        });
+        wb.update(|w| {
+            if w.collapsed_folders.is_empty() {
+                w.collapsed_folders.extend(keys);
+            } else {
+                w.collapsed_folders.clear();
+            }
+        });
+    };
+
+    let locate_active = move |_| {
+        if let Some(open_id) = ctx.state.with(|s| s.open.clone()) {
+            wb.update(|w| {
+                w.collapsed_folders.clear();
+                w.ensure_tab(&open_id);
+            });
+            ctx.state.update(|s| s.panel = Panel::Sessions);
+        }
+    };
+
     view! {
         <aside class="wb-sidebar" aria-label="Workspace navigation and conversations">
             <SidebarActions ctx=ctx wb=wb />
             <div class="wb-sidebar-section-head">
                 <span>"Folders"</span>
-                <button
-                    type="button"
-                    class="wb-mini-btn"
-                    title="Manage projects"
-                    on:click=move |_| ctx.state.update(|s| s.panel = Panel::Projects)
-                >
-                    {ico::icon(ico::PLUS, 13)}
-                </button>
+                <div class="wb-sidebar-tools">
+                    <button
+                        type="button"
+                        class="wb-mini-btn"
+                        title="Locate active conversation"
+                        aria-label="Locate active conversation"
+                        on:click=locate_active
+                    >
+                        {ico::icon(ico::LOCATE, 12)}
+                    </button>
+                    <button
+                        type="button"
+                        class="wb-mini-btn"
+                        title="Expand or collapse all folders"
+                        aria-label="Expand or collapse all folders"
+                        on:click=toggle_all_folders
+                    >
+                        {move || if all_collapsed() { ico::icon(ico::EXPAND_ALL, 12) } else { ico::icon(ico::COLLAPSE_ALL, 12) }}
+                    </button>
+                    <button
+                        type="button"
+                        class="wb-mini-btn"
+                        title="Manage projects"
+                        aria-label="Manage projects"
+                        on:click=move |_| ctx.state.update(|s| s.panel = Panel::Projects)
+                    >
+                        {ico::icon(ico::PLUS, 13)}
+                    </button>
+                </div>
             </div>
             <SidebarFolders ctx=ctx wb=wb menu_open=menu_open renaming=renaming dialog=dialog />
             <div class="wb-sidebar-foot">
@@ -96,6 +147,7 @@ fn SidebarActions(ctx: Ctx, wb: RwSignal<WorkbenchState>) -> impl IntoView {
             <button
                 type="button"
                 class="wb-nav-row wb-nav-primary"
+                title="New chat (⌘T)"
                 on:click=move |_| {
                     ctx.state.update(|s| {
                         s.panel = Panel::Sessions;
@@ -105,16 +157,15 @@ fn SidebarActions(ctx: Ctx, wb: RwSignal<WorkbenchState>) -> impl IntoView {
             >
                 {ico::icon(ico::EDIT_NEW, 15)}
                 <span class="wb-nav-text">"New chat"</span>
-                <kbd class="wb-kbd">"⌘T"</kbd>
             </button>
             <button
                 type="button"
                 class="wb-nav-row"
+                title="Search workspace (⌘K)"
                 on:click=move |_| wb.update(|w| w.search_open = true)
             >
                 {ico::icon(ico::SEARCH, 15)}
                 <span class="wb-nav-text">"Search"</span>
-                <kbd class="wb-kbd">"⌘K"</kbd>
             </button>
             {nav_btn(Panel::Schedules, "Automations", ico::ZAP)}
             <button

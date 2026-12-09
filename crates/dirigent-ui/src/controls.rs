@@ -154,6 +154,9 @@ fn searchable_list(
     pick: Pick,
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
+    let details_ref = NodeRef::<leptos::html::Details>::new();
+    let current_name =
+        choices.iter().find(|c| c.value == value).map_or_else(|| value.clone(), |c| c.name.clone());
     let rows = move || {
         filter_choices(&choices, &query.get())
             .into_iter()
@@ -165,7 +168,12 @@ fn searchable_list(
                     view! {
                         <li role="presentation">
                             <button type="button" role="option" aria-selected=current disabled=disabled
-                                on:click=move |_| pick.run((id.clone(), ControlValue::Select(value_to_pick.clone())))
+                                on:click=move |_| {
+                                    pick.run((id.clone(), ControlValue::Select(value_to_pick.clone())));
+                                    if let Some(el) = details_ref.get_untracked() {
+                                        el.set_open(false);
+                                    }
+                                }
                             >
                                 {row.name}
                             </button>
@@ -177,12 +185,15 @@ fn searchable_list(
             .collect_view()
     };
     view! {
-        <div class="choice-search">
-            <input type="search" aria-label=format!("Search {label}") placeholder="Search"
-                prop:value=move || query.get()
-                on:input=move |ev| query.set(event_target_value(&ev)) disabled=disabled
-            />
-            <ul role="listbox" aria-label=label>{rows}</ul>
-        </div>
+        <details class="choice-search-pop" node_ref=details_ref>
+            <summary>{current_name}</summary>
+            <div class="choice-search">
+                <input type="search" aria-label=format!("Search {label}") placeholder="Search…"
+                    prop:value=move || query.get()
+                    on:input=move |ev| query.set(event_target_value(&ev)) disabled=disabled
+                />
+                <ul role="listbox" aria-label=label>{rows}</ul>
+            </div>
+        </details>
     }
 }

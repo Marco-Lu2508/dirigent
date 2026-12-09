@@ -16,6 +16,7 @@ use crate::context::{CompactButton, ContextMeter};
 use crate::controls::ControlsBar;
 use crate::git::WorktreeSwitcher;
 use crate::queue_view::QueueView;
+use crate::wb_icons as ico;
 use crate::wb_state::{WorkbenchState, resolved_draft_agent};
 
 /// What a key press or button asks the composer to do.
@@ -285,35 +286,83 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
     let on_paste = crate::attach::paste_handler(ctx, attachments);
 
     view! {
-        <form class="composer" on:submit=on_submit on:paste=on_paste>
-            <AnnotationChips ctx=ctx />
-            <QueueView ctx=ctx />
-            <AttachmentTray ctx=ctx entries=attachments />
-            <ComposerInput text=text on_key=on_key />
-            <p id="composer-hint" class="composer-hint">
-                {move || match session() {
-                    None => "Enter sends with the selected agent. Shift+Enter adds a line.",
-                    Some(_) => hint(session().as_ref()),
-                }}
-            </p>
-            <Show when=move || error.get().is_some()>
-                <p class="composer-error" role="alert">{move || error.get().unwrap_or_default()}</p>
-            </Show>
-            <ComposerFooter
-                ctx=ctx
-                wb=wb
-                attachments=attachments
-                text=text
-                run=Callback::new(run)
-            />
-        </form>
+        <div class="wb-composer-shell">
+            <form class="composer" on:submit=on_submit on:paste=on_paste>
+                <AnnotationChips ctx=ctx />
+                <QueueView ctx=ctx />
+                <AttachmentTray ctx=ctx entries=attachments />
+                <ComposerInput text=text on_key=on_key />
+                <p id="composer-hint" class="composer-hint sr-only">
+                    {move || match session() {
+                        None => "Enter sends with the selected agent. Shift+Enter adds a line.",
+                        Some(_) => hint(session().as_ref()),
+                    }}
+                </p>
+                <Show when=move || error.get().is_some()>
+                    <p class="composer-error" role="alert">{move || error.get().unwrap_or_default()}</p>
+                </Show>
+                <ComposerFooter
+                    ctx=ctx
+                    attachments=attachments
+                    text=text
+                    run=Callback::new(run)
+                />
+            </form>
+            <ComposerBelow ctx=ctx wb=wb />
+        </div>
+    }
+}
+
+#[component]
+fn ComposerBelow(ctx: Ctx, wb: Option<RwSignal<WorkbenchState>>) -> impl IntoView {
+    let session_open = move || ctx.state.with(|s| s.open.is_some());
+    let projects = move || ctx.state.with(|s| s.projects.clone());
+    view! {
+        <div class="wb-composer-below">
+            <div class="wb-composer-below-left">
+                <Show when=move || !session_open()>
+                    <div class="wb-project-pill">
+                        {ico::icon(ico::FOLDER, 13)}
+                        <label class="sr-only" for="wb-draft-project-select">"Project workspace"</label>
+                        <select
+                            id="wb-draft-project-select"
+                            class="wb-draft-project"
+                            aria-label="Project workspace"
+                            prop:value=move || {
+                                wb.and_then(|w| w.with(|st| st.draft_project.as_ref().map(ToString::to_string)))
+                                    .unwrap_or_default()
+                            }
+                            on:change=move |ev| {
+                                let val = event_target_value(&ev);
+                                if let Some(w) = wb {
+                                    w.update(|st| st.draft_project = (!val.is_empty()).then(|| ProjectId::new(val)));
+                                }
+                            }
+                        >
+                            <option value="">"Chat mode (no project)"</option>
+                            <For
+                                each=projects
+                                key=|p| p.id.clone()
+                                children=move |p| {
+                                    let val = p.id.to_string();
+                                    view! { <option value=val>{p.name.clone()}</option> }
+                                }
+                            />
+                        </select>
+                    </div>
+                </Show>
+                <WorktreeSwitcher ctx=ctx />
+            </div>
+            <div class="wb-composer-below-right">
+                <ContextMeter ctx=ctx />
+            </div>
+        </div>
     }
 }
 
 #[component]
 fn ComposerFooter(
     ctx: Ctx,
-    wb: Option<RwSignal<WorkbenchState>>,
     attachments: RwSignal<Vec<crate::act_attach::Entry>>,
     text: RwSignal<String>,
     run: Callback<ComposerAction>,
@@ -335,42 +384,15 @@ fn ComposerFooter(
     let paused = move || {
         ctx.state.with(|s| s.open.as_ref().and_then(|id| s.details.get(id)).is_some_and(|d| d.queue.paused))
     };
-    let projects = move || ctx.state.with(|s| s.projects.clone());
 
     view! {
         <div class="composer-footer">
-            <AttachButton ctx=ctx entries=attachments />
-            <crate::voice::button::DictationButton ctx=ctx />
-            <Show when=move || session().is_none()>
-                <select
-                    class="wb-draft-project"
-                    aria-label="Project workspace"
-                    prop:value=move || {
-                        wb.and_then(|w| w.with(|st| st.draft_project.as_ref().map(ToString::to_string)))
-                            .unwrap_or_default()
-                    }
-                    on:change=move |ev| {
-                        let val = event_target_value(&ev);
-                        if let Some(w) = wb {
-                            w.update(|st| st.draft_project = (!val.is_empty()).then(|| ProjectId::new(val)));
-                        }
-                    }
-                >
-                    <option value="">"Chat mode (no project)"</option>
-                    <For
-                        each=projects
-                        key=|p| p.id.clone()
-                        children=move |p| {
-                            let val = p.id.to_string();
-                            view! { <option value=val>{p.name.clone()}</option> }
-                        }
-                    />
-                </select>
-            </Show>
-            <ControlsBar ctx=ctx />
-            <WorktreeSwitcher ctx=ctx />
-            <ContextMeter ctx=ctx />
-            <CompactButton ctx=ctx />
+            <div class="wb-composer-tools">
+                <AttachButton ctx=ctx entries=attachments />
+                <crate::voice::button::DictationButton ctx=ctx />
+                <ControlsBar ctx=ctx />
+                <CompactButton ctx=ctx />
+            </div>
             <div class="composer-actions">
                 <Show when=busy>
                     <button type="button" class="btn" on:click=move |_| run.run(ComposerAction::Queue)>
@@ -385,7 +407,7 @@ fn ComposerFooter(
                     >
                         "Steer"
                     </button>
-                    <p id="steer-reason" class="composer-hint">
+                    <p id="steer-reason" class="composer-hint sr-only">
                         {move || steer_disabled_reason(steer_supported()).unwrap_or("")}
                     </p>
                     <button type="button" class="btn btn-reject" on:click=move |_| run.run(ComposerAction::Cancel)>
@@ -393,12 +415,18 @@ fn ComposerFooter(
                     </button>
                 </Show>
                 <Show when=move || !busy()>
-                    <button type="submit" disabled=move || !has_content(&text.get(), attachment_ids().len())>
-                        "Send"
+                    <button
+                        type="submit"
+                        class="wb-send-circle"
+                        title="Send message (Enter)"
+                        aria-label="Send message"
+                        disabled=move || !has_content(&text.get(), attachment_ids().len())
+                    >
+                        {ico::icon(ico::SEND, 15)}
                     </button>
                 </Show>
                 <Show when=paused>
-                    <span class="composer-hint">"Queue paused."</span>
+                    <span class="composer-hint">"Queue paused"</span>
                 </Show>
             </div>
         </div>

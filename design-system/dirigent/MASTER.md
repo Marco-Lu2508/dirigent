@@ -11,8 +11,13 @@
 **Category:** Developer Tool / IDE
 **Design Dials:** Variance 3/10 (Centered / Minimal) | Motion 2/10 (Subtle) | Density 7/10 (Standard)
 
-> **Implemented Override (2026-12-08 — `crates/dirigent-ui/style/refine.css`):**
-> Dirigent ships 14 built-in themes (`light`, `dark`, `system`, plus 12 named palettes generated in `theme_css.rs`) and runs offline-first in self-hosted homelabs without external Google Fonts CDNs. Therefore `refine.css` deliberately departs from the generic hardcoded hex/font table below by deriving `--bg-canvas`, `--surface-elevated`, `--surface-hover`, `--hairline`, `--hairline-strong`, `--accent-soft`, and `--accent-mid` via `color-mix(in oklab, ...)` from the active theme tokens and keeping local system sans/monospace font stacks. Spacing rhythm, centered reading column (`820px`), floating composer card, frameless agent messages, and WCAG focus/contrast guarantees follow this spec.
+> **Implemented Override (2026-12-09 — `crates/dirigent-ui/style/wb_*.css`):**
+> Dirigent runs offline-first in self-hosted homelabs with 14 built-in themes (`light`, `dark`, `system`, plus 12 named palettes generated in `theme_css.rs`). The workbench UI (`wb_tokens.css`, `wb_shell.css`, `wb_inspector.css`, `wb_chat.css`, `wb_panels.css`, `wb_overlays.css`) derives `--bg-chrome`, `--surface-card`, `--surface-elevated`, `--surface-hover`, `--hairline`, `--accent-soft` via `color-mix(in oklab, ...)` from the active theme tokens and uses local system sans/mono font stacks.
+>
+> **Intentional anti-template design choices (`frontend-design` pass):**
+> - No ALL-CAPS tracked eyebrows (`text-transform: none; letter-spacing: normal`) across settings, tasks, sidebar, and inspector headers.
+> - Structure via crisp 1px hairlines and 3 subtle surface steps; elevation shadows reserved strictly for modals, popovers, and the focused composer.
+> - Sentence-case action labels, tabular monospace figures for counts/tokens/timestamps, and compact Codeg + Pi telemetry controls.
 
 ---
 

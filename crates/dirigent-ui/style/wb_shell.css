@@ -220,6 +220,9 @@
   color: var(--muted);
 }
 
+.wb-sidebar-tools { display: flex; align-items: center; gap: 2px; }
+.wb-tab-add { flex: none; }
+
 .wb-folders { flex: 1; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 4px; }
 .wb-folder-head { display: flex; align-items: center; gap: 2px; }
 

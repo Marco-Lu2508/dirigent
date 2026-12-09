@@ -8,17 +8,25 @@ use crate::app::Ctx;
 use crate::files::FilesBrowser;
 use crate::forge::ForgePane;
 use crate::git::GitPanel;
+use crate::history::view::HistoryPage;
 use crate::layout::host_panels::files_project;
 use crate::logs::view::LogsPanel;
+use crate::panel_activity::ActivityPanel;
 use crate::schedules::SchedulesPanel;
 use crate::tasks::TasksPage;
 use crate::wb_icons as ico;
-use crate::wb_state::{InspectorTab, WorkbenchState, status_dot_class};
+use crate::wb_state::{InspectorTab, WorkbenchState, status_dot_class, status_label};
 
 fn jump_to_row(index: usize) {
     let sel = format!(".transcript .row[data-index='{index}']");
     if let Ok(Some(el)) = document().query_selector(&sel) {
         el.scroll_into_view();
+    }
+}
+
+fn copy_text(text: &str) {
+    if let Some(window) = web_sys::window() {
+        let _ = window.navigator().clipboard().write_text(text);
     }
 }
 
@@ -88,10 +96,12 @@ pub fn RightInspector(ctx: Ctx) -> impl IntoView {
                             InspectorTab::Details => view! { <SessionDetailsTab ctx=ctx /> }.into_any(),
                             InspectorTab::Files => view! { <FilesTab ctx=ctx /> }.into_any(),
                             InspectorTab::Changes => view! { <GitPanel ctx=ctx /> }.into_any(),
+                            InspectorTab::History => view! { <HistoryPage ctx=ctx /> }.into_any(),
                             InspectorTab::Logs => view! { <LogsPanel ctx=ctx /> }.into_any(),
                             InspectorTab::Tasks => view! { <TasksPage ctx=ctx /> }.into_any(),
                             InspectorTab::Forge => view! { <ForgePane ctx=ctx /> }.into_any(),
                             InspectorTab::Schedules => view! { <SchedulesPanel ctx=ctx /> }.into_any(),
+                            InspectorTab::Activity => view! { <ActivityPanel ctx=ctx /> }.into_any(),
                         }}
                     </div>
                 </div>
@@ -101,10 +111,12 @@ pub fn RightInspector(ctx: Ctx) -> impl IntoView {
                 {rail_btn(InspectorTab::Details, ico::DETAILS)}
                 {rail_btn(InspectorTab::Files, ico::FILES)}
                 {rail_btn(InspectorTab::Changes, ico::GIT_BRANCH)}
+                {rail_btn(InspectorTab::History, ico::HISTORY)}
                 {rail_btn(InspectorTab::Logs, ico::LOGS)}
                 {rail_btn(InspectorTab::Tasks, ico::CHECK_SQ)}
                 {rail_btn(InspectorTab::Forge, ico::CANVAS)}
                 {rail_btn(InspectorTab::Schedules, ico::ZAP)}
+                {rail_btn(InspectorTab::Activity, ico::BELL)}
             </nav>
         </aside>
     }
@@ -177,30 +189,75 @@ fn SessionDetailsTab(ctx: Ctx) -> impl IntoView {
     view! {
         <div class="wb-details">
             {move || match summary() {
-                None => view! {
-                    <div class="wb-detail-card">
-                        <p class="wb-detail-heading">"Draft conversation"</p>
-                        <p class="muted">"Pick an agent and send your first message, or choose a session from the sidebar."</p>
-                    </div>
+                None => {
+                    let ready = ctx.state.with(|s| {
+                        s.agents.iter().filter(|a| a.available).map(|a| a.name.clone()).collect::<Vec<_>>()
+                    });
+                    view! {
+                        <div class="wb-detail-card">
+                            <p class="wb-detail-heading">"Draft conversation"</p>
+                            <p class="muted">"Pick an agent and send your first message, or choose a session from the sidebar."</p>
+                        </div>
+                        <section class="wb-detail-section">
+                            <div class="wb-section-bar">
+                                <span>"Ready agents"</span>
+                                <span class="wb-count-pill">{ready.len()}</span>
+                            </div>
+                            <div class="wb-ready-pills">
+                                {ready.into_iter().map(|name| view! { <span class="chip" data-ready="true">{name}</span> }).collect_view()}
+                            </div>
+                        </section>
+                        <section class="wb-detail-section">
+                            <div class="wb-section-bar"><span>"Shortcuts"</span></div>
+                            <ul class="wb-shortcut-list">
+                                <li class="wb-shortcut-row"><span>"Search & jump"</span><kbd class="wb-kbd">"⌘K"</kbd></li>
+                                <li class="wb-shortcut-row"><span>"New chat"</span><kbd class="wb-kbd">"⌘T"</kbd></li>
+                                <li class="wb-shortcut-row"><span>"Toggle terminal"</span><kbd class="wb-kbd">"⌘J"</kbd></li>
+                                <li class="wb-shortcut-row"><span>"Toggle side panel"</span><kbd class="wb-kbd">"⌘E"</kbd></li>
+                                <li class="wb-shortcut-row"><span>"Toggle sidebar"</span><kbd class="wb-kbd">"⌘B"</kbd></li>
+                            </ul>
+                        </section>
+                    }
+                    .into_any()
                 }
-                .into_any(),
                 Some((info, project)) => {
                     let dot = status_dot_class(&info.state);
+                    let st_label = status_label(&info.state);
                     let title = if info.title.trim().is_empty() { "Untitled conversation".to_owned() } else { info.title.clone() };
                     let sid = info.id.to_string();
+                    let sid_copy = sid.clone();
                     let short_id = sid.chars().take(12).collect::<String>();
                     let agent = info.agent_id.to_string();
                     let proj = project.unwrap_or_else(|| "Chat mode".to_owned());
+                    let copied = RwSignal::new(false);
                     view! {
                         <div class="wb-detail-card">
                             <div class="wb-detail-top">
                                 <span class=format!("wb-dot {dot}") aria-hidden="true"></span>
                                 <span class="wb-detail-heading">{title}</span>
+                                <span class="wb-count-pill">{st_label}</span>
                             </div>
                             <p class="wb-detail-agent">{agent}</p>
                             <dl class="wb-prop-grid">
                                 <div><dt>"Workspace"</dt><dd>{proj}</dd></div>
-                                <div><dt>"Session"</dt><dd title=sid>{short_id}</dd></div>
+                                <div>
+                                    <dt>"Session"</dt>
+                                    <dd class="wb-copy-row" title=sid>
+                                        <span>{short_id}</span>
+                                        <button
+                                            type="button"
+                                            class="wb-mini-btn wb-copy-btn"
+                                            title="Copy session ID"
+                                            aria-label="Copy session ID"
+                                            on:click=move |_| {
+                                                copy_text(&sid_copy);
+                                                copied.set(true);
+                                            }
+                                        >
+                                            {move || if copied.get() { ico::icon(ico::CHECK, 11) } else { ico::icon(ico::COPY, 11) }}
+                                        </button>
+                                    </dd>
+                                </div>
                             </dl>
                         </div>
                     }
@@ -247,7 +304,21 @@ fn SessionDetailsTab(ctx: Ctx) -> impl IntoView {
                 <section class="wb-detail-section">
                     <div class="wb-section-bar">
                         <span>"Messages"</span>
-                        <span class="wb-count-pill">{move || message_nav().len()}</span>
+                        <div class="wb-section-bar-right">
+                            <button
+                                type="button"
+                                class="wb-mini-btn wb-jump-latest"
+                                title="Jump to latest message"
+                                on:click=move |_| {
+                                    if let Some((last_idx, _)) = message_nav().last() {
+                                        jump_to_row(*last_idx);
+                                    }
+                                }
+                            >
+                                "Latest"
+                            </button>
+                            <span class="wb-count-pill">{move || message_nav().len()}</span>
+                        </div>
                     </div>
                     <ol class="wb-msg-nav">
                         {move || message_nav().into_iter().enumerate().map(|(num, (row_idx, line))| {

@@ -9,9 +9,29 @@ use serde_json::{Map, Value, json};
 
 use crate::act_settings::{self, SettingError, SettingErrors};
 use crate::app::Ctx;
-use crate::settings::PlatformPanes;
+use crate::settings::{appearance, backup, docs, layout_reset, terminal_pane, update, voice};
 use crate::shortcut_recorder::ShortcutRecorder;
 use crate::theme::ThemePicker;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum SettingsTab {
+    #[default]
+    Appearance,
+    General,
+    Conversation,
+    Shortcuts,
+    Environment,
+    System,
+}
+
+const SETTINGS_TABS: [(SettingsTab, &str); 6] = [
+    (SettingsTab::Appearance, "Appearance"),
+    (SettingsTab::General, "General"),
+    (SettingsTab::Conversation, "Conversation & Files"),
+    (SettingsTab::Shortcuts, "Shortcuts"),
+    (SettingsTab::Environment, "Voice & Terminal"),
+    (SettingsTab::System, "Backup, Docs & System"),
+];
 
 /// Builds the RFC 7396 merge patch that sets the key at `path` to `value`: `["a", "b"]` and `1` give `{"a":{"b":1}}`.
 #[must_use]
@@ -36,16 +56,69 @@ pub fn field_error(errors: SettingErrors, path: String) -> impl IntoView {
 #[component]
 pub fn SettingsPanel(ctx: Ctx) -> impl IntoView {
     let errors: SettingErrors = RwSignal::new(None);
+    let tab = RwSignal::new(SettingsTab::Appearance);
     view! {
         <section class="settings" aria-labelledby="settings-title">
-            <h2 id="settings-title">"Settings"</h2>
-            <SettingsGeneral ctx=ctx errors=errors />
-            <SettingsConversation ctx=ctx errors=errors />
-            <SettingsAttachments ctx=ctx errors=errors />
-            <SettingsShortcuts ctx=ctx errors=errors />
-            <ThemePicker ctx=ctx errors=errors />
-            <PlatformPanes ctx=ctx />
-            <SettingsSystem />
+            <div class="wb-panel-head">
+                <div>
+                    <h2 id="settings-title">"Settings"</h2>
+                    <p class="muted">"Workspace appearance, behavior, shortcuts and system preferences."</p>
+                </div>
+            </div>
+            <div class="wb-settings-shell">
+                <nav class="wb-settings-nav" aria-label="Settings categories">
+                    {SETTINGS_TABS
+                        .into_iter()
+                        .map(|(target, label)| {
+                            view! {
+                                <button
+                                    type="button"
+                                    class="wb-settings-nav-btn"
+                                    aria-current=move || if tab.get() == target { "page" } else { "false" }
+                                    on:click=move |_| tab.set(target)
+                                >
+                                    {label}
+                                </button>
+                            }
+                        })
+                        .collect_view()}
+                </nav>
+                <div class="wb-settings-body">
+                    {move || match tab.get() {
+                        SettingsTab::Appearance => view! {
+                            <ThemePicker ctx=ctx errors=errors />
+                            <appearance::AppearancePane ctx=ctx />
+                        }
+                        .into_any(),
+                        SettingsTab::General => view! {
+                            <SettingsGeneral ctx=ctx errors=errors />
+                            <layout_reset::LayoutResetButton ctx=ctx />
+                        }
+                        .into_any(),
+                        SettingsTab::Conversation => view! {
+                            <SettingsConversation ctx=ctx errors=errors />
+                            <SettingsAttachments ctx=ctx errors=errors />
+                        }
+                        .into_any(),
+                        SettingsTab::Shortcuts => view! {
+                            <SettingsShortcuts ctx=ctx errors=errors />
+                        }
+                        .into_any(),
+                        SettingsTab::Environment => view! {
+                            <voice::VoicePane ctx=ctx />
+                            <terminal_pane::TerminalPane ctx=ctx />
+                        }
+                        .into_any(),
+                        SettingsTab::System => view! {
+                            <backup::BackupPane ctx=ctx />
+                            <docs::DocsPane ctx=ctx />
+                            <update::UpdatePane ctx=ctx />
+                            <SettingsSystem />
+                        }
+                        .into_any(),
+                    }}
+                </div>
+            </div>
         </section>
     }
 }

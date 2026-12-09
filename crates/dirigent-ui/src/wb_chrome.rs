@@ -132,6 +132,15 @@ fn TopTabs(ctx: Ctx, wb: RwSignal<WorkbenchState>) -> impl IntoView {
                     }
                 }
             />
+            <button
+                type="button"
+                class="wb-mini-btn wb-tab-add"
+                title="New conversation (⌘T)"
+                aria-label="New conversation"
+                on:click=move |_| ctx.state.update(|s| s.open = None)
+            >
+                {ico::icon(ico::PLUS, 13)}
+            </button>
         </div>
     }
 }

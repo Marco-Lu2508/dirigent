@@ -12,24 +12,6 @@ pub mod terminal_pane;
 pub mod update;
 pub mod voice;
 
-use leptos::prelude::*;
-
-use crate::app::Ctx;
-
-/// The three platform panes, mounted in the settings page.
-#[component]
-pub fn PlatformPanes(ctx: Ctx) -> impl IntoView {
-    view! {
-        <docs::DocsPane ctx=ctx />
-        <backup::BackupPane ctx=ctx />
-        <update::UpdatePane ctx=ctx />
-        <voice::VoicePane ctx=ctx />
-        <appearance::AppearancePane ctx=ctx />
-        <terminal_pane::TerminalPane ctx=ctx />
-        <layout_reset::LayoutResetButton ctx=ctx />
-    }
-}
-
 #[cfg(test)]
 mod platform_panes {
     use dirigent_types::platform::UpdateStatus;

@@ -217,9 +217,49 @@ pub fn AppearancePane(ctx: Ctx) -> impl IntoView {
         <section class="settings-pane appearance-pane" aria-labelledby="appearance-title">
             <h3 id="appearance-title">"Look"</h3>
             <div class="settings-field">
-                <label for="appearance-theme">"Theme"</label>
+                <label for="appearance-theme">"Theme palette"</label>
+                <div class="wb-theme-swatches" role="group" aria-label="Theme presets">
+                    <button
+                        type="button"
+                        class="wb-swatch-card"
+                        aria-pressed=move || (current().theme == "system").to_string()
+                        on:click=move |_| put_appearance(ctx, errors, "appearance.theme", json!({ "theme": "system" }))
+                    >
+                        <span class="wb-swatch-dots" aria-hidden="true">
+                            <span class="wb-swatch-dot wb-swatch-sys"></span>
+                        </span>
+                        <span>"system"</span>
+                    </button>
+                    {THEMES
+                        .iter()
+                        .map(|theme| {
+                            let name = theme.name;
+                            let bg = theme.values[0];
+                            let surface = theme.values[1];
+                            let accent = theme.values[5];
+                            view! {
+                                <button
+                                    type="button"
+                                    class="wb-swatch-card"
+                                    aria-pressed=move || (current().theme == name).to_string()
+                                    on:click=move |_| {
+                                        put_appearance(ctx, errors, "appearance.theme", json!({ "theme": name }));
+                                    }
+                                >
+                                    <span class="wb-swatch-dots" aria-hidden="true">
+                                        <span class="wb-swatch-dot" style=format!("background:{bg}")></span>
+                                        <span class="wb-swatch-dot" style=format!("background:{surface}")></span>
+                                        <span class="wb-swatch-dot" style=format!("background:{accent}")></span>
+                                    </span>
+                                    <span>{name}</span>
+                                </button>
+                            }
+                        })
+                        .collect_view()}
+                </div>
                 <select
                     id="appearance-theme"
+                    class="sr-only"
                     on:change=move |ev| {
                         let value = event_target_value(&ev);
                         put_appearance(ctx, errors, "appearance.theme", json!({ "theme": value }));

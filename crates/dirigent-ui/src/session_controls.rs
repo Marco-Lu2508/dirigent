@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use dirigent_protocol::api::{CompactRequest, ExportRequest, ExportResponse, SetControlRequest};
+use dirigent_protocol::api::{CompactRequest, ExportRequest, ExportResponse};
 use dirigent_protocol::routes;
 use dirigent_types::{ControlValue, ExportFormat, SessionControls as Controls};
 use leptos::ev::KeyboardEvent;
@@ -13,7 +13,7 @@ use wasm_bindgen::JsCast;
 
 use crate::app::Ctx;
 use crate::panels::goal::AutonomyDialog;
-use crate::panels::{PrimePanels, call, fire, open_id, open_panel_set, with_detail};
+use crate::panels::{PrimePanels, call, fire, open_id, open_panel_set};
 use crate::sidebar_sessions::next_menu_index;
 
 /// One control of the session as the header shows it.
@@ -42,6 +42,7 @@ pub enum ControlInput {
 }
 
 /// The controls to render. A select without choices is dropped, since nothing can be picked.
+#[cfg_attr(not(test), allow(dead_code))]
 #[must_use]
 pub fn control_rows(controls: &Controls) -> Vec<ControlRow> {
     controls
@@ -80,12 +81,6 @@ pub fn focus_id(id: &str) {
     }
 }
 
-fn set_control(ctx: Ctx, control_id: String, value: ControlValue) {
-    if let Some(session_id) = open_id(ctx) {
-        fire(ctx, routes::SESSION_CONTROL, &SetControlRequest { session_id, control_id, value });
-    }
-}
-
 fn export(ctx: Ctx, format: ExportFormat) {
     let Some(session_id) = open_id(ctx) else { return };
     spawn_local(async move {
@@ -98,29 +93,6 @@ fn export(ctx: Ctx, format: ExportFormat) {
             None => {}
         }
     });
-}
-
-fn control_view(ctx: Ctx, row: ControlRow) -> impl IntoView {
-    let id = row.id.clone();
-    let dom_id = format!("control-{}", row.id);
-    match row.input {
-        ControlInput::Toggle(on) => view! {
-            <label class="control">
-                <input type="checkbox" prop:checked=on
-                    on:change=move |ev| set_control(ctx, id.clone(), ControlValue::Toggle(event_target_checked(&ev))) />
-                {row.label}
-            </label>
-        }
-        .into_any(),
-        ControlInput::Select { choices, selected } => view! {
-            <label class="control" for=dom_id.clone()>{row.label}</label>
-            <select id=dom_id prop:value=selected
-                on:change=move |ev| set_control(ctx, id.clone(), ControlValue::Select(event_target_value(&ev)))>
-                {choices.into_iter().map(|(value, name)| view! { <option value=value>{name}</option> }).collect_view()}
-            </select>
-        }
-        .into_any(),
-    }
 }
 
 /// The export menu: a button that opens a list of formats; arrow keys move, Escape closes and returns focus.
@@ -173,28 +145,32 @@ fn ExportMenu(ctx: Ctx) -> impl IntoView {
     }
 }
 
-/// Header of the open session: its controls, then the Prime panels its agent supports.
+/// Header of the open session: Prime autonomy/export actions when supported (model/mode pickers live in `ControlsBar`).
 #[component]
 pub fn SessionControls(ctx: Ctx) -> impl IntoView {
     let set = Memo::new(move |_| open_panel_set(ctx));
-    let rows =
-        move || with_detail(ctx, |d| d.controls.as_ref().map(control_rows)).flatten().unwrap_or_default();
     let has_session = move || ctx.state.with(|s| s.open.is_some());
+    let has_actions = move || {
+        let p = set.get();
+        p.compact || p.autonomy || p.export
+    };
     let autonomy_shown = RwSignal::new(false);
     view! {
-        {move || (has_session()).then(|| view! { <div class="session-controls" role="group" aria-label="Session header controls">
-                {move || rows().into_iter().map(|row| control_view(ctx, row).into_any()).collect_view()}
-                {move || (set.get().compact).then(|| view! { <button type="button" on:click=move |_| {
-                        if let Some(session_id) = open_id(ctx) {
-                            fire(ctx, routes::COMPACT_SESSION, &CompactRequest { session_id, instructions: None });
-                        }
-                    }>"Compact context"</button> }.into_any())}
-                {move || (set.get().autonomy).then(|| view! { <button type="button" id="autonomy-btn" aria-haspopup="dialog" on:click=move |_| {
-                        autonomy_shown.set(true);
-                        set_timeout(move || focus_id("autonomy-continuations"), Duration::ZERO);
-                    }>"Autonomy"</button> }.into_any())}
-                {move || (set.get().export).then(|| view! { <ExportMenu ctx=ctx /> }.into_any())}
-            </div>
+        {move || (has_session()).then(|| view! {
+            <Show when=has_actions>
+                <div class="session-controls" role="group" aria-label="Session header controls">
+                    {move || (set.get().compact).then(|| view! { <button type="button" on:click=move |_| {
+                            if let Some(session_id) = open_id(ctx) {
+                                fire(ctx, routes::COMPACT_SESSION, &CompactRequest { session_id, instructions: None });
+                            }
+                        }>"Compact context"</button> }.into_any())}
+                    {move || (set.get().autonomy).then(|| view! { <button type="button" id="autonomy-btn" aria-haspopup="dialog" on:click=move |_| {
+                            autonomy_shown.set(true);
+                            set_timeout(move || focus_id("autonomy-continuations"), Duration::ZERO);
+                        }>"Autonomy"</button> }.into_any())}
+                    {move || (set.get().export).then(|| view! { <ExportMenu ctx=ctx /> }.into_any())}
+                </div>
+            </Show>
             {move || (autonomy_shown.get()).then(|| view! { <AutonomyDialog ctx=ctx shown=autonomy_shown /> }.into_any())}
             <PrimePanels ctx=ctx /> }.into_any())}
     }

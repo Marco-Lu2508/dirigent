@@ -42,7 +42,8 @@ use crate::wb_icons as ico;
 use crate::wb_inspector::RightInspector;
 use crate::wb_search::UniversalSearch;
 use crate::wb_sidebar::WbSidebar;
-use crate::wb_state::WorkbenchState;
+use crate::wb_state::{WorkbenchState, status_dot_class, status_label};
+use crate::wb_welcome::WelcomeTipBar;
 
 /// Where the app is in its start-up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -282,6 +283,9 @@ fn Workspace(ctx: Ctx) -> impl IntoView {
                                 <ForkBanner ctx=ctx />
                                 <Transcript ctx=ctx />
                                 <Composer ctx=ctx />
+                                <Show when=move || ctx.state.with(|s| s.open.is_none())>
+                                    <WelcomeTipBar />
+                                </Show>
                             }
                             .into_any(),
                             Panel::Agents | Panel::Capabilities | Panel::Personal | Panel::Admin => {
@@ -350,16 +354,40 @@ fn SessionSubHeader(ctx: Ctx) -> impl IntoView {
             } else {
                 session.title.clone()
             };
-            Some((project, title))
+            let usage = s.details.get(id).and_then(|d| d.usage.clone());
+            let ctx_text = usage.as_ref().and_then(|u| {
+                (u.size > 0).then(|| {
+                    let pct = u.used.saturating_mul(100) / u.size;
+                    format!("{pct}% ctx")
+                })
+            });
+            Some((
+                project,
+                title,
+                session.agent_id.to_string(),
+                status_dot_class(&session.state),
+                status_label(&session.state),
+                ctx_text,
+            ))
         })
     };
     view! {
         <Show when=move || info().is_some()>
             <div class="wb-subhead">
-                {move || info().map(|(proj, title)| view! {
-                    <span class="wb-sub-proj">{proj}</span>
-                    <span class="wb-crumb-sep" aria-hidden="true">"›"</span>
-                    <span class="wb-sub-title">{title}</span>
+                {move || info().map(|(proj, title, agent, dot, st_label, ctx_text)| view! {
+                    <div class="wb-subhead-crumbs">
+                        <span class="wb-sub-proj">{proj}</span>
+                        <span class="wb-crumb-sep" aria-hidden="true">"›"</span>
+                        <span class="wb-sub-title">{title}</span>
+                    </div>
+                    <div class="wb-telemetry-strip" aria-label="Session status">
+                        <span class="wb-tel-pill">{agent}</span>
+                        <span class="wb-tel-pill">
+                            <span class=format!("wb-dot {dot}") aria-hidden="true"></span>
+                            <span>{st_label}</span>
+                        </span>
+                        {ctx_text.map(|c| view! { <span class="wb-tel-pill wb-tel-mono">{c}</span> })}
+                    </div>
                 })}
             </div>
         </Show>

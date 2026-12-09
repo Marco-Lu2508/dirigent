@@ -4,12 +4,45 @@
 .wb-subhead {
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 12px;
   min-block-size: 34px;
   padding-inline: 20px;
   border-block-end: 1px solid var(--hairline);
   font-size: 12.5px;
   color: var(--muted);
+}
+
+.wb-subhead-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.wb-telemetry-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.wb-tel-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: var(--surface-card);
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.wb-tel-mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .wb-sub-proj { font-weight: 500; }
@@ -122,14 +155,46 @@
 }
 
 .wb-quick-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wb-quick-ico { color: var(--accent); display: inline-grid; place-items: center; }
 .wb-quick-title { font-size: 13.5px; font-weight: 600; color: var(--text); }
 .wb-quick-sub { font-size: 12px; line-height: 1.4; color: var(--muted); font-weight: 400; }
+
+.wb-skill-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  inline-size: 100%;
+}
+
+.wb-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 27px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.wb-skill-chip:hover:not(:disabled) {
+  background: var(--surface-card);
+  border-color: var(--hairline-strong);
+  color: var(--text);
+}
+
+.wb-skill-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Agent pills directly above the composer */
 .wb-agent-bar {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
   gap: 6px;
   margin-block-start: 4px;
 }
@@ -139,7 +204,7 @@
   align-items: center;
   gap: 6px;
   min-block-size: 30px;
-  padding: 3px 10px 3px 6px;
+  padding: 3px;
   border-radius: 999px;
   background: var(--surface-card);
   border: 1px solid var(--hairline);
@@ -149,10 +214,14 @@
 }
 
 .wb-agent-pill[aria-pressed="true"] {
+  padding-inline-end: 11px;
   background: var(--surface-elevated);
   border-color: var(--accent);
   color: var(--text);
 }
+
+.wb-agent-more-btn { padding-inline: 10px; }
+.wb-agent-name { white-space: nowrap; }
 
 .wb-agent-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -235,12 +304,20 @@
 
 .message-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Floating composer card */
-.composer {
+/* Floating composer shell & below-bar */
+.wb-composer-shell {
   max-inline-size: 800px;
   inline-size: calc(100% - 32px);
   margin-inline: auto;
-  margin-block: 0 14px;
+  margin-block: 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.composer {
+  inline-size: 100%;
+  margin: 0;
   padding: 12px 14px 10px;
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-lg);
@@ -255,7 +332,7 @@
   border: 0;
   background: transparent;
   padding: 2px 2px 4px;
-  min-block-size: 40px;
+  min-block-size: 46px;
   max-block-size: 220px;
   resize: none;
   font-size: 14px;
@@ -264,8 +341,76 @@
 
 .composer textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 .composer-hint { font-size: 12px; color: var(--muted); }
-.composer-footer { padding-block-start: 8px; border-block-start: 1px solid var(--hairline); gap: 8px; align-items: center; }
-.wb-draft-project { min-block-size: 28px; font-size: 12px; max-inline-size: 190px; }
+
+.composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block-start: 6px;
+  border-block-start: 1px solid var(--hairline);
+  gap: 8px;
+}
+
+.wb-composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.wb-composer-below {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: 4px;
+  min-block-size: 26px;
+}
+
+.wb-composer-below-left,
+.wb-composer-below-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.wb-project-pill {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  inline-size: auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.wb-draft-project {
+  inline-size: auto;
+  min-block-size: 24px;
+  padding-inline: 6px;
+  font-size: 12px;
+  max-inline-size: 220px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.context-meter-unknown {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.wb-draft-project:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
 
 .composer-footer .attach-label {
   display: inline-flex;
@@ -273,7 +418,7 @@
   min-block-size: 28px;
   padding: 4px 9px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--hairline);
+  border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
   font-size: 12px;
@@ -284,7 +429,7 @@
 .composer-footer .attach-label:hover {
   background: var(--surface-hover);
   color: var(--text);
-  border-color: var(--hairline-strong);
+  border-color: var(--hairline);
 }
 
 .composer-footer .compact-button {
@@ -293,8 +438,17 @@
   gap: 6px;
 }
 
+.composer-footer .compact-button:has(.compact:disabled) .compact-reason {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .composer-footer .compact-reason,
-.composer-footer .context-meter {
+.wb-composer-below .context-meter {
   margin: 0;
   font-size: 11.5px;
   color: var(--muted);
@@ -313,11 +467,73 @@
 .composer-footer button:not([type="submit"]):focus-visible,
 .composer-footer .controls-more summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.composer-actions button[type="submit"] { min-block-size: 32px; padding-inline: 16px; border-radius: 10px; }
-.composer-actions button[type="submit"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wb-send-circle {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  min-block-size: 32px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.wb-send-circle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.wb-tip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline: auto;
+  margin-block: 0 10px;
+  padding: 4px 12px;
+  min-block-size: 26px;
+  border-radius: 999px;
+  background: var(--surface-card);
+  border: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: 11.5px;
+  max-inline-size: calc(100% - 32px);
+}
+
+.wb-tip-pill:hover:not(:disabled) { background: var(--surface-elevated); color: var(--text); }
+.wb-tip-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Code blocks, thinking blocks and tool cards inside transcript */
+.code-block {
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-chrome);
+  overflow: hidden;
+  margin-block: 8px;
+}
+
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: var(--surface-card);
+  border-block-end: 1px solid var(--hairline);
+  font-size: 11.5px;
+}
+
+.code-lang { font-family: var(--mono); color: var(--muted); }
+.code-copy { min-block-size: 22px; padding: 1px 8px; font-size: 11px; }
+.code-block pre.code { margin: 0; padding: 10px 12px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+
+.thought {
+  border-inline-start: 2px solid var(--hairline-strong);
+  padding-inline-start: 10px;
+  margin-block: 6px;
+  color: var(--muted);
+}
+
+.thought summary { cursor: pointer; font-size: 12.5px; font-weight: 500; }
 
 @media (max-width: 720px) {
   .wb-welcome { margin-block: 0; padding-block: 16px 8px; }
   .wb-quick-grid { grid-template-columns: minmax(0, 1fr); }
-  .composer { inline-size: calc(100% - 20px); margin-block-end: 10px; }
+  .wb-composer-shell { inline-size: calc(100% - 20px); }
+  .wb-subhead { padding-inline: 12px; }
+  .wb-telemetry-strip { display: none; }
 }

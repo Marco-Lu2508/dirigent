@@ -16,6 +16,8 @@ pub enum InspectorTab {
     Files,
     /// Working-tree diffs, stage, commit, branches, stashes and worktrees.
     Changes,
+    /// Session history & searchable transcripts.
+    History,
     /// Server and session log viewer.
     Logs,
     /// Project to-do board.
@@ -24,6 +26,8 @@ pub enum InspectorTab {
     Forge,
     /// Project automations and schedules.
     Schedules,
+    /// Live attention & workspace alerts.
+    Activity,
 }
 
 impl InspectorTab {
@@ -34,10 +38,12 @@ impl InspectorTab {
             Self::Details => "Session details",
             Self::Files => "Files",
             Self::Changes => "Changes",
+            Self::History => "History",
             Self::Logs => "Logs",
             Self::Tasks => "To-dos",
             Self::Forge => "Repository",
             Self::Schedules => "Automations",
+            Self::Activity => "Activity",
         }
     }
 
@@ -47,11 +53,89 @@ impl InspectorTab {
         match self {
             Self::Details | Self::Files => None,
             Self::Changes => Some(Panel::Git),
+            Self::History => Some(Panel::History),
             Self::Logs => Some(Panel::Logs),
             Self::Tasks => Some(Panel::Tasks),
             Self::Forge => Some(Panel::Forge),
             Self::Schedules => Some(Panel::Schedules),
+            Self::Activity => Some(Panel::Activity),
         }
+    }
+}
+
+/// Compact workflow skill chip below the starter cards (Codeg-style one-click workflows).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkillChip {
+    pub label: &'static str,
+    pub prompt: &'static str,
+}
+
+/// Rotating workspace hints displayed below the welcome composer.
+pub const WELCOME_TIPS: [&str; 4] = [
+    "Press ⌘K to jump between sessions, agents, and panels from anywhere.",
+    "Use git worktrees in the composer to run parallel agent branches without touching your working tree.",
+    "Switch the right inspector rail (⌘E) between Session Details, Files, Changes, History, and To-dos.",
+    "Fork from any finished reply to explore an alternative approach in a clean conversation.",
+];
+
+/// Compact workflow skill chips displayed below the 3 starter cards.
+#[must_use]
+pub const fn skill_chips(cat: WelcomeCategory) -> &'static [SkillChip] {
+    match cat {
+        WelcomeCategory::Code => &[
+            SkillChip {
+                label: "Brainstorming",
+                prompt: "Let's brainstorm architecture and trade-offs before editing code for: ",
+            },
+            SkillChip {
+                label: "Systematic debugging",
+                prompt: "Investigate this issue systematically — reproduce first, isolate root cause, then fix:\n",
+            },
+            SkillChip {
+                label: "Subagent-driven dev",
+                prompt: "Break this feature into independent subtasks and execute with verification: ",
+            },
+            SkillChip {
+                label: "Verification before done",
+                prompt: "Run all relevant tests, linters and verify real output before concluding.",
+            },
+        ],
+        WelcomeCategory::Workspace => &[
+            SkillChip {
+                label: "Git worktrees",
+                prompt: "Create or inspect git worktrees so changes stay isolated from main.",
+            },
+            SkillChip {
+                label: "PR review checklist",
+                prompt: "Review the diff like a senior maintainer: correctness, security, tests, edge cases.",
+            },
+            SkillChip {
+                label: "Release readiness",
+                prompt: "Verify version tags, lockfiles, changelog, and build checks before release.",
+            },
+            SkillChip {
+                label: "Clean workspace",
+                prompt: "Inspect untracked files, stale branches and build artifacts safely.",
+            },
+        ],
+        WelcomeCategory::Research => &[
+            SkillChip {
+                label: "Trace data flow",
+                prompt: "Trace the end-to-end execution path from entry point to persistence for: ",
+            },
+            SkillChip {
+                label: "Compare options",
+                prompt: "Compare design options with concrete pros, cons and migration effort for: ",
+            },
+            SkillChip {
+                label: "API reference",
+                prompt: "Document all public endpoints/types and examples from the source code.",
+            },
+            SkillChip {
+                label: "Security audit",
+                prompt: "Audit auth, input validation, secret handling and boundary checks in this module.",
+            },
+        ],
     }
 }
 
@@ -143,6 +227,7 @@ pub struct WorkbenchState {
     pub draft_agent: Option<AgentId>,
     pub draft_project: Option<ProjectId>,
     pub welcome_cat: WelcomeCategory,
+    pub welcome_tip_idx: usize,
     pub collapsed_folders: HashSet<String>,
 }
 
@@ -158,6 +243,7 @@ impl Default for WorkbenchState {
             draft_agent: None,
             draft_project: None,
             welcome_cat: WelcomeCategory::Code,
+            welcome_tip_idx: 0,
             collapsed_folders: HashSet::new(),
         }
     }
@@ -221,11 +307,25 @@ pub fn resolved_draft_agent(wb: &WorkbenchState, state: &AppState) -> Option<Age
 #[must_use]
 pub const fn status_dot_class(state: &SessionState) -> &'static str {
     match state {
-        SessionState::Running | SessionState::Starting => "dot-running",
-        SessionState::AwaitingPermission | SessionState::AwaitingInput => "dot-waiting",
+        SessionState::Starting | SessionState::Running => "dot-running",
+        SessionState::AwaitingInput | SessionState::AwaitingPermission => "dot-waiting",
         SessionState::Idle => "dot-idle",
         SessionState::Failed { .. } => "dot-failed",
         SessionState::Closed => "dot-closed",
+    }
+}
+
+/// Human-readable status label for telemetry & detail badges.
+#[must_use]
+pub const fn status_label(state: &SessionState) -> &'static str {
+    match state {
+        SessionState::Starting => "Starting",
+        SessionState::Running => "Running",
+        SessionState::AwaitingInput => "Needs input",
+        SessionState::AwaitingPermission => "Permission",
+        SessionState::Idle => "Idle",
+        SessionState::Failed { .. } => "Failed",
+        SessionState::Closed => "Closed",
     }
 }
 
@@ -288,5 +388,8 @@ mod tests {
         assert_ne!(quick_cards(WelcomeCategory::Code).len(), 0);
         assert_ne!(quick_cards(WelcomeCategory::Workspace).len(), 0);
         assert_ne!(quick_cards(WelcomeCategory::Research).len(), 0);
+        assert_ne!(skill_chips(WelcomeCategory::Code).len(), 0);
+        assert_ne!(skill_chips(WelcomeCategory::Workspace).len(), 0);
+        assert_ne!(skill_chips(WelcomeCategory::Research).len(), 0);
     }
 }

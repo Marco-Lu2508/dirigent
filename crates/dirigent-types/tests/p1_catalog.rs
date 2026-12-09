@@ -34,7 +34,7 @@ fn specs() -> Vec<AgentSpec> {
 #[test]
 fn every_builtin_agent_parses_and_round_trips() {
     let specs = specs();
-    assert_eq!(specs.len(), 22);
+    assert_eq!(specs.len(), 23);
     for spec in &specs {
         round_trip(spec);
         assert_eq!(spec.protocol, AgentProtocol::Acp, "{}", spec.id);

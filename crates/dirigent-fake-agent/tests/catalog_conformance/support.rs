@@ -124,6 +124,7 @@ pub async fn rig_with(id: &str, auth_required: bool, corrupt_checksum: bool) -> 
 pub fn native_and_system_programs(id: &str) -> Vec<&'static str> {
     match id {
         "hermes" => vec!["hermes"],
+        "primecortex" => vec!["primecortex"],
         "zcode" => vec!["zcode"],
         _ => Vec::new(),
     }

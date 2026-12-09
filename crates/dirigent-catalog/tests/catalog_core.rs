@@ -7,7 +7,7 @@ use dirigent_types::ids::AgentId;
 
 const BUILTIN_JSONL: &str = include_str!("../data/builtin.jsonl");
 
-const ORDER: [&str; 22] = [
+const ORDER: [&str; 23] = [
     "claude-code",
     "codex",
     "opencode",
@@ -30,6 +30,7 @@ const ORDER: [&str; 22] = [
     "minimax-code",
     "oh-my-pi",
     "prime-agent",
+    "primecortex",
 ];
 
 /// The raw JSON object of one built-in, so a test can break one field and re-parse it.
@@ -66,9 +67,9 @@ fn breaks(id: &str, edit: impl FnOnce(&mut serde_json::Value), path_part: &str) 
     );
 }
 
-// 1. Embedded data parses: 22 agents in AGT-02 order, 2 runtimes.
+// 1. Embedded data parses: 23 agents in AGT-02 order, 2 runtimes.
 #[test]
-fn embedded_data_has_22_agents_in_order_and_2_runtimes() {
+fn embedded_data_has_23_agents_in_order_and_2_runtimes() {
     let catalog = Catalog::builtin();
     let ids: Vec<&str> = catalog.agents().iter().map(|a| a.id.as_str()).collect();
     assert_eq!(ids, ORDER);

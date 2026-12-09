@@ -105,7 +105,7 @@ async fn catalog_list_returns_builtins_and_enforces_auth_and_csrf() {
     let (status, body) = h.post(routes::CATALOG_LIST, &json!({})).await;
     assert_eq!(status, 200);
     let entries = body["entries"].as_array().expect("entries");
-    assert_eq!(entries.len(), 22, "the 22 built-ins");
+    assert_eq!(entries.len(), 23, "the 23 built-ins");
     assert!(
         entries.iter().all(|e| e["status"].is_object() || e["status"].is_string()),
         "every entry has a status"

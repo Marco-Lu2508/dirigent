@@ -265,7 +265,7 @@ async fn claude_cli_without_adapter_is_explained() {
     assert!(installed.message.contains("ACP adapter"), "no explanation: {}", installed.message);
 }
 
-// Test 7: level 0 for the 22 built-ins finishes under 250 ms and starts no process.
+// Test 7: level 0 for the 23 built-ins finishes under 250 ms and starts no process.
 
 #[tokio::test]
 async fn level_zero_builtins_are_fast_and_start_nothing() {
@@ -273,7 +273,7 @@ async fn level_zero_builtins_are_fast_and_start_nothing() {
     let probe = Arc::new(Counting::default());
     let pf = preflight(&rig, probe.clone());
     let agents = Catalog::builtin().agents().to_vec();
-    assert_eq!(agents.len(), 22);
+    assert_eq!(agents.len(), 23);
     let started = Instant::now();
     for s in &agents {
         let _ = pf.run(s, &state(), PreflightLevel::Local).await;

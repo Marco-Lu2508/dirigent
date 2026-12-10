@@ -248,6 +248,7 @@ impl Actor {
             }
             command @ (SessionCommand::Compact { .. }
             | SessionCommand::Extension { .. }
+            | SessionCommand::Healthcheck { .. }
             | SessionCommand::Export { .. }) => {
                 let what = command.name();
                 command.refuse(DriverError::Unsupported(what.to_owned()));

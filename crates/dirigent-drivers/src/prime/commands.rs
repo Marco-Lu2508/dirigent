@@ -67,8 +67,11 @@ impl Actor {
                 let _ = reply.send(result);
             }
             SessionCommand::Export { format, reply } => self.export(format, reply),
-            other @ (SessionCommand::AnswerQuestion { .. } | SessionCommand::AskDialog { .. }) => {
-                other.refuse(DriverError::Unsupported(String::from("questions")));
+            other @ (SessionCommand::AnswerQuestion { .. }
+            | SessionCommand::AskDialog { .. }
+            | SessionCommand::Healthcheck { .. }) => {
+                let what = other.name();
+                other.refuse(DriverError::Unsupported(what.to_owned()));
             }
         }
         ControlFlow::Continue(())

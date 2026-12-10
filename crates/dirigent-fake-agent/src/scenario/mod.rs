@@ -96,6 +96,11 @@ pub enum Step {
     Permission(PermissionSpec),
     /// Asks the client to read a file and streams the result as a message.
     ReadFile(PathBuf),
+    /// Asks the client to write a file and streams the outcome as a message.
+    WriteFile(WriteFileSpec),
+    /// Sends a `subagent_message` update (ACP `_meta.dirigent`): a message between the
+    /// main agent and one of its sub-agents.
+    SubagentMessage(SubagentMessageSpec),
     /// Waits for the given number of milliseconds (cancellable).
     SleepMs(u64),
     /// Exits the process with the given code.

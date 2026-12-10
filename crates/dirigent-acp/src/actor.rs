@@ -48,6 +48,13 @@ pub(crate) enum Command {
         /// Receives the outcome.
         reply: oneshot::Sender<Result<(), AcpError>>,
     },
+    /// Sends the untyped `dirigent/ping` health probe. The reply arrives when the agent
+    /// answered or the probe timed out; agents without the method answer an error, which
+    /// is a valid (honest) probe outcome, not a failed session.
+    Healthcheck {
+        /// Receives whether the agent answered the probe.
+        reply: oneshot::Sender<Result<(), AcpError>>,
+    },
 }
 
 /// A validated control change, ready to be sent.
@@ -81,6 +88,9 @@ pub(crate) async fn serve(
             }
             Command::SetControl { change, reply } => {
                 start_set_control(&cx, &shared, &session_id, change, reply);
+            }
+            Command::Healthcheck { reply } => {
+                start_healthcheck(&cx, &shared, reply);
             }
             Command::Cancel { reply } => {
                 let sent = cx
@@ -150,6 +160,38 @@ fn start_side_prompt(
             Err(error) => Err(AcpError::Protocol(error.to_string())),
         };
         // The caller may have dropped its future.
+        let _ = reply.send(mapped);
+        Ok(())
+    });
+}
+
+/// Sends the `dirigent/ping` health probe in its own task, so a hung agent cannot
+/// block prompts, cancels and answers. The probe is untyped: ACP has no health
+/// method, and an agent that does not know it answers `method not found`, which the
+/// caller reads as "not pingable" ([`AcpError::UnknownCommand`]), never as a failure.
+fn start_healthcheck(
+    cx: &ConnectionTo<Agent>,
+    shared: &Arc<Shared>,
+    reply: oneshot::Sender<Result<(), AcpError>>,
+) {
+    let cx_task = cx.clone();
+    let shared_task = shared.clone();
+    // If the task cannot be spawned the reply is dropped and the caller sees `Closed`.
+    let _ = cx.spawn(async move {
+        if shared_task.closed.load(Ordering::SeqCst) {
+            let _ = reply.send(Err(AcpError::Closed));
+            return Ok(());
+        }
+        let params = serde_json::json!({});
+        let outcome = match UntypedMessage::new("dirigent/ping", params) {
+            Ok(message) => cx_task.send_request(message).block_task().await,
+            Err(error) => Err(error),
+        };
+        let mapped = match outcome {
+            Ok(_) => Ok(()),
+            Err(_) if shared_task.closed.load(Ordering::SeqCst) => Err(AcpError::Closed),
+            Err(error) => Err(AcpError::UnknownCommand(error.message.clone())),
+        };
         let _ = reply.send(mapped);
         Ok(())
     });

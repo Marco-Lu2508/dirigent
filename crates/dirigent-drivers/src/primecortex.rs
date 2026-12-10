@@ -21,9 +21,15 @@
 //! `PrimeCortex` side (newline-delimited JSON-RPC with streamed
 //! `session/update` notifications, `session/cancel` and the permission
 //! round-trip), so no driver change was needed for the transport; only the
-//! launch args moved. Host `fs/*` callbacks are not implemented on the
-//! `PrimeCortex` side (tools run locally in the workspace), which the generic
-//! ACP driver already tolerates.
+//! Host `fs/*` callbacks (implemented 2026-12-10, wave 6): the generic ACP host
+//! answers `fs/read_text_file` and `fs/write_text_file` from the session workspace
+//! with the same confinement as the local fs tools — a path escape is an error, never
+//! a silent empty answer. Reads need no approval; writes go through the ordinary
+//! permission path (host-synthesised request: allow/reject once, allow-always remembered
+//! for the session), so a refused write never touches the file system. `PrimeCortex`
+//! tools still run locally in its own workspace, which the host tolerates: the
+//! callbacks serve every ACP agent that asks the host, `PrimeCortex` included if it
+//! ever delegates file access.
 
 use dirigent_acp::AgentCommand;
 use dirigent_types::{AgentId, AgentInfo, AgentProtocol};

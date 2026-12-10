@@ -35,6 +35,10 @@ pub struct ServerConfig {
     pub seed_dirs: Vec<PathBuf>,
     /// Runtime settings of the git service: program, hook policy, timeouts and limits.
     pub git: dirigent_git::GitConfig,
+    /// Longest allowed delegation chain (1..=8, clamped), see
+    /// `dirigent_sched::delegation::guard`. Default 1: a session may delegate, a
+    /// delegated child may not delegate further.
+    pub delegation_depth: u32,
 }
 
 impl ServerConfig {
@@ -57,6 +61,7 @@ impl ServerConfig {
             export_token_ttl: crate::exports::TOKEN_TTL,
             history_env: None,
             seed_dirs: Vec::new(),
+            delegation_depth: dirigent_sched::delegation::guard::MAX_DEPTH,
         }
     }
 

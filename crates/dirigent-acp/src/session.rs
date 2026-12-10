@@ -292,6 +292,22 @@ impl AcpSession {
         reply_rx.await.unwrap_or(Err(AcpError::Closed))
     }
 
+    /// Sends the untyped `dirigent/ping` health probe and resolves when the agent
+    /// answered, answered with an error ([`AcpError::UnknownCommand`]), or is gone.
+    /// Does not take the busy flag and does not affect a running turn.
+    ///
+    /// # Errors
+    /// [`AcpError::Closed`] if the agent is gone, [`AcpError::UnknownCommand`] if it
+    /// answered the probe with an error (the usual case for agents without the method).
+    pub async fn healthcheck(&self) -> Result<(), AcpError> {
+        if self.inner.shared.closed.load(Ordering::SeqCst) {
+            return Err(AcpError::Closed);
+        }
+        let (reply_tx, reply_rx) = oneshot::channel();
+        self.inner.commands.send(Command::Healthcheck { reply: reply_tx }).map_err(|_| AcpError::Closed)?;
+        reply_rx.await.unwrap_or(Err(AcpError::Closed))
+    }
+
     /// The latest session controls; `None` when the agent reports none.
     #[must_use]
     pub fn controls(&self) -> Option<SessionControls> {

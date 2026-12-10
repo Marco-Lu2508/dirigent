@@ -107,8 +107,12 @@ async fn t1_start_emits_starting_then_idle_with_capabilities() {
         let mut handle = start(&fake_driver(None), dir.path()).await;
         assert_eq!(next(&mut handle).await, SessionEventKind::StateChanged(SessionState::Starting));
         assert_eq!(next(&mut handle).await, SessionEventKind::StateChanged(SessionState::Idle));
-        // The fake agent advertises no optional capabilities; cancel is part of the ACP baseline.
-        assert_eq!(handle.capabilities, AgentCapabilities { cancel: true, ..AgentCapabilities::default() });
+        // The fake agent advertises no optional capabilities; cancel and steer are part of the ACP baseline
+        // (steer is a side prompt next to the running turn, wave 6).
+        assert_eq!(
+            handle.capabilities,
+            AgentCapabilities { cancel: true, steer: true, ..AgentCapabilities::default() }
+        );
     })
     .await;
 }

@@ -102,6 +102,8 @@ impl Turn {
             }
             Step::Permission(spec) => return steps::permission(self, spec).await,
             Step::ReadFile(path) => steps::read_file(self, path).await?,
+            Step::WriteFile(spec) => steps::write_file(self, spec).await?,
+            Step::SubagentMessage(spec) => steps::subagent_message(self, spec)?,
             Step::SleepMs(ms) => {
                 if self.sleep_or_cancel(Duration::from_millis(*ms)).await {
                     return Ok(Flow::Stop(StopReason::Cancelled));

@@ -57,6 +57,7 @@ pub(super) struct Inner<S: SessionSpawner, C: Clock> {
     pub halt: Arc<dyn HaltCheck>,
     pub sink: Arc<dyn DelegationSink>,
     pub clock: C,
+    pub max_depth: u32,
     registry: Mutex<HashMap<DelegationId, Entry>>,
     pub live: Arc<AtomicUsize>,
 }
@@ -75,6 +76,8 @@ pub struct DelegationService<S: SessionSpawner, C: Clock> {
 
 impl<S: SessionSpawner, C: Clock> DelegationService<S, C> {
     /// A service over `store`, creating sessions through `spawner` and publishing to `sink`.
+    /// `max_depth` bounds delegation chains (clamped to `1..=8`); the historic default was 3, the Codeg-parity
+    /// default is 1 (no nested delegation unless the operator raises it).
     pub fn new(
         store: Arc<Store>,
         spawner: S,
@@ -82,16 +85,35 @@ impl<S: SessionSpawner, C: Clock> DelegationService<S, C> {
         sink: Arc<dyn DelegationSink>,
         clock: C,
     ) -> Self {
+        Self::with_depth(store, spawner, halt, sink, clock, guard::MAX_DEPTH)
+    }
+
+    /// Like [`Self::new`], with an explicit chain depth cap.
+    pub fn with_depth(
+        store: Arc<Store>,
+        spawner: S,
+        halt: Arc<dyn HaltCheck>,
+        sink: Arc<dyn DelegationSink>,
+        clock: C,
+        max_depth: u32,
+    ) -> Self {
         let inner = Inner {
             store,
             spawner,
             halt,
             sink,
             clock,
+            max_depth: guard::clamp_depth(max_depth),
             registry: Mutex::new(HashMap::new()),
             live: Arc::new(AtomicUsize::new(0)),
         };
         Self { inner: Arc::new(inner) }
+    }
+
+    /// The chain depth cap this service enforces.
+    #[must_use]
+    pub fn max_depth(&self) -> u32 {
+        self.inner.max_depth
     }
 
     /// How many forwarder tasks are alive. Zero when every delegation has ended.
@@ -119,8 +141,8 @@ impl<S: SessionSpawner, C: Clock> DelegationService<S, C> {
         if inner.halt.is_engaged() {
             return Err(DelegationError::Halted.into());
         }
-        let chain = guard::load_chain(&inner.store, &req.parent)?;
-        guard::check(&chain, &req.target)?;
+        let chain = guard::load_chain(&inner.store, &req.parent, inner.max_depth)?;
+        guard::check(&chain, &req.target, inner.max_depth)?;
         let id = DelegationId::new(uuid::Uuid::new_v4().to_string());
         let payload = json!({
             "target": req.target.agent.as_str(), "depth": chain.len(), "ask": req.ask, "sandbox": req.sandbox,

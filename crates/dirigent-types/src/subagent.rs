@@ -75,6 +75,32 @@ pub struct SubagentInfo {
     pub handle: Option<String>,
 }
 
+/// One message between the main agent and a sub-agent, as its own transcript line.
+///
+/// ACP has no typed sub-agent message update; agents that want Dirigent to show the
+/// exchange send an agent message chunk whose `_meta.dirigent` is
+/// `{kind: "subagent_message", subagentId, direction: "to_subagent"|"from_subagent", text}`.
+/// Prime and Hermes report the same exchange through their own protocols.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SubagentMessage {
+    /// Sub-agent the message is about (its [`SubagentInfo::id`]).
+    pub subagent_id: String,
+    /// Which way the message goes.
+    pub direction: SubagentDirection,
+    /// Message text.
+    pub text: String,
+}
+
+/// Which way a [`SubagentMessage`] goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubagentDirection {
+    /// Main agent to sub-agent.
+    ToSubagent,
+    /// Sub-agent to main agent.
+    FromSubagent,
+}
+
 /// What the user can do with a sub-agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

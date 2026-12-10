@@ -118,6 +118,8 @@ pub struct AppParts {
     pub desktop: Arc<dirigent_desktop::Supervisor>,
     /// The realtime companion relay: provider connector, clock and the one-relay-per-session slots (P5 PFM5).
     pub realtime: crate::realtime::RealtimeRuntime,
+    /// Workspace checkpoints: snapshots before mutating turns, with rollback.
+    pub checkpoints: Arc<crate::checkpoints::CheckpointService>,
 }
 
 impl AppState {
@@ -334,6 +336,7 @@ impl AppState {
             seams.orch,
         );
         let desktop = crate::routes::desktop::build(seams.desktop, &hub);
+        let checkpoints = Arc::new(crate::checkpoints::CheckpointService::new(&config.data_dir));
         let parts = Arc::new(AppParts {
             config: Arc::new(config),
             store,
@@ -362,6 +365,7 @@ impl AppState {
             orch,
             desktop,
             realtime: crate::realtime::RealtimeRuntime::default(),
+            checkpoints,
         });
         if let Some(orch) = &parts.orch {
             orch.attach(&parts);
@@ -411,6 +415,8 @@ pub fn build_app(state: AppState) -> Router {
         .merge(crate::admin::router())
         .merge(crate::attachments::router())
         .merge(crate::catalog::router())
+        .merge(crate::checkpoints::router())
+        .merge(crate::assistants::router())
         .merge(crate::cli_routes::router())
         .merge(crate::files::router())
         .merge(crate::files::office::router())

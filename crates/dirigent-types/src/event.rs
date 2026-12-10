@@ -11,7 +11,7 @@ use crate::ids::{MessageId, PermissionRequestId, QuestionId, SessionId, ToolCall
 use crate::queue::QueueState;
 use crate::schedule::ScheduledJob;
 use crate::session::{ActivityMark, AgentBinding, SessionInfo, SessionState, StopReason};
-use crate::subagent::SubagentInfo;
+use crate::subagent::{SubagentInfo, SubagentMessage};
 use crate::transcript::{
     PermissionResolution, PlanEntry, QuestionResolution, ToolCallStatus, ToolContent, ToolKind, ToolLocation,
     TranscriptItem,
@@ -113,6 +113,10 @@ pub enum SessionEventKind {
     ActivityChanged(ActivityMark),
     /// The session was deleted permanently (server-side); clients drop it.
     Deleted,
+    /// A message between the main agent and one of its sub-agents (ACP `_meta.dirigent`
+    /// `subagent_message` extension, else the agent's own protocol). Own transcript line:
+    /// never merged into the main agent's text.
+    SubagentMessage(SubagentMessage),
     /// The sub-agent tree changed: entries in `changed` are inserted or replace the entry with the same id,
     /// ids in `removed` go. With `resync`, `changed` is the complete list and everything else goes.
     SubagentsUpdated {
@@ -155,6 +159,7 @@ impl SessionEventKind {
             | Self::TurnEnded { .. }
             | Self::Closed
             | Self::QuestionResolved { .. }
+            | Self::SubagentMessage(_)
             | Self::TranscriptReplaced { .. } => true,
             Self::AgentBound(_)
             | Self::CapabilitiesChanged(_)

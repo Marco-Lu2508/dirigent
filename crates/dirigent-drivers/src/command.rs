@@ -109,6 +109,16 @@ pub enum SessionCommand {
         /// The exported document.
         reply: Reply<Vec<u8>>,
     },
+    /// Ask one lightweight health probe round trip of the agent process.
+    ///
+    /// The reply is `Ok(())` when the agent answered the probe, and an error when it
+    /// answered with an error (an agent without the health method is *not pingable*,
+    /// which is a valid answer, not a failure) or when the session is gone. Never
+    /// starts a turn and never changes the session state.
+    Healthcheck {
+        /// Accepted; the outcome of the probe.
+        reply: Reply<()>,
+    },
 }
 
 impl SessionCommand {
@@ -126,6 +136,7 @@ impl SessionCommand {
             Self::Compact { reply, .. }
             | Self::SetControl { reply, .. }
             | Self::AnswerQuestion { reply, .. }
+            | Self::Healthcheck { reply }
             | Self::Subagent { reply, .. } => reply.send(Err(error)).is_ok(),
             Self::AskDialog { .. } | Self::Cancel | Self::AnswerPermission { .. } | Self::Close => false,
         };
@@ -148,6 +159,7 @@ impl SessionCommand {
             Self::Subagent { .. } => "sub-agent actions",
             Self::Extension { .. } => "session extensions",
             Self::Export { .. } => "export",
+            Self::Healthcheck { .. } => "healthcheck",
         }
     }
 }

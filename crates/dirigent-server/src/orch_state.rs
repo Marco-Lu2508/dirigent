@@ -113,12 +113,13 @@ impl OrchState {
         let check: Arc<dyn HaltCheck> = Arc::clone(&halt) as Arc<dyn HaltCheck>;
         let link: Link = Arc::new(OnceLock::new());
         let sink = Arc::new(HubSink { link: Arc::clone(&link) });
-        let delegations = DelegationService::new(
+        let delegations = DelegationService::with_depth(
             Arc::clone(store),
             spawner.clone(),
             Arc::clone(&check),
             sink,
             wall.clone(),
+            config.delegation_depth,
         );
         let home = std::path::absolute(&config.data_dir).unwrap_or_else(|_| config.data_dir.clone());
         let task_config = TaskConfig { home, agent: task_agent(store, agents) };

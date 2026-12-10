@@ -19,6 +19,36 @@ pub struct ElicitationSpec {
     pub fallback: PermissionSpec,
 }
 
+/// A `fs/write_text_file` request to the client.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WriteFileSpec {
+    /// Absolute path the client is asked to write.
+    pub path: PathBuf,
+    /// Text the client is asked to write.
+    pub content: String,
+}
+
+/// A `subagent_message` update carried in `_meta.dirigent`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SubagentMessageSpec {
+    /// Sub-agent the message is about.
+    pub subagent_id: String,
+    /// `to_subagent` or `from_subagent`.
+    pub direction: SubagentDirection,
+    /// Message text.
+    pub text: String,
+}
+
+/// Which way a sub-agent message goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubagentDirection {
+    /// Main agent to sub-agent.
+    ToSubagent,
+    /// Sub-agent to main agent.
+    FromSubagent,
+}
+
 /// A tool call announcement.
 #[derive(Debug, Clone, Deserialize)]
 pub struct ToolCallSpec {

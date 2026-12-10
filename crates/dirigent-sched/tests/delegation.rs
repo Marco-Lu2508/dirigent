@@ -112,15 +112,16 @@ async fn delegating_to_an_ancestor_is_a_cycle() {
     assert_eq!(env.spawner.spawns().len(), 0);
 }
 
-/// Test 6: a chain of three sessions may not delegate further.
+/// Test 6: at the default depth of 1, a chain that already contains a delegation
+/// child may not delegate further (the cap is configurable, see `with_depth`).
 #[tokio::test]
-async fn a_chain_of_depth_three_is_too_deep() {
+async fn a_chain_at_default_depth_is_too_deep() {
     let env = Env::new();
     env.add_session("p1", "agent-1", None);
     env.add_session("p2", "agent-2", Some("p1"));
     let p3 = env.add_session("p3", "agent-3", Some("p2"));
     let result = env.svc.start(Env::request(&p3, "agent-a")).await;
-    assert_eq!(result, Err(OrchError::Delegation(DelegationError::TooDeep { max: 3 })));
+    assert_eq!(result, Err(OrchError::Delegation(DelegationError::TooDeep { max: 1 })));
     assert_eq!(env.spawner.spawns().len(), 0);
 }
 

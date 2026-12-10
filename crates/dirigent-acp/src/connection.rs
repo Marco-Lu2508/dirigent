@@ -66,7 +66,7 @@ async fn connect(
     let notify_shared = shared.clone();
     let permission_shared = shared.clone();
     let read_cwd = shared.cwd.clone();
-    let write_cwd = shared.cwd.clone();
+    let write_shared = shared.clone();
     Client
         .v1()
         .on_receive_notification(
@@ -108,9 +108,12 @@ async fn connect(
         )
         .on_receive_request(
             async move |request: WriteTextFileRequest, responder, cx| {
-                let cwd = write_cwd.clone();
+                let shared = write_shared.clone();
                 cx.spawn(async move {
-                    match fs::write_text(&cwd, &request.path, &request.content).await {
+                    // Remote sessions (`remote_cwd`): the `cwd` is a path on the far
+                    // side, and host fs calls cannot be resolved here. Answer honestly
+                    // instead of writing locally: confine check fails on the far path.
+                    match fs::write_approved(&shared, &request.path, &request.content).await {
                         Ok(()) => responder.respond(WriteTextFileResponse::new()),
                         Err(error) => responder.respond_with_error(error),
                     }

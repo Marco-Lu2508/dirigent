@@ -1,0 +1,59 @@
+{
+  "chunk_delay_ms": 1,
+  "capabilities": { "image": false, "embedded_context": false, "load_session": false, "resume": false },
+  "prompts": [
+    {
+      "match": "write-allow",
+      "steps": [
+        { "write_file": { "path": "{cwd}/out.txt", "content": "hello from agent" } },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "write-reject",
+      "steps": [
+        { "write_file": { "path": "{cwd}/out.txt", "content": "hello from agent" } },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "write-twice",
+      "steps": [
+        { "write_file": { "path": "{cwd}/out.txt", "content": "first" } },
+        { "write_file": { "path": "{cwd}/out.txt", "content": "second" } },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "read-escape",
+      "steps": [
+        { "read_file": "/etc/hostname" },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "write-escape",
+      "steps": [
+        { "write_file": { "path": "/tmp/escape-pc6.txt", "content": "x" } },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "submsg",
+      "steps": [
+        { "subagent_message": { "subagent_id": "sub-1", "direction": "to_subagent", "text": "check the parser" } },
+        { "subagent_message": { "subagent_id": "sub-1", "direction": "from_subagent", "text": "parser ok" } },
+        { "message": "done" },
+        { "end": "end_turn" }
+      ]
+    },
+    {
+      "match": "slow",
+      "steps": [ { "sleep_ms": 3000 }, { "message": "late" } ]
+    },
+    {
+      "match": "echo",
+      "steps": [ { "message": "{prompt}" }, { "end": "end_turn" } ]
+    }
+  ]
+}

@@ -31,4 +31,7 @@ pub enum AcpError {
     /// A control change was refused: the id or value is not offered, or the agent said no. Nothing was changed.
     #[error("control change rejected: {0}")]
     Rejected(String),
+    /// The agent answered a `dirigent/ping` health probe with an error.
+    #[error("unknown command: {0}")]
+    UnknownCommand(String),
 }

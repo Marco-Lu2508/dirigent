@@ -21,6 +21,7 @@ pub mod openclaw;
 pub mod opencode;
 pub mod pi;
 pub mod prime_agent;
+pub mod primecortex;
 pub mod qoder;
 
 pub(crate) mod pi_family;
@@ -51,6 +52,7 @@ pub fn builtin(env: &SourceEnv) -> Vec<Arc<dyn HistorySource>> {
         Arc::new(opencode::OpencodeSource::new(env)),
         Arc::new(pi::PiSource::new(env)),
         Arc::new(prime_agent::PrimeAgentSource::new(env)),
+        Arc::new(primecortex::PrimeCortexSource::new(env)),
         Arc::new(qoder::QoderSource::new(env)),
     ]
 }

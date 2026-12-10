@@ -34,6 +34,8 @@ pub(crate) struct Shared {
     pub muted: AtomicBool,
     /// What the agent reports as session controls, and the snapshot last announced.
     pub controls: Mutex<ControlState>,
+    /// Paths of host writes the user allowed for the rest of this session (`allow_always`).
+    pub allowed_writes: Mutex<std::collections::HashSet<PathBuf>>,
     /// Canonical session working directory; agent file access is confined to it.
     pub cwd: PathBuf,
 }
@@ -49,6 +51,7 @@ impl Shared {
             closed: AtomicBool::new(false),
             muted: AtomicBool::new(false),
             controls: Mutex::new(ControlState::default()),
+            allowed_writes: Mutex::new(std::collections::HashSet::new()),
             cwd,
         }
     }

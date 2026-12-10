@@ -158,6 +158,10 @@ pub const ALL: &[&str] = &[
     COMPACT_SESSION,
     STEER,
     QUEUE_ADD,
+    ASSISTANTS,
+    ASSISTANT_DELETE,
+    CHECKPOINTS,
+    CHECKPOINT_ROLLBACK,
     QUEUE_UPDATE,
     QUEUE_REMOVE,
     QUEUE_REORDER,
@@ -431,7 +435,7 @@ mod tests {
             assert!(*route == HEALTH || route.starts_with("/api/v1/"), "unversioned route {route}");
         }
         assert_eq!(seen.len(), ALL.len() - SHARED_PATHS.len());
-        assert_eq!(ALL.len(), 263);
+        assert_eq!(ALL.len(), 267);
     }
 
     /// The forge, usage and CLI routes of P4 (PI0): each is versioned and listed in `ALL`.

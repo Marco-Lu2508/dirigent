@@ -1,13 +1,16 @@
-//! The capabilities page (P4 PB16): an agent picker, a refresh button and the table of the chosen agent. The requests
-//! go through `GET capabilities/{agent}` and `POST capabilities/{agent}/refresh`; the agent id comes from the agent
-//! list the page already holds, never typed as a path. DOM code only compiles for wasm32; it was not executed here.
+//! The capabilities page (P4 PB16, extended Dir8): an agent picker, a refresh button and the table of the chosen
+//! agent, followed by the MCP servers and skill packs sections. The listing requests go through
+//! `GET capabilities/{agent}` and `POST capabilities/{agent}/refresh`; the agent id comes from the agent list
+//! the page already holds, never typed as a path. DOM code only compiles for wasm32; it was not executed here.
 
 use dirigent_protocol::api::CapabilitiesResponse;
 use dirigent_protocol::{CSRF_HEADER, routes};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use super::mcp_section::McpSection;
 use super::model::{ErrorBody, View, error_view, view_of};
+use super::skills_section::SkillsSection;
 use super::table::CapabilityTable;
 use crate::app::Ctx;
 
@@ -89,6 +92,8 @@ pub fn CapabilitiesPanel(ctx: Ctx) -> impl IntoView {
                 "Refresh"
             </button>
             {move || listing.get().map(|view| view! { <CapabilityTable view=view /> })}
+            <McpSection ctx=ctx />
+            <SkillsSection ctx=ctx />
         </section>
     }
 }

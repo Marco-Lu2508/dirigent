@@ -1,8 +1,8 @@
 //! The agents page view: catalog cards, the status filter, install progress, the offline banner and the confirmation
 //! dialog. Logic lives in `state`, `card` and `dialog`; this file renders and wires events to `api`.
 
-use dirigent_protocol::api::{InstallRequest, PinRequest, UninstallRequest};
-use dirigent_types::AgentId;
+use dirigent_protocol::api::{InstallRequest, PinRequest, PreflightRequest, UninstallRequest};
+use dirigent_types::{AgentId, PreflightLevel};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
@@ -11,6 +11,8 @@ use crate::agents::add::AddAgentDialog;
 use crate::agents::api;
 use crate::agents::card::{CardAction, CardVm, Chip, Progress, StatusFilter, actions_for};
 use crate::agents::dialog::{Confirm, Key, closes_on, next_row};
+use crate::agents::hub::{JobsSection, SandboxSection};
+use crate::agents::hub_logic::{PREFLIGHT_LEVELS, control_lines, level_label, preflight_lines};
 use crate::agents::signin::SignInPanel;
 use crate::app::Ctx;
 
@@ -58,6 +60,7 @@ fn run(ctx: Ctx, card: &CardVm, action: CardAction, echo: Option<String>) {
                 api::pin(&csrf, &request).await.map(|_| ())
             }
             CardAction::Check => api::updates(&csrf, Some(agent_id)).await.map(|_| ()),
+            CardAction::Remove => api::remove(&csrf, agent_id).await.map(|_| ()),
             CardAction::SignIn => Ok(()),
         };
         match result {
@@ -179,6 +182,8 @@ pub fn AgentsPage(ctx: Ctx) -> impl IntoView {
                     <AgentCard card=card pending=pending signing_in=signing_in ctx=ctx />
                 </For>
             </ul>
+            <JobsSection ctx=ctx />
+            <SandboxSection ctx=ctx />
             <Show when=move || adding.get()>
                 <AddAgentDialog ctx=ctx open=adding />
             </Show>
@@ -222,7 +227,8 @@ pub fn AgentsPage(ctx: Ctx) -> impl IntoView {
 }
 
 /// One card: name, badges, chip, progress and its actions. Actions that need a confirmation open the dialog; the
-/// rest run at once.
+/// rest run at once. Below the actions, the health check (`agents/preflight`) and the probe-session controls
+/// (`agents/controls`) can be run and their results shown in place.
 #[component]
 fn AgentCard(
     card: CardVm,
@@ -235,6 +241,58 @@ fn AgentCard(
     let chip = card.chip;
     let name = card.name.clone();
     let bar_label = format!("{} progress", card.name);
+    let agent_id = card.agent_id.clone();
+    let agent_id_check = agent_id.clone();
+    let level = RwSignal::new(PreflightLevel::Probe);
+    let check_lines = RwSignal::new(Option::<Vec<String>>::None);
+    let check_error = RwSignal::new(None::<String>);
+    let checking = RwSignal::new(false);
+    let seen_controls = RwSignal::new(Option::<Vec<crate::agents::hub_logic::ControlLine>>::None);
+    let controls_error = RwSignal::new(None::<String>);
+    let probing = RwSignal::new(false);
+
+    let run_check = move |_| {
+        if checking.get_untracked() {
+            return;
+        }
+        checking.set(true);
+        check_error.set(None);
+        let csrf = ctx.csrf.get_untracked();
+        let request = PreflightRequest { agent_id: agent_id_check.clone(), level: level.get_untracked() };
+        let for_state = agent_id_check.clone();
+        spawn_local(async move {
+            match api::preflight(&csrf, &request).await {
+                Ok(status) => {
+                    let lines = preflight_lines(&status);
+                    ctx.state.update(|s| {
+                        if let Some(entry) = s.catalog.entries.iter_mut().find(|e| e.info.id == for_state) {
+                            entry.status = status;
+                        }
+                    });
+                    check_lines.set(Some(lines));
+                }
+                Err(err) => check_error.set(Some(err.message)),
+            }
+            checking.set(false);
+        });
+    };
+    let run_controls = move |_| {
+        if probing.get_untracked() {
+            return;
+        }
+        probing.set(true);
+        controls_error.set(None);
+        let csrf = ctx.csrf.get_untracked();
+        let for_request = agent_id.clone();
+        spawn_local(async move {
+            match api::controls(&csrf, for_request).await {
+                Ok(controls) => seen_controls.set(Some(control_lines(&controls))),
+                Err(err) => controls_error.set(Some(err.message)),
+            }
+            probing.set(false);
+        });
+    };
+
     view! {
         <li class="agent-card" tabindex="-1" aria-label=name.clone()>
             <h3>{name.clone()}</h3>
@@ -261,6 +319,84 @@ fn AgentCard(
                     })
                     .collect_view()}
             </div>
+            <div class="agent-checks">
+                <label>
+                    "Check depth "
+                    <select on:change=move |ev| {
+                        let value = event_target_value(&ev);
+                        if let Some(next) = PREFLIGHT_LEVELS.into_iter().find(|l| level_label(*l) == value) {
+                            level.set(next);
+                        }
+                    }>
+                        {PREFLIGHT_LEVELS
+                            .into_iter()
+                            .map(|option| {
+                                let selected_now = level.get_untracked() == option;
+                                view! { <option value=level_label(option) selected=selected_now>{level_label(option)}</option> }
+                            })
+                            .collect_view()}
+                    </select>
+                </label>
+                <button type="button" disabled=move || checking.get() on:click=run_check>
+                    {move || if checking.get() { "Checking…" } else { "Run check" }}
+                </button>
+                <button type="button" disabled=move || probing.get() on:click=run_controls>
+                    {move || if probing.get() { "Probing…" } else { "Controls" }}
+                </button>
+            </div>
+            <Show when=move || check_error.get().is_some()>
+                <p role="alert" class="assistants-error">
+                    {move || format!("Check failed: {}", check_error.get().unwrap_or_default())}
+                </p>
+            </Show>
+            <Show when=move || check_lines.get().is_some()>
+                <ul class="check-lines">
+                    {move || {
+                        check_lines
+                            .get()
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|line| view! { <li>{line}</li> })
+                            .collect_view()
+                    }}
+                </ul>
+            </Show>
+            <Show when=move || controls_error.get().is_some()>
+                <p role="alert" class="assistants-error">
+                    {move || format!("Controls failed: {}", controls_error.get().unwrap_or_default())}
+                </p>
+            </Show>
+            <Show when=move || seen_controls.get().is_some()>
+                {move || {
+                    match seen_controls.get() {
+                        Some(lines) if lines.is_empty() => {
+                            view! { <p class="muted">"This agent reports no controls."</p> }.into_any()
+                        }
+                        Some(lines) => view! {
+                            <ul class="check-lines">
+                                {lines
+                                    .into_iter()
+                                    .map(|line| {
+                                        let detail = if line.choices > 0 {
+                                            format!("{} ({} choices)", line.value, line.choices)
+                                        } else {
+                                            line.value.clone()
+                                        };
+                                        view! {
+                                            <li>
+                                                {format!("{} ({}): ", line.name, line.kind)}
+                                                {detail}
+                                            </li>
+                                        }
+                                    })
+                                    .collect_view()}
+                            </ul>
+                        }
+                        .into_any(),
+                        None => view! { <span hidden=true></span> }.into_any(),
+                    }
+                }}
+            </Show>
         </li>
     }
 }

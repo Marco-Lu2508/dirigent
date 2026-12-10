@@ -37,6 +37,16 @@ impl Confirm {
                 acknowledged: false,
                 typed: String::new(),
             }),
+            CardAction::Remove => {
+                let (title, body) = super::hub_logic::remove_text(&card.name, card.editable);
+                Some(Self {
+                    action,
+                    text: format!("{title}\n{body}"),
+                    echo: None,
+                    acknowledged: false,
+                    typed: String::new(),
+                })
+            }
             _ => None,
         }
     }
@@ -112,6 +122,7 @@ mod tests {
             confirm: confirm.map(str::to_owned),
             progress: None,
             enabled: true,
+            editable: true,
         }
     }
 

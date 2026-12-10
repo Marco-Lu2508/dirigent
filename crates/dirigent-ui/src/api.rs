@@ -92,6 +92,54 @@ where
     response.json::<R>().await.map_err(|err| CommandError::transport(&err))
 }
 
+/// Sends a `GET` with the CSRF header when given and decodes the JSON response. Used by the read-only
+/// list routes (`mcp/servers`, `skills/packs`); the header is harmless on a `GET` and keeps one call shape.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures, non-2xx responses and undecodable bodies.
+pub async fn get<R>(path: &str, csrf: Option<&str>) -> Result<R, CommandError>
+where
+    R: DeserializeOwned,
+{
+    let mut builder = Request::get(path).credentials(RequestCredentials::Include);
+    if let Some(token) = csrf {
+        builder = builder.header(CSRF_HEADER, token);
+    }
+    let request = builder.build().map_err(|err| CommandError::transport(&err))?;
+    let response = request.send().await.map_err(|err| CommandError::transport(&err))?;
+    if !response.ok() {
+        return Err(error_of(response).await);
+    }
+    response.json::<R>().await.map_err(|err| CommandError::transport(&err))
+}
+
+/// Sends a `DELETE` with the CSRF header when given and ignores the response body (the remove routes
+/// answer `204` with no body).
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures and non-2xx responses.
+pub async fn del(path: &str, csrf: Option<&str>) -> Result<(), CommandError> {
+    let mut builder = Request::delete(path).credentials(RequestCredentials::Include);
+    if let Some(token) = csrf {
+        builder = builder.header(CSRF_HEADER, token);
+    }
+    let request = builder.build().map_err(|err| CommandError::transport(&err))?;
+    let response = request.send().await.map_err(|err| CommandError::transport(&err))?;
+    if response.ok() { Ok(()) } else { Err(error_of(response).await) }
+}
+
+/// The failure of a response that already arrived: the server's message when it sent one, else the status.
+async fn error_of(response: Response) -> CommandError {
+    let status = response.status();
+    let message = match response.json::<ApiError>().await {
+        Ok(error) => error.message,
+        Err(_) => format!("Request failed with HTTP {status}"),
+    };
+    CommandError { status, message }
+}
+
 async fn send<B>(path: &str, csrf: Option<&str>, body: &B) -> Result<Response, CommandError>
 where
     B: Serialize + ?Sized,

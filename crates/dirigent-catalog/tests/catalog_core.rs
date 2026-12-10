@@ -272,36 +272,36 @@ fn parsing_refuses_two_entries_with_the_same_id() {
     assert!(matches!(err, dirigent_catalog::SpecError::Collision { ref name } if name == "codex"));
 }
 
-// primecortex carries the managed binary method for the published v0.2.0 release
+// primecortex carries the managed binary method for the published v0.3.0 release
 // (PrimeCortex `.github/workflows/release.yml` asset names; sha256 pinned from
 // the release `SHA256SUMS.txt` and re-verified by downloading both tarballs).
 // The nested tarball folder is the program path inside the unpacked tree.
 #[test]
-fn primecortex_binary_method_pins_published_v0_2_0_assets() {
+fn primecortex_binary_method_pins_published_v0_3_0_assets() {
     use dirigent_catalog::{InstalledRecord, NoSecrets, Resolver};
     use dirigent_types::catalog::{AgentState, ChecksumState, InstallMethod, LaunchOrigin};
 
     let pc = Catalog::builtin().get(&AgentId::from("primecortex")).expect("primecortex");
     let InstallSpec::Binary(binary) = &pc.install[0] else { panic!("primecortex install is binary") };
-    assert_eq!(binary.version, "0.2.0");
+    assert_eq!(binary.version, "0.3.0");
     assert_eq!(binary.checksum_by, ChecksumBy::Publisher);
     let x64 = &binary.targets["linux-x86_64"];
     assert_eq!(
         x64.url,
-        "https://github.com/Marco-Lu2508/primecortex/releases/download/v0.2.0/primecortex-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
+        "https://github.com/Marco-Lu2508/primecortex/releases/download/v0.3.0/primecortex-v0.3.0-x86_64-unknown-linux-gnu.tar.gz"
     );
-    assert_eq!(x64.cmd, "primecortex-v0.2.0-x86_64-unknown-linux-gnu/primecortex");
+    assert_eq!(x64.cmd, "primecortex-v0.3.0-x86_64-unknown-linux-gnu/primecortex");
     assert_eq!(
         x64.sha256.as_deref(),
-        Some("654ade9342a7898ae0967800e1570bdfbd0e4a8f35f674c805023c9daccff005")
+        Some("af21ff51748d6636fec73b2874c16337b25537708954493dd301211b1d8a4e0d")
     );
     assert_eq!(
         binary.targets["linux-aarch64"].cmd,
-        "primecortex-v0.2.0-aarch64-unknown-linux-gnu/primecortex"
+        "primecortex-v0.3.0-aarch64-unknown-linux-gnu/primecortex"
     );
     assert_eq!(
         binary.targets["linux-aarch64"].sha256.as_deref(),
-        Some("4025bd2bf06c0169f066489dd0a277f99c2cfaf84dcf499a504085db578b0745")
+        Some("aede285dc7b4d6d143b06f04c5467e294f06ff4bee599645b05859ebc3f82768")
     );
     let issues = validate_spec(pc, &Rules::default());
     assert!(issues.iter().all(|i| i.level != LintLevel::Error), "errors: {issues:?}");
@@ -317,7 +317,7 @@ fn primecortex_binary_method_pins_published_v0_2_0_assets() {
     // still falls back to the system probe (the hybrid stays hybrid).
     let record = InstalledRecord {
         agent_id: AgentId::from("primecortex"),
-        version: "0.2.0".to_owned(),
+        version: "0.3.0".to_owned(),
         platform: "linux-x86_64".to_owned(),
         method: InstallMethod::Binary,
         program: x64.cmd.clone(),
@@ -335,7 +335,7 @@ fn primecortex_binary_method_pins_published_v0_2_0_assets() {
     let state: AgentState = serde_json::from_value(serde_json::json!({ "enabled": true })).expect("state");
     let launch = Resolver::new().resolve(pc, &state, Some(&record), &NoSecrets).expect("managed resolves");
     assert_eq!(launch.origin, LaunchOrigin::Managed);
-    assert!(launch.command.program.ends_with("primecortex-v0.2.0-x86_64-unknown-linux-gnu/primecortex"));
+    assert!(launch.command.program.ends_with("primecortex-v0.3.0-x86_64-unknown-linux-gnu/primecortex"));
     assert_eq!(launch.command.args, ["acp"]);
     assert!(
         matches!(

@@ -5,6 +5,7 @@ use dirigent_types::{PlanEntry, PlanEntryStatus, TranscriptItem};
 use leptos::prelude::*;
 
 use crate::app::Ctx;
+use crate::checkpoints::CheckpointsSection;
 use crate::files::FilesBrowser;
 use crate::forge::ForgePane;
 use crate::git::GitPanel;
@@ -264,6 +265,8 @@ fn SessionDetailsTab(ctx: Ctx) -> impl IntoView {
                     .into_any()
                 }
             }}
+
+            <CheckpointsSection ctx=ctx />
 
             <Show when=move || !latest_plan().is_empty()>
                 <section class="wb-detail-section">

@@ -3,6 +3,8 @@
 //! tested natively (`tests/personal_view.rs`). Untrusted text (persona, rules, entries) is rendered as text nodes
 //! only. DOM parts only compile for wasm32; they were not executed.
 
+pub mod assistants;
+pub mod assistants_logic;
 pub mod logic;
 pub mod push;
 pub mod subscription;
@@ -19,6 +21,7 @@ use web_sys::RequestCredentials;
 
 use crate::api::{post, post_empty};
 use crate::app::Ctx;
+use assistants::AssistantsSection;
 use logic::{
     HANDOFF_OPTIONS, PersonaDraft, TimelineState, brain_choices, encode_query, handoff_request, update_body,
     validate_persona,
@@ -193,6 +196,7 @@ pub fn PersonalPane(ctx: Ctx) -> impl IntoView {
                 </div>
             </Show>
             <p role="status">{move || status.get()}</p>
+            <AssistantsSection ctx=ctx />
             <PushToggle ctx=ctx />
             <TimelineList agent=Signal::derive(move || selected.get()) state=timeline />
         </section>

@@ -38,16 +38,20 @@ const fn column_title(column: state::Column) -> &'static str {
     }
 }
 
-/// Loads the tasks of the first configured project into the board.
+/// Loads the tasks of every configured project into the board (one `GET /api/v1/tasks?project=` per project).
 fn load(ctx: Ctx) {
-    let project = ctx.state.with_untracked(|s| s.projects.first().map(|p| p.id.clone()));
-    let Some(project) = project else { return };
-    spawn_local(async move {
-        match net::list_tasks(&project).await {
-            Ok(tasks) => ctx.state.update(|s| s.tasks.replace_project(&project, tasks)),
-            Err(err) => ctx.error.set(Some(err.message)),
-        }
+    let projects = ctx.state.with_untracked(|s| {
+        state::TaskBoardState::projects_to_load(&s.projects.iter().map(|p| p.id.clone()).collect::<Vec<_>>())
     });
+    for project in projects {
+        let project = project.clone();
+        spawn_local(async move {
+            match net::list_tasks(&project).await {
+                Ok(tasks) => ctx.state.update(|s| s.tasks.replace_project(&project, tasks)),
+                Err(err) => ctx.error.set(Some(err.message)),
+            }
+        });
+    }
 }
 
 /// A key seed, random in the browser. The float is in [0, 1), so the scaled value fits a `u64`.
@@ -98,7 +102,14 @@ pub fn TasksPage(ctx: Ctx) -> impl IntoView {
     let keys = StoredValue::new(KeyGen::new(key_seed()));
     let scroll_top = RwSignal::new(0.0_f64);
     let info = RwSignal::new(None::<String>);
-    load(ctx);
+    // (Re)load whenever the configured projects change — the bootstrap may arrive after this page mounted,
+    // and a project added later must join the board without a remount.
+    let project_ids =
+        Memo::new(move |_| ctx.state.with(|s| s.projects.iter().map(|p| p.id.clone()).collect::<Vec<_>>()));
+    Effect::new(move |_| {
+        let _ = project_ids.get();
+        load(ctx);
+    });
     let rows_view = move || {
         let (rows, window) = ctx.state.with(|s| s.tasks.window(scroll_top.get(), VIEWPORT_PX, OVERSCAN_ROWS));
         let top = window.top_pad;
@@ -158,6 +169,12 @@ pub fn TasksPage(ctx: Ctx) -> impl IntoView {
         <section class="tasks" aria-labelledby="tasks-title">
             <h3 id="tasks-title">"Tasks"</h3>
             <DraftPanel ctx=ctx keys=keys />
+            {move || {
+                ctx.state.with(|s| {
+                    state::TaskBoardState::empty_hint(s.projects.len(), s.tasks.tasks().len())
+                        .map(|text| view! { <p class="muted" role="status">{text}</p> }.into_any())
+                })
+            }}
             {move || info.get().map(|text| view! { <p role="status">{text}</p> })}
             <div class="task-board"
                 on:scroll=move |ev| {

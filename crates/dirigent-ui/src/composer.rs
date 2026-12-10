@@ -3,9 +3,10 @@
 //! The decisions are pure and tested natively: [`decide_action`] maps a key press to an action, [`hint`] and
 //! [`steer_disabled_reason`] give the footer text.
 
-use dirigent_types::{Chord, ProjectId, SessionState, ShortcutError, ShortcutSettings};
+use dirigent_types::{Chord, ProjectId, SessionId, SessionState, ShortcutError, ShortcutSettings};
 use leptos::ev::SubmitEvent;
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 
 use crate::act_queue::{self, SendKind};
 use crate::app::Ctx;
@@ -177,6 +178,33 @@ pub fn has_content(text: &str, attachments: usize) -> bool {
     !text.trim().is_empty() || attachments > 0
 }
 
+/// The candidates of the `@session` picker for the current draft: a trailing `@<id prefix>` token (at least
+/// 8 id characters) asks the server for candidates (`GET sessions/mention-candidates`). Whether the send
+/// path stores the mention link is the server's side (not wired there yet).
+fn mention_candidates_for(ctx: Ctx, text: RwSignal<String>) -> RwSignal<Vec<SessionId>> {
+    let candidates = RwSignal::new(Vec::<SessionId>::new());
+    Effect::new(move |_| {
+        let draft = text.get();
+        let Some((_, prefix)) = crate::session_extras_logic::mention_token(&draft) else {
+            candidates.set(Vec::new());
+            return;
+        };
+        let Some(from) = ctx.state.with_untracked(|s| s.open.clone()) else { return };
+        let csrf = ctx.csrf.get_untracked();
+        spawn_local(async move {
+            let path = crate::session_extras_logic::mention_candidates_path(&prefix, &from);
+            if let Ok(found) =
+                crate::api::get::<dirigent_protocol::api::MentionCandidates>(&path, Some(csrf.as_str())).await
+                && crate::session_extras_logic::mention_token(&text.get_untracked())
+                    .is_some_and(|(_, p)| p == prefix)
+            {
+                candidates.set(found.candidates);
+            }
+        });
+    });
+    candidates
+}
+
 /// Prompt input at the bottom of the main pane: queue, attachments, input, and a footer with the controls.
 #[component]
 pub fn Composer(ctx: Ctx) -> impl IntoView {
@@ -285,12 +313,34 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
     };
     let on_paste = crate::attach::paste_handler(ctx, attachments);
 
+    // `@session` picker candidates for a trailing `@<id prefix>` token (see `mention_candidates_for`).
+    let mention_candidates = mention_candidates_for(ctx, text);
+
     view! {
         <div class="wb-composer-shell">
             <form class="composer" on:submit=on_submit on:paste=on_paste>
                 <AnnotationChips ctx=ctx />
                 <QueueView ctx=ctx />
                 <AttachmentTray ctx=ctx entries=attachments />
+                <Show when=move || !mention_candidates.get().is_empty()>
+                    <div class="mention-picker" role="group" aria-label="Mention a session">
+                        {move || mention_candidates.get().into_iter().map(|id| {
+                            let pick = id.clone();
+                            view! {
+                                <button
+                                    type="button"
+                                    class="mention-chip"
+                                    on:click=move |_| {
+                                        let draft = text.get_untracked();
+                                        if let Some((start, _)) = crate::session_extras_logic::mention_token(&draft) {
+                                            text.set(crate::session_extras_logic::insert_mention(&draft, start, &pick));
+                                        }
+                                    }
+                                >{format!("@{}", id.as_str())}</button>
+                            }
+                        }).collect_view()}
+                    </div>
+                </Show>
                 <ComposerInput text=text on_key=on_key />
                 <p id="composer-hint" class="composer-hint sr-only">
                     {move || match session() {

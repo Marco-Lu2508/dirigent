@@ -77,6 +77,32 @@ impl TaskBoardState {
         self.index = self.tasks.iter().enumerate().map(|(i, task)| (task.id.clone(), i)).collect();
     }
 
+    /// The projects of the board whose tasks are (re)loaded, de-duplicated in config order. The board used
+    /// to load only the first project once at mount, so tasks of every later project never appeared (and a
+    /// mount before the bootstrap arrived left the board empty for good).
+    #[must_use]
+    pub fn projects_to_load(projects: &[ProjectId]) -> Vec<ProjectId> {
+        let mut out: Vec<ProjectId> = Vec::new();
+        for project in projects {
+            if !out.contains(project) {
+                out.push(project.clone());
+            }
+        }
+        out
+    }
+
+    /// Why the board shows no cards, or `None` when it has tasks to show.
+    #[must_use]
+    pub const fn empty_hint(project_count: usize, task_count: usize) -> Option<&'static str> {
+        if task_count > 0 {
+            None
+        } else if project_count == 0 {
+            Some("No projects yet — add a project to see its tasks here.")
+        } else {
+            Some("No tasks in this workspace yet.")
+        }
+    }
+
     /// Every task the board holds, in load order.
     #[must_use]
     pub fn tasks(&self) -> &[TaskSummary] {
@@ -155,5 +181,50 @@ impl KeyGen {
     pub fn next_key(&mut self) -> String {
         self.next += 1;
         format!("co10-{}-{:06}", self.seed, self.next)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn load_plan_covers_every_project_not_only_the_first() {
+        let p1 = ProjectId::new("p1");
+        let p2 = ProjectId::new("p2");
+        assert_eq!(TaskBoardState::projects_to_load(&[p1.clone(), p2.clone()]), vec![p1.clone(), p2]);
+        assert_eq!(TaskBoardState::projects_to_load(&[p1.clone(), p1]), vec![ProjectId::new("p1")]);
+        assert_eq!(TaskBoardState::projects_to_load(&[]), Vec::<ProjectId>::new());
+    }
+
+    #[test]
+    fn empty_hint_names_the_reason_the_board_is_empty() {
+        assert_eq!(
+            TaskBoardState::empty_hint(0, 0),
+            Some("No projects yet — add a project to see its tasks here.")
+        );
+        assert_eq!(TaskBoardState::empty_hint(2, 0), Some("No tasks in this workspace yet."));
+        assert_eq!(TaskBoardState::empty_hint(0, 3), None);
+    }
+
+    #[test]
+    fn replace_project_keeps_other_projects_tasks() {
+        // The all-projects load replaces per project; tasks of other projects must survive each reload.
+        let p1 = ProjectId::new("p1");
+        let p2 = ProjectId::new("p2");
+        let summary = |id: &str, project: &ProjectId| TaskSummary {
+            id: TaskId::new(id),
+            project: project.clone(),
+            title: id.to_owned(),
+            state: TaskState::Draft,
+            updated_at_ms: 0,
+        };
+        let mut board = TaskBoardState::default();
+        board.replace_project(&p1, vec![summary("t1", &p1)]);
+        board.replace_project(&p2, vec![summary("t2", &p2)]);
+        assert_eq!(board.tasks().len(), 2);
+        board.replace_project(&p1, vec![]);
+        assert_eq!(board.tasks().len(), 1);
+        assert_eq!(board.tasks()[0].id, TaskId::new("t2"));
     }
 }

@@ -117,9 +117,9 @@ pub(crate) async fn select_commit(ctx: Ctx, state: LogState, rev: String) {
     state.file.set(None);
     state.diff.set(None);
     state.files.set(None);
-    let body = vm::build_files(repo, rev.clone());
+    let body = vm::build_commit_files(repo, rev.clone());
     let csrf = ctx.csrf.get_untracked();
-    match post::<_, DiffFiles>(routes::GIT_DIFF_FILES, Some(&csrf), &body).await {
+    match post::<_, DiffFiles>(routes::GIT_COMMIT_FILES, Some(&csrf), &body).await {
         Ok(files) if state.selected.get_untracked().as_deref() == Some(rev.as_str()) => {
             state.files.set(Some(files));
         }

@@ -17,3 +17,16 @@
 .compaction-details summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .prime-panel button:focus-visible, .prime-panel input:focus-visible, .session-controls button:focus-visible,
 .session-controls select:focus-visible, .roster button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Session extras: tags, share links, mentions (Dir9). Logical properties only. */
+.session-extras { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 6px 0; align-items: flex-start; }
+.extras-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.extras-label { font-size: 12px; color: var(--muted); }
+.extras-chips, .extras-counts { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.tag-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+.tag-remove { border: none; background: none; cursor: pointer; padding-inline: 2px; }
+.tag-count[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.tag-input { max-inline-size: 180px; }
+.share-days { max-inline-size: 56px; }
+.share-created { overflow-wrap: anywhere; }
+.mention-picker { display: flex; flex-wrap: wrap; gap: 4px; padding-block: 4px; }
+.mention-chip { border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; font-size: 12px; cursor: pointer; }

@@ -1,8 +1,8 @@
 //! Pure rules of the Log tab: paging, labels, relative times, ref chips and the request builders. No signals or
 //! browser calls, so every rule is tested natively.
 
-use dirigent_protocol::api::{GitDiffFilesRequest, GitLogRequest, GitResetRequest, RepoRef, ResetMode};
-use dirigent_types::{CommitInfo, DiffScope};
+use dirigent_protocol::api::{GitLogRequest, GitResetRequest, GitRevRequest, RepoRef, ResetMode};
+use dirigent_types::CommitInfo;
 
 /// Commits per page.
 pub const PAGE: u32 = 100;
@@ -115,10 +115,10 @@ pub fn build_log(repo: RepoRef, path: Option<String>, author: Option<String>, of
     GitLogRequest { repo, rev: None, path, author, offset, limit: PAGE }
 }
 
-/// Body of `git/diff/files` for the files of one commit.
+/// Body of `git/commit-files` for the files of one commit.
 #[must_use]
-pub fn build_files(repo: RepoRef, rev: String) -> GitDiffFilesRequest {
-    GitDiffFilesRequest { repo, scope: DiffScope::Commit { rev }, ignore_whitespace: None }
+pub fn build_commit_files(repo: RepoRef, rev: String) -> GitRevRequest {
+    GitRevRequest { repo, rev }
 }
 
 /// Body of `git/reset`. Only a hard reset sends `confirm: true`, from the dialog's confirm button.

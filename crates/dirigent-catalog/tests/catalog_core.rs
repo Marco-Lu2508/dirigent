@@ -217,7 +217,7 @@ fn lookup_by_alias_and_registry_id() {
     assert!(catalog.by_registry_id("no-such-agent").is_none());
 }
 
-// 6. Checksums and integrity.
+// Checksums and integrity.
 #[test]
 fn every_binary_target_has_sha256_and_cursor_is_maintainer_checked() {
     for agent in Catalog::builtin().agents() {
@@ -270,4 +270,78 @@ fn parsing_refuses_two_entries_with_the_same_id() {
     let text = format!("{codex}\n{codex}\n");
     let err = parse_jsonl(&text).expect_err("duplicate id must be refused");
     assert!(matches!(err, dirigent_catalog::SpecError::Collision { ref name } if name == "codex"));
+}
+
+// primecortex carries the managed binary method for the published v0.1.0 release
+// (PrimeCortex `.github/workflows/release.yml` asset names; sha256 pinned from
+// the release `SHA256SUMS.txt` and re-verified by downloading both tarballs).
+// The nested tarball folder is the program path inside the unpacked tree.
+#[test]
+fn primecortex_binary_method_pins_published_v0_1_0_assets() {
+    use dirigent_catalog::{InstalledRecord, NoSecrets, Resolver};
+    use dirigent_types::catalog::{AgentState, ChecksumState, InstallMethod, LaunchOrigin};
+
+    let pc = Catalog::builtin().get(&AgentId::from("primecortex")).expect("primecortex");
+    let InstallSpec::Binary(binary) = &pc.install[0] else { panic!("primecortex install is binary") };
+    assert_eq!(binary.version, "0.1.0");
+    assert_eq!(binary.checksum_by, ChecksumBy::Publisher);
+    let x64 = &binary.targets["linux-x86_64"];
+    assert_eq!(
+        x64.url,
+        "https://github.com/Marco-Lu2508/primecortex/releases/download/v0.1.0/primecortex-v0.1.0-x86_64-unknown-linux-gnu.tar.gz"
+    );
+    assert_eq!(x64.cmd, "primecortex-v0.1.0-x86_64-unknown-linux-gnu/primecortex");
+    assert_eq!(
+        x64.sha256.as_deref(),
+        Some("3de1073bf7ccdaac767c9943f9327bbd8e62cbbb541bed89e58c8f1d546d189a")
+    );
+    assert_eq!(
+        binary.targets["linux-aarch64"].cmd,
+        "primecortex-v0.1.0-aarch64-unknown-linux-gnu/primecortex"
+    );
+    assert_eq!(
+        binary.targets["linux-aarch64"].sha256.as_deref(),
+        Some("e093f6687883153dd2524edda26885c86542ad36a87521887b6555610f79db94")
+    );
+    let issues = validate_spec(pc, &Rules::default());
+    assert!(issues.iter().all(|i| i.level != LintLevel::Error), "errors: {issues:?}");
+    assert!(
+        issues.iter().all(|i| !(i.level == LintLevel::Warn && i.path.contains("sha256"))),
+        "pinned checksums must not warn: {issues:?}"
+    );
+    assert!(pc.todo.iter().any(|t| t.contains("SHA256SUMS.txt")), "todo must record the pinned release");
+    assert_eq!(pc.system.as_ref().expect("system hybrid").cmd.as_deref(), Some("primecortex"));
+
+    // The resolver finds the managed method: a record for the nested program
+    // resolves to a managed `primecortex acp` launch, and no record at all
+    // still falls back to the system probe (the hybrid stays hybrid).
+    let record = InstalledRecord {
+        agent_id: AgentId::from("primecortex"),
+        version: "0.1.0".to_owned(),
+        platform: "linux-x86_64".to_owned(),
+        method: InstallMethod::Binary,
+        program: x64.cmd.clone(),
+        spec_digest: "pc4-test".to_owned(),
+        runtime: None,
+        sha256: x64.sha256.clone(),
+        integrity: None,
+        lockfile_sha256: None,
+        checksum: ChecksumState::Publisher,
+        size_bytes: 0,
+        installed_at_ms: 0,
+        dir: std::path::PathBuf::from("/tmp/pc4-primecortex"),
+        active: true,
+    };
+    let state: AgentState = serde_json::from_value(serde_json::json!({ "enabled": true })).expect("state");
+    let launch = Resolver::new().resolve(pc, &state, Some(&record), &NoSecrets).expect("managed resolves");
+    assert_eq!(launch.origin, LaunchOrigin::Managed);
+    assert!(launch.command.program.ends_with("primecortex-v0.1.0-x86_64-unknown-linux-gnu/primecortex"));
+    assert_eq!(launch.command.args, ["acp"]);
+    assert!(
+        matches!(
+            Resolver::new().resolve(pc, &state, None, &NoSecrets),
+            Err(dirigent_catalog::ResolveError::NotInstalled(_))
+        ),
+        "no record and no system binary on PATH must stay not-installed"
+    );
 }

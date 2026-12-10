@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
 use super::vm::{self, FileAction, GroupKind, Row};
-use super::{PendingDiscard, discard_confirm, discard_preview, hunk_action, select, stage, unstage};
+use super::{PendingDiscard, discard_confirm, discard_preview, hunk_action, ignore, select, stage, unstage};
 use crate::app::Ctx;
 use crate::git::commit_box::CommitBox;
 use crate::git::confirm::ConfirmDialog;
@@ -136,8 +136,7 @@ pub fn ChangesTab(ctx: Ctx) -> impl IntoView {
     }
 }
 
-/// One changed file: status letter, name, the buttons `vm::actions` offers. `Ignore` has no git route yet, so it is
-/// never shown.
+/// One changed file: status letter, name, the buttons `vm::actions` offers.
 #[component]
 fn FileRow(
     ctx: Ctx,
@@ -154,7 +153,7 @@ fn FileRow(
     let buttons = vm::actions(&entry, group)
         .iter()
         .copied()
-        .filter_map(|action| {
+        .map(|action| {
             let path = path.clone();
             let (text, run): (&'static str, Callback<()>) = match action {
                 FileAction::Stage => ("Stage", Callback::new(move |()| stage(ctx, vec![path.clone()]))),
@@ -169,12 +168,10 @@ fn FileRow(
                     "Merge",
                     Callback::new(move |()| ctx.state.update(|s| s.git.merge_path = Some(path.clone()))),
                 ),
-                FileAction::Ignore => return None,
+                FileAction::Ignore => ("Ignore", Callback::new(move |()| ignore(ctx, vec![path.clone()]))),
             };
-            Some(
-                view! { <button type="button" class="btn" on:click=move |_| run.run(())>{text}</button> }
-                    .into_any(),
-            )
+            view! { <button type="button" class="btn" on:click=move |_| run.run(())>{text}</button> }
+                .into_any()
         })
         .collect_view();
     view! {

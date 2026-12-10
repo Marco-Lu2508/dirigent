@@ -172,6 +172,7 @@ pub fn SessionControls(ctx: Ctx) -> impl IntoView {
                 </div>
             </Show>
             {move || (autonomy_shown.get()).then(|| view! { <AutonomyDialog ctx=ctx shown=autonomy_shown /> }.into_any())}
+            <crate::session_extras::SessionExtras ctx=ctx />
             <PrimePanels ctx=ctx /> }.into_any())}
     }
 }

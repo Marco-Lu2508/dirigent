@@ -209,6 +209,15 @@ pub async fn unstage(ctx: Ctx, repo: RepoRef, paths: Vec<String>) -> Result<Repo
     call_status(ctx, routes::GIT_UNSTAGE, &request_paths(repo, paths)).await
 }
 
+/// Appends whole files to `.gitignore`.
+///
+/// # Errors
+///
+/// Returns the server's error; the banner shows it too.
+pub async fn ignore(ctx: Ctx, repo: RepoRef, paths: Vec<String>) -> Result<RepoStatus, CommandError> {
+    call_status(ctx, routes::GIT_IGNORE_FILE, &request_paths(repo, paths)).await
+}
+
 /// Discards changes of whole files. The server answers `performed: false` with a preview until `confirm` is true.
 ///
 /// # Errors

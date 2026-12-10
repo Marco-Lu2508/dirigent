@@ -55,7 +55,7 @@ pub enum FileAction {
     Discard,
     /// Open the merge editor.
     Open,
-    /// Ignore the file. No git route exists for it yet, so the component never shows it.
+    /// Ignore the file: append it to `.gitignore` (`GIT_IGNORE_FILE`).
     Ignore,
 }
 

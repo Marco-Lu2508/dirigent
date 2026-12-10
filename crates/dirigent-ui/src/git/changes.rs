@@ -72,6 +72,16 @@ pub fn unstage(ctx: Ctx, paths: Vec<String>) {
     });
 }
 
+/// Appends whole files to `.gitignore`, then reloads the selected diff.
+pub fn ignore(ctx: Ctx, paths: Vec<String>) {
+    let Some(repo) = repo(ctx) else { return };
+    spawn_local(async move {
+        if api::ignore(ctx, repo.clone(), paths).await.is_ok() {
+            reload_selection(ctx, repo).await;
+        }
+    });
+}
+
 /// Asks the server what a discard would revert; the answer goes to `pending` for the confirmation dialog.
 pub fn discard_preview(
     ctx: Ctx,

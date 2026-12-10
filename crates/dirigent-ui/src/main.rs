@@ -60,6 +60,8 @@ mod run_view;
 mod schedules;
 mod search;
 mod session_controls;
+mod session_extras;
+mod session_extras_logic;
 mod settings;
 mod shortcut_recorder;
 mod sidebar;

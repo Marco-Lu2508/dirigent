@@ -57,6 +57,30 @@ where
     send(path, csrf, body).await.map(|_| ())
 }
 
+/// Sends a `PUT` with a JSON body and decodes the JSON response (the session-tags route replaces a set with
+/// `PUT`). Cookies are always included; the CSRF header is sent when given.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures, non-2xx responses and undecodable bodies.
+pub async fn put<B, R>(path: &str, csrf: Option<&str>, body: &B) -> Result<R, CommandError>
+where
+    B: Serialize + ?Sized,
+    R: DeserializeOwned,
+{
+    let mut builder = Request::put(path).credentials(RequestCredentials::Include);
+    if let Some(token) = csrf {
+        builder = builder.header(CSRF_HEADER, token);
+    }
+    let request = builder.json(body).map_err(|err| CommandError::transport(&err))?;
+    let response = request.send().await.map_err(|err| CommandError::transport(&err))?;
+    if response.ok() {
+        response.json::<R>().await.map_err(|err| CommandError::transport(&err))
+    } else {
+        Err(error_of(response).await)
+    }
+}
+
 /// Sends a `POST` with raw bytes and the given extra headers, and decodes the JSON response. Used for uploads.
 ///
 /// # Errors

@@ -1,16 +1,27 @@
 //! State and actions of the Branches tab. The rules are in `super::vm`, the views in `view.rs`.
 
-use dirigent_protocol::api::{GitBranchDeleteResponse, GitCheckoutResponse, GitStatusResponse, RepoRef};
+use dirigent_protocol::api::{
+    GitBranchDeleteResponse, GitCheckoutResponse, GitOperationResponse, GitStatusResponse, RepoRef,
+};
 use dirigent_protocol::routes;
 use dirigent_types::BranchList;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use super::{request_delete, request_list, vm};
+use super::{request_delete, request_list, request_merge, request_rebase, vm};
 use crate::api::post;
 use crate::app::Ctx;
 use crate::git::api::{request_branch_create, request_checkout};
 use crate::git::state::Load;
+
+/// A merge or rebase waiting for the user's confirmation (`merge` picks the route).
+#[derive(Clone, PartialEq, Eq)]
+pub struct PendingOp {
+    /// True for a merge of `name` into the current branch, false for a rebase onto `name`.
+    pub merge: bool,
+    /// The branch the operation acts on.
+    pub name: String,
+}
 
 /// Signals and actions of the Branches tab. Every field is `Copy`, so the view components pass it by value.
 #[derive(Clone, Copy)]
@@ -39,6 +50,8 @@ pub struct TabState {
     pub force: RwSignal<bool>,
     /// True after the server refused a delete as not fully merged; the force box appears then.
     pub needs_force: RwSignal<bool>,
+    /// A merge or rebase awaiting confirmation.
+    pub pending_op: RwSignal<Option<PendingOp>>,
 }
 
 /// The repository the git panel shows, if any.
@@ -77,6 +90,7 @@ impl TabState {
             unmerged: RwSignal::new(Vec::new()),
             force: RwSignal::new(false),
             needs_force: RwSignal::new(false),
+            pending_op: RwSignal::new(None),
         }
     }
 
@@ -210,5 +224,54 @@ impl TabState {
         self.unmerged.set(Vec::new());
         self.force.set(false);
         self.needs_force.set(false);
+    }
+
+    /// Opens the confirmation for merging `name` into the current branch or rebasing onto it.
+    pub fn open_op(self, merge: bool, name: String) {
+        self.pending_op.set(Some(PendingOp { merge, name }));
+    }
+
+    /// Runs the confirmed merge (`git/merge`) or rebase (`git/rebase`). The answer's status is stored either
+    /// way, so a conflicted operation leaves the banner (Continue/Abort) over the refreshed tree.
+    pub fn confirm_op(self) {
+        let (Some(op), Some(repo)) = (self.pending_op.get_untracked(), current_repo(self.ctx)) else {
+            return;
+        };
+        self.pending_op.set(None);
+        let ctx = self.ctx;
+        spawn_local(async move {
+            let token = ctx.csrf.get_untracked();
+            let result = if op.merge {
+                post::<_, GitOperationResponse>(
+                    routes::GIT_MERGE,
+                    Some(&token),
+                    &request_merge(repo, op.name),
+                )
+                .await
+            } else {
+                post::<_, GitOperationResponse>(
+                    routes::GIT_REBASE,
+                    Some(&token),
+                    &request_rebase(repo, op.name),
+                )
+                .await
+            };
+            match result {
+                Ok(answer) => {
+                    ctx.state.update(|s| s.git.set_status(answer.status));
+                    ctx.error.set(None);
+                    if !answer.message.is_empty() {
+                        ctx.state.update(|s| s.git.notice = Some(answer.message.clone()));
+                    }
+                    self.reload();
+                }
+                Err(err) => ctx.error.set(Some(err.message)),
+            }
+        });
+    }
+
+    /// Forgets the pending merge or rebase.
+    pub fn close_op(self) {
+        self.pending_op.set(None);
     }
 }

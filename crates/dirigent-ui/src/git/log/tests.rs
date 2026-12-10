@@ -1,7 +1,7 @@
 //! Native tests of the pure rules of the Log tab (acceptance tests 1 to 5 of GIT28).
 
 use dirigent_protocol::api::{RepoRef, ResetMode};
-use dirigent_types::{CommitInfo, DiffScope, ProjectId};
+use dirigent_types::{CommitInfo, ProjectId};
 
 use super::vm::{self, RefKind};
 
@@ -84,8 +84,8 @@ fn log_and_files_bodies_use_the_page_size() {
     assert_eq!(log["limit"], 100);
     assert_eq!(log["offset"], 100);
     assert_eq!(log["author"], "ann");
-    let files = vm::build_files(repo(), "abc".to_owned());
-    assert_eq!(files.scope, DiffScope::Commit { rev: "abc".to_owned() });
+    let files = vm::build_commit_files(repo(), "abc".to_owned());
+    assert_eq!(files.rev, "abc");
 }
 
 #[test]

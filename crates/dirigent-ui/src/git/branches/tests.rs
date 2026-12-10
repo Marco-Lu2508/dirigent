@@ -4,8 +4,8 @@ use dirigent_protocol::api::RepoRef;
 use dirigent_types::{BranchInfo, BranchList, ProjectId};
 use serde_json::{Value, json};
 
-use super::request_delete;
 use super::vm::{self, BranchAction};
+use super::{request_delete, request_merge, request_rebase};
 use crate::git::api::request_checkout;
 
 fn branch(name: &str, current: bool, worktree: Option<&str>) -> BranchInfo {
@@ -57,14 +57,17 @@ fn sections_put_the_current_branch_first() {
 
 #[test]
 fn row_actions_follow_the_branch_state() {
-    use BranchAction::{Checkout, Delete, OpenWorktree};
+    use BranchAction::{Checkout, Delete, Merge, OpenWorktree, Rebase};
     // The current branch offers nothing: it is already checked out here.
     assert_eq!(vm::row_actions(&branch("main", true, None), true), Vec::<BranchAction>::new());
     assert_eq!(vm::row_actions(&branch("main", true, Some("/w/main")), true), Vec::<BranchAction>::new());
-    // Another local branch can be checked out or deleted.
-    assert_eq!(vm::row_actions(&branch("dev", false, None), false), vec![Checkout, Delete]);
+    // Another local branch can be checked out, merged, rebased onto or deleted.
+    assert_eq!(vm::row_actions(&branch("dev", false, None), false), vec![Checkout, Merge, Rebase, Delete]);
     // A branch held by another worktree can be checked out (git answers with the path) or opened, never deleted.
-    assert_eq!(vm::row_actions(&branch("wt", false, Some("/w/a")), false), vec![Checkout, OpenWorktree]);
+    assert_eq!(
+        vm::row_actions(&branch("wt", false, Some("/w/a")), false),
+        vec![Checkout, Merge, Rebase, OpenWorktree]
+    );
     // Remote rows only offer checkout.
     assert_eq!(vm::remote_actions(), vec![Checkout]);
 }
@@ -91,4 +94,16 @@ fn delete_body_golden() {
     let forced = body(&request_delete(project(), "dev".to_owned(), true, true));
     assert_eq!(forced["force"], json!(true));
     assert_eq!(forced["confirm"], json!(true));
+}
+
+#[test]
+fn merge_and_rebase_body_goldens() {
+    assert_eq!(
+        body(&request_merge(project(), "dev".to_owned())),
+        json!({"repo": {"type": "project", "project_id": "p1", "worktree": null}, "rev": "dev", "no_ff": false, "squash": false})
+    );
+    assert_eq!(
+        body(&request_rebase(project(), "dev".to_owned())),
+        json!({"repo": {"type": "project", "project_id": "p1", "worktree": null}, "onto": "dev"})
+    );
 }

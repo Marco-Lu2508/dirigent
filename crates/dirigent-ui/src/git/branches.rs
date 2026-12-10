@@ -10,7 +10,9 @@ mod view;
 
 pub use view::BranchesTab;
 
-use dirigent_protocol::api::{GitBranchDeleteRequest, GitRepoRequest, RepoRef};
+use dirigent_protocol::api::{
+    GitBranchDeleteRequest, GitMergeRequest, GitRebaseRequest, GitRepoRequest, RepoRef,
+};
 
 /// Pure rules of the tab; no signals or browser calls.
 pub(crate) mod vm {
@@ -21,6 +23,10 @@ pub(crate) mod vm {
     pub enum BranchAction {
         /// Switch to the branch.
         Checkout,
+        /// Merge the branch into the current branch (`GIT_MERGE`).
+        Merge,
+        /// Rebase the current branch onto this branch (`GIT_REBASE`).
+        Rebase,
         /// Show the worktree that has the branch checked out.
         OpenWorktree,
         /// Delete the local branch.
@@ -81,14 +87,16 @@ pub(crate) mod vm {
         ]
     }
 
-    /// Actions of a local branch row. `current` is true for the branch checked out in this worktree. `Checkout` is
-    /// offered unless `current`; `OpenWorktree` when another worktree holds the branch; `Delete` unless `current` or
-    /// held by a worktree.
+    /// Actions of a local branch row. `current` is true for the branch checked out in this worktree. `Checkout`,
+    /// `Merge` and `Rebase` are offered on every other branch; `OpenWorktree` when another worktree holds the
+    /// branch; `Delete` unless `current` or held by a worktree.
     #[must_use]
     pub fn row_actions(b: &BranchInfo, current: bool) -> Vec<BranchAction> {
         let mut actions = Vec::new();
         if !current {
             actions.push(BranchAction::Checkout);
+            actions.push(BranchAction::Merge);
+            actions.push(BranchAction::Rebase);
         }
         if !current && b.worktree.is_some() {
             actions.push(BranchAction::OpenWorktree);
@@ -116,4 +124,16 @@ pub fn request_list(repo: RepoRef) -> GitRepoRequest {
 #[must_use]
 pub fn request_delete(repo: RepoRef, name: String, force: bool, confirm: bool) -> GitBranchDeleteRequest {
     GitBranchDeleteRequest { repo, name, force, confirm }
+}
+
+/// Body of `git/merge`: merge `rev` into `HEAD` with the defaults (fast-forward allowed, no squash).
+#[must_use]
+pub fn request_merge(repo: RepoRef, rev: String) -> GitMergeRequest {
+    GitMergeRequest { repo, rev, no_ff: false, squash: false }
+}
+
+/// Body of `git/rebase`: rebase `HEAD` onto `onto`.
+#[must_use]
+pub fn request_rebase(repo: RepoRef, onto: String) -> GitRebaseRequest {
+    GitRebaseRequest { repo, onto }
 }

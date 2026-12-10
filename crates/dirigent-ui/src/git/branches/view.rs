@@ -24,6 +24,7 @@ pub fn BranchesTab(ctx: Ctx) -> impl IntoView {
             <Notices state=state />
             <BranchLists state=state />
             <DeleteDialog state=state />
+            <OperationDialog state=state />
         </div>
     }
 }
@@ -147,6 +148,7 @@ fn BranchLists(state: TabState) -> impl IntoView {
 }
 
 /// One titled group of rows.
+#[allow(clippy::large_types_passed_by_value)] // TabState is a Copy bundle of signals by design.
 fn section_view(state: TabState, section: Section, current: Option<&str>) -> impl IntoView {
     let local = section.title == "Local";
     let heading = section.title;
@@ -159,6 +161,7 @@ fn section_view(state: TabState, section: Section, current: Option<&str>) -> imp
 }
 
 /// One branch row: its name, the upstream and the buttons its actions offer.
+#[allow(clippy::large_types_passed_by_value)] // TabState is a Copy bundle of signals by design.
 fn row_view(state: TabState, branch: BranchInfo, local: bool, current: Option<&str>) -> impl IntoView {
     let is_current = branch.current || current == Some(branch.name.as_str());
     let actions = if local { vm::row_actions(&branch, is_current) } else { vm::remote_actions() };
@@ -176,11 +179,24 @@ fn row_view(state: TabState, branch: BranchInfo, local: bool, current: Option<&s
 }
 
 /// The button of one row action.
+#[allow(clippy::large_types_passed_by_value)] // TabState is a Copy bundle of signals by design.
 fn action_button(state: TabState, action: BranchAction, name: String) -> impl IntoView {
     match action {
         BranchAction::Checkout => view! {
             <button type="button" class="git-button" on:click=move |_| state.checkout(name.clone(), false)>
                 "Checkout"
+            </button>
+        }
+        .into_any(),
+        BranchAction::Merge => view! {
+            <button type="button" class="git-button" on:click=move |_| state.open_op(true, name.clone())>
+                "Merge"
+            </button>
+        }
+        .into_any(),
+        BranchAction::Rebase => view! {
+            <button type="button" class="git-button" on:click=move |_| state.open_op(false, name.clone())>
+                "Rebase"
             </button>
         }
         .into_any(),
@@ -196,6 +212,39 @@ fn action_button(state: TabState, action: BranchAction, name: String) -> impl In
             </button>
         }
         .into_any(),
+    }
+}
+
+/// The merge/rebase confirmation: merging uses the route defaults (fast-forward allowed, no squash).
+#[component]
+fn OperationDialog(state: TabState) -> impl IntoView {
+    move || {
+        state.pending_op.get().map(|op| {
+            let (title, item, confirm) = if op.merge {
+                (
+                    format!("Merge {} into the current branch?", op.name),
+                    "Fast-forward when possible. Conflicts stop with a banner you can continue or abort."
+                        .to_owned(),
+                    "Merge",
+                )
+            } else {
+                (
+                    format!("Rebase the current branch onto {}?", op.name),
+                    "History is rewritten. Conflicts stop with a banner you can continue or abort."
+                        .to_owned(),
+                    "Rebase",
+                )
+            };
+            view! {
+                <ConfirmDialog
+                    title=title
+                    items=vec![item]
+                    confirm_label=confirm.to_owned()
+                    on_confirm=Callback::new(move |()| state.confirm_op())
+                    on_cancel=Callback::new(move |()| state.close_op())
+                />
+            }
+        })
     }
 }
 

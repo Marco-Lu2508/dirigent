@@ -22,6 +22,7 @@ mod browser;
 mod canvas;
 mod capabilities;
 mod chat;
+mod checkpoints;
 mod code_block;
 mod compaction;
 mod composer;

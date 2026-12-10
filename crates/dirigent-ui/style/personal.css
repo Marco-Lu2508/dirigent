@@ -35,3 +35,76 @@
   overflow-wrap: anywhere;
   text-align: start;
 }
+
+/* Personal assistants section (Dir7): list, create/edit form and delete confirmation. */
+.assistants {
+  display: grid;
+  gap: 0.5rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--border, transparent);
+}
+
+.assistants-list,
+.checkpoints-list {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.assistants-row,
+.checkpoints-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.25rem;
+}
+
+.assistants-row-main,
+.checkpoints-row-main {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.assistants-name,
+.checkpoints-label {
+  overflow-wrap: anywhere;
+}
+
+.assistants-agent,
+.assistants-instructions,
+.checkpoints-meta {
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.assistants-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.assistants-form {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.assistants-form textarea {
+  min-block-size: 4rem;
+  inline-size: 100%;
+}
+
+.assistants-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.assistants-error {
+  color: var(--danger, inherit);
+}

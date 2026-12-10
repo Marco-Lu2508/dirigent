@@ -1569,7 +1569,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-acp"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "agent-client-protocol",
  "base64 0.23.1",
@@ -1587,7 +1587,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-backup"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "age",
  "dirigent-types",
@@ -1601,7 +1601,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-bench"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "anyhow",
  "axum",
@@ -1635,7 +1635,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-browser"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "base64 0.23.1",
  "dirigent-browser",
@@ -1653,7 +1653,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-catalog"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "base64 0.23.1",
  "bzip2",
@@ -1682,7 +1682,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-cli"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "clap",
  "dirigent-protocol",
@@ -1700,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-desktop"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "base64 0.23.1",
  "dirigent-types",
@@ -1715,7 +1715,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-diff"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-types",
  "serde_json",
@@ -1726,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-docs"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-types",
  "quick-xml",
@@ -1737,7 +1737,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-drivers"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "bollard",
  "dirigent-acp",
@@ -1766,7 +1766,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-editor"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-types",
  "ropey",
@@ -1776,7 +1776,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-fake-agent"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "agent-client-protocol",
  "anyhow",
@@ -1802,7 +1802,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-fake-hermes"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-acp",
  "dirigent-drivers",
@@ -1821,7 +1821,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-fake-llm"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "anyhow",
  "axum",
@@ -1834,7 +1834,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-fake-prime"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "anyhow",
  "dirigent-prime",
@@ -1847,7 +1847,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-files"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "ammonia",
  "dirigent-types",
@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-forge"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-types",
  "reqwest",
@@ -1877,7 +1877,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-git"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "base64 0.23.1",
  "dirigent-diff",
@@ -1897,7 +1897,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-hermes"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-acp",
  "dirigent-history",
@@ -1917,7 +1917,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-history"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-types",
  "notify",
@@ -1937,7 +1937,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-i18n"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
@@ -1945,7 +1945,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-prime"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-fake-prime",
  "dirigent-types",
@@ -1961,7 +1961,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-protocol"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-types",
  "serde",
@@ -1970,11 +1970,11 @@ dependencies = [
 
 [[package]]
 name = "dirigent-redact"
-version = "1.0.7"
+version = "1.0.8"
 
 [[package]]
 name = "dirigent-scaffold"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-types",
  "serde",
@@ -1985,7 +1985,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-sched"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
@@ -2020,7 +2020,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-search"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-files",
  "dirigent-search",
@@ -2038,7 +2038,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-server"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "age",
  "ammonia",
@@ -2107,7 +2107,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-store"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "base64 0.23.1",
  "chacha20poly1305 0.11.0",
@@ -2124,7 +2124,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-term"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "alacritty_terminal",
  "dirigent-redact",
@@ -2138,7 +2138,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-types"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -2147,7 +2147,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-ui"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "dirigent-diff",
  "dirigent-editor",
@@ -2170,7 +2170,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-update"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "ed25519-compact",
  "serde",
@@ -2182,7 +2182,7 @@ dependencies = [
 
 [[package]]
 name = "dirigent-voice"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "async-trait",
  "dirigent-types",

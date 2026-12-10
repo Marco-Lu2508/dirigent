@@ -21,6 +21,12 @@ pub const COMPACT_SESSION: &str = "/api/v1/sessions/compact";
 pub const STEER: &str = "/api/v1/sessions/steer";
 /// Queue a message. Body: [`crate::api::QueueAddRequest`]. Response: [`crate::api::QueueResponse`].
 pub const QUEUE_ADD: &str = "/api/v1/sessions/queue/add";
+/// Workspace checkpoints of a session. Body: [`crate::api::CheckpointListRequest`]. Response:
+/// [`crate::api::CheckpointList`].
+pub const CHECKPOINTS: &str = "/api/v1/sessions/checkpoints/list";
+/// Roll a session workspace back to a checkpoint. Body: [`crate::api::CheckpointRollbackRequest`].
+/// Response: [`crate::api::CheckpointRollbackResponse`].
+pub const CHECKPOINT_ROLLBACK: &str = "/api/v1/sessions/checkpoints/rollback";
 /// Edit a queued message. Body: [`crate::api::QueueUpdateRequest`]. Response: [`crate::api::QueueResponse`].
 pub const QUEUE_UPDATE: &str = "/api/v1/sessions/queue/update";
 /// Remove a queued message. Body: [`crate::api::QueueItemRef`]. Response: [`crate::api::QueueResponse`].

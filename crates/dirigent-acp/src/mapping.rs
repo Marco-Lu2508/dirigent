@@ -11,7 +11,8 @@ use agent_client_protocol::v1::schema::{
 use dirigent_types::AgentCapabilities;
 use dirigent_types::{
     AgentCommandInfo, AuthMethodView, ContextUsage, MessageId, NoticeLevel, PlanEntry, PlanEntryPriority,
-    PlanEntryStatus, SessionEventKind, StopReason, TranscriptItem, UsageCost,
+    PlanEntryStatus, SessionEventKind, StopReason, SubagentDirection, SubagentMessage, TranscriptItem,
+    UsageCost,
 };
 use uuid::Uuid;
 
@@ -128,6 +129,15 @@ impl Mapper {
 
     /// Maps a text chunk of the agent.
     fn chunk(&mut self, kind: ChunkKind, chunk: ContentChunk) -> Vec<SessionEventKind> {
+        // A sub-agent message rides the `_meta.dirigent` extension on an agent chunk:
+        // it is its own transcript line, never merged into the main agent's text, and
+        // it does not continue the main agent's message run either.
+        if kind == ChunkKind::Message
+            && let Some(message) = subagent_message(chunk.meta.as_ref())
+        {
+            self.last = None;
+            return vec![SessionEventKind::SubagentMessage(message)];
+        }
         let ContentBlock::Text(text) = chunk.content else {
             tracing::debug!(?kind, "ignoring non-text content chunk");
             return Vec::new();
@@ -189,6 +199,29 @@ impl Mapper {
     }
 }
 
+/// The `subagent_message` payload of `_meta.dirigent`, if the chunk carries one.
+///
+/// Shape: `{kind: "subagent_message", subagentId: string, direction: "to_subagent"|
+/// "from_subagent", text: string}`. Anything malformed is ignored (the chunk then
+/// renders as ordinary agent text), so an agent that sets unrelated `_meta` keys
+/// loses nothing.
+fn subagent_message(meta: Option<&Meta>) -> Option<SubagentMessage> {
+    let extension = meta?.get("dirigent")?;
+    if extension.get("kind")?.as_str()? != "subagent_message" {
+        return None;
+    }
+    let direction = match extension.get("direction")?.as_str()? {
+        "to_subagent" => SubagentDirection::ToSubagent,
+        "from_subagent" => SubagentDirection::FromSubagent,
+        _ => return None,
+    };
+    Some(SubagentMessage {
+        subagent_id: extension.get("subagentId")?.as_str()?.to_owned(),
+        direction,
+        text: extension.get("text")?.as_str()?.to_owned(),
+    })
+}
+
 /// Text of the notice that marks a summary Hermes wrote when it compacted the conversation.
 const COMPACTION_NOTICE: &str = "Earlier conversation summarized";
 /// Text of the notice after a message the model provider refused.
@@ -248,7 +281,11 @@ pub(crate) fn capabilities(caps: &AcpCapabilities) -> AgentCapabilities {
         cancel: true,
         // True only once the agent has reported a model control; the connection sets it after `session/new`.
         set_model: false,
-        steer: false,
+        // session/prompt is the ACP baseline; a second prompt next to the running
+        // turn (`AcpSession::side_prompt`) is how Dirigent steers a generic ACP
+        // agent. Agents without steer support answer the side prompt with an error,
+        // which the driver reports as a refused steer, never as a fallen turn.
+        steer: true,
         // The P1 flags stay off until the driver implements them.
         ..AgentCapabilities::default()
     }

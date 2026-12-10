@@ -94,9 +94,21 @@ pub(crate) async fn read_text(
     Ok(content.split_inclusive('\n').skip(skip).take(take).collect())
 }
 
-/// Writes a text file inside the session directory, replacing its content.
-pub(crate) async fn write_text(cwd: &Path, path: &Path, content: &str) -> Result<(), Error> {
-    let target = resolve_write(cwd, path).await?;
+/// Writes a text file after the user approved it through the permission path.
+///
+/// The confinement check runs first: a path outside `cwd` is an error before any
+/// approval is asked, and a denied approval never reaches the file system.
+///
+/// # Errors
+/// Propagates the confinement errors of [`resolve_write`] and the denied error of the
+/// approval; an approved write that fails is an internal error.
+pub(crate) async fn write_approved(
+    shared: &crate::shared::Shared,
+    path: &Path,
+    content: &str,
+) -> Result<(), Error> {
+    let target = resolve_write(&shared.cwd, path).await?;
+    crate::permissions::ask_write(shared, &target).await?;
     tokio::fs::write(&target, content).await.map_err(|error| {
         Error::new(ErrorCode::INTERNAL_ERROR, format!("cannot write {}: {error}", path.display()))
     })

@@ -194,21 +194,23 @@ async fn t2_hidden_context_not_in_item() {
     .await;
 }
 
-/// Test 3: steering is unsupported and the capability stays false.
+/// Test 3: steering an idle session answers `NoActiveTurn` (the caller then sends a
+/// prompt); the capability is true because a side prompt works next to a running turn
+/// (wave 6 — a steer during a turn is covered by `pc6_host.rs`).
 #[tokio::test]
-async fn t3_steer_unsupported() {
+async fn t3_steer_idle_is_no_active_turn() {
     within(async {
         let dir = tempfile::tempdir().unwrap();
         let script = scenario("p1_blocks.json");
         let mut handle = open(Some(&script), dir.path(), None).await;
         drain(&mut handle).await;
-        assert!(!handle.capabilities.steer);
+        assert!(handle.capabilities.steer);
 
         let (reply, answer) = oneshot::channel();
         let input = PromptInput::text("more");
         handle.commands.send(SessionCommand::Steer { input, reply }).await.expect("command is accepted");
         let result = answer.await.expect("driver answers");
-        assert_eq!(result.err(), Some(DriverError::Unsupported("steering".to_owned())));
+        assert_eq!(result.err(), Some(DriverError::NoActiveTurn));
         handle.commands.send(SessionCommand::Close).await.ok();
     })
     .await;

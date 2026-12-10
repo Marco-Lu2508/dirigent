@@ -157,7 +157,9 @@ pub use settings_agents::{
 };
 pub use shortcuts::{Chord, ShortcutError, ShortcutSettings};
 pub use skills::{PackFile, SkillPackManifest};
-pub use subagent::{SUBAGENT_LIMIT, SubagentAction, SubagentInfo, SubagentStatus};
+pub use subagent::{
+    SUBAGENT_LIMIT, SubagentAction, SubagentDirection, SubagentInfo, SubagentMessage, SubagentStatus,
+};
 pub use terminal::{
     AttachExcerpt, CellRun, Color, CursorState, RowDamage, TermFrame, TermSize, TermSnapshot, TerminalEvent,
     TerminalId, TerminalInfo, TerminalSettings, TerminalState,

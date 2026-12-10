@@ -94,6 +94,18 @@ pub async fn send_prompt(state: &AppState, id: &SessionId, call: PromptCall) -> 
         .live_commands(id)
         .ok_or_else(|| HttpError::new(ErrorCode::Conflict, "session is still starting"))?;
     let resolved = attachments::resolve(state, &call.attachments, &caps).await?;
+    // Snapshot the workspace before the turn runs, so the workbench can roll back
+    // what the agent changes. Best-effort: see `checkpoints::CheckpointService::snapshot`.
+    if let Ok(Ok(Some(info))) = tokio::task::spawn_blocking({
+        let store = std::sync::Arc::clone(&state.store);
+        let target = id.clone();
+        move || store.get_session(&target)
+    })
+    .await
+    {
+        let cwd = std::path::PathBuf::from(&info.cwd);
+        state.checkpoints.snapshot(id, &cwd, &call.text).await;
+    }
     let fork_context = fork::take_pending_context(state, id);
     let delivers_context = fork_context.is_some();
     let sent_annotations = pending_annotations(state, id).await;

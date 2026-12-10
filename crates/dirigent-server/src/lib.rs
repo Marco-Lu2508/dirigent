@@ -14,6 +14,7 @@ pub mod auth;
 pub mod browser;
 pub mod capabilities_registry;
 pub mod catalog;
+pub mod checkpoints;
 pub mod cli;
 pub mod cli_routes;
 pub mod commands;

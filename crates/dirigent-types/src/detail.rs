@@ -63,7 +63,8 @@ impl SessionDetail {
             SessionEventKind::SubagentsUpdated { changed, removed, resync } => {
                 self.update_subagents(changed, removed, *resync);
             }
-            SessionEventKind::Created(_)
+            SessionEventKind::SubagentMessage(_)
+            | SessionEventKind::Created(_)
             | SessionEventKind::StateChanged(_)
             | SessionEventKind::TitleChanged(_)
             | SessionEventKind::ItemAdded(_)

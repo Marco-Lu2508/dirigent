@@ -3,6 +3,19 @@
 //! [`AcpDriver::start_session`] starts a fresh agent process for every session and hands it to an actor task. The
 //! actor translates commands and [`dirigent_acp::AcpEvent`]s into the event contract documented in the crate root.
 //! A crash of one agent process ends only its own session.
+//!
+//! Host features beyond the baseline (wave 6): `fs/read_text_file` is answered from the
+//! session workspace; `fs/write_text_file` asks through the ordinary permission path
+//! before anything is written. Steering a running turn is a side prompt (second
+//! `session/prompt`, like Hermes' `/steer`); sub-agent messages sent as
+//! `_meta.dirigent` `subagent_message` chunks arrive as their own
+//! [`dirigent_types::SessionEventKind::SubagentMessage`] lines. `SessionCommand::Healthcheck`
+//! sends one untyped `dirigent/ping` round trip: agents that know the method answer it,
+//! all others answer an error, which the driver reports honestly as `Unsupported` —
+//! never as a failed session. What a generic ACP agent does *not* get from Dirigent:
+//! spawning sub-agents or waves from the host (there is no ACP method for it; that
+//! stays the agent's own job), and browser/voice panels belong to the server, not to
+//! this driver.
 
 pub(crate) mod actor;
 

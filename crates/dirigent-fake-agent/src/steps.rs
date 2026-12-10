@@ -4,15 +4,16 @@ use std::path::Path;
 
 use agent_client_protocol::Error;
 use agent_client_protocol::v1::schema::{
-    Content, ContentBlock, CreateElicitationRequest, Diff, PermissionOption, PermissionOptionKind,
-    ReadTextFileRequest, RequestPermissionOutcome, RequestPermissionRequest, TextContent, ToolCallContent,
-    ToolCallUpdateFields,
+    Content, ContentBlock, ContentChunk, CreateElicitationRequest, Diff, Meta, PermissionOption,
+    PermissionOptionKind, ReadTextFileRequest, RequestPermissionOutcome, RequestPermissionRequest,
+    SessionUpdate, TextContent, ToolCallContent, ToolCallUpdateFields, WriteTextFileRequest,
 };
 use serde_json::json;
 
 use crate::runner::{Flow, Stream, Turn, bare_tool_update, wait_for_cancel};
 use crate::scenario::{
-    CommandSpec, CompactionSpec, CompactionState, ElicitationSpec, PermissionSpec, ToolUpdateSpec, UsageSpec,
+    CommandSpec, CompactionSpec, CompactionState, ElicitationSpec, PermissionSpec, SubagentDirection,
+    SubagentMessageSpec, ToolUpdateSpec, UsageSpec, WriteFileSpec,
 };
 
 /// Builds a `usage_update` from scripted numbers; the cost key is left out when the scenario has no cost.
@@ -167,12 +168,72 @@ pub async fn elicitation_form(turn: &mut Turn, spec: &ElicitationSpec) -> Result
 /// # Errors
 /// Returns an error only if the connection to the client fails.
 pub async fn read_file(turn: &mut Turn, path: &Path) -> Result<(), Error> {
-    let request = ReadTextFileRequest::new(turn.session_id.clone(), path.to_path_buf());
+    let path = cwd_path(turn, path);
+    let request = ReadTextFileRequest::new(turn.session_id.clone(), path);
     let text = match turn.cx.send_request(request).block_task().await {
         Ok(response) => response.content,
         Err(error) => format!("read error: {error}"),
     };
     turn.stream_text(&text, Stream::Message).await
+}
+
+/// Resolves a `{cwd}` placeholder at the start of a scripted file path.
+fn cwd_path(turn: &Turn, path: &Path) -> std::path::PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix("{cwd}") {
+        let mut resolved = std::path::PathBuf::from(&turn.vars.cwd);
+        resolved.push(rest.trim_start_matches('/'));
+        resolved
+    } else {
+        path.to_path_buf()
+    }
+}
+
+/// Asks the client to write `spec.path` with `spec.content` and streams the outcome as a message.
+///
+/// # Errors
+/// Returns an error only if the connection to the client fails.
+pub async fn write_file(turn: &mut Turn, spec: &WriteFileSpec) -> Result<(), Error> {
+    write_file_at(turn, &spec.path, &spec.content).await
+}
+
+/// Sends one `fs/write_text_file` request and streams the outcome as a message.
+async fn write_file_at(turn: &mut Turn, path: &Path, content: &str) -> Result<(), Error> {
+    let request =
+        WriteTextFileRequest::new(turn.session_id.clone(), cwd_path(turn, path), content.to_owned());
+    let text = match turn.cx.send_request(request).block_task().await {
+        Ok(_) => "written".to_owned(),
+        Err(error) => format!("write error: {error}"),
+    };
+    turn.stream_text(&text, Stream::Message).await
+}
+
+/// Sends a `subagent_message` update and continues the turn.
+///
+/// The update rides the ACP `_meta.dirigent` extension on an agent message chunk:
+/// `{subagentId, direction: "to_subagent"|"from_subagent", text}`.
+///
+/// # Errors
+/// Returns an error if the connection to the client fails.
+pub fn subagent_message(turn: &mut Turn, spec: &SubagentMessageSpec) -> Result<(), Error> {
+    let direction = match spec.direction {
+        SubagentDirection::ToSubagent => "to_subagent",
+        SubagentDirection::FromSubagent => "from_subagent",
+    };
+    let meta_value = serde_json::json!({
+        "dirigent": {
+            "kind": "subagent_message",
+            "subagentId": spec.subagent_id,
+            "direction": direction,
+            "text": spec.text,
+        }
+    });
+    let meta: Meta = serde_json::from_value(meta_value)
+        .map_err(|error| Error::internal_error().data(json!(error.to_string())))?;
+    let mut chunk = ContentChunk::new(ContentBlock::Text(TextContent::new(spec.text.clone())));
+    chunk.meta = Some(meta);
+    let update = SessionUpdate::AgentMessageChunk(chunk);
+    turn.notify(update)
 }
 
 /// Values substituted into a message step for one turn.

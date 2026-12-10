@@ -153,6 +153,7 @@ impl Transcript {
             | SessionEventKind::ActivityChanged(_)
             | SessionEventKind::Deleted
             | SessionEventKind::SubagentsUpdated { .. }
+            | SessionEventKind::SubagentMessage(_)
             | SessionEventKind::GoalUpdated(_)
             | SessionEventKind::AutonomyUpdated(_)
             | SessionEventKind::RefinementUpdated(_)

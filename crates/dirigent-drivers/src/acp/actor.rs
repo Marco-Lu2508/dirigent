@@ -6,7 +6,7 @@ use dirigent_acp::{AcpError, AcpEvent, AcpSession};
 use dirigent_types::transcript::{NoticeLevel, TranscriptItem};
 use dirigent_types::{
     AgentCapabilities, AttachmentKind, ControlValue, MessageId, PermissionRequestId, PromptInput,
-    SessionEventKind, SessionState, StopReason,
+    SessionEventKind, SessionState, SteerMode, StopReason,
 };
 use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
@@ -30,6 +30,9 @@ pub(crate) struct Actor {
     events: mpsc::Sender<SessionEventKind>,
     /// Set while a turn runs.
     turn: Option<TurnReceiver>,
+    /// A side prompt next to the running turn (Steer), answered on its own channel. Its
+    /// result ends the steer, not the turn: `finish_turn` only fires for the turn receiver.
+    steer: Option<(TurnReceiver, crate::Reply<SteerMode>)>,
     /// Permission requests not yet resolved.
     pending: HashSet<PermissionRequestId>,
     /// True while the session is in `AwaitingPermission`.
@@ -44,7 +47,16 @@ impl Actor {
         commands: mpsc::Receiver<SessionCommand>,
         events: mpsc::Sender<SessionEventKind>,
     ) -> Self {
-        Self { session, agent_events, commands, events, turn: None, pending: HashSet::new(), awaiting: false }
+        Self {
+            session,
+            agent_events,
+            commands,
+            events,
+            turn: None,
+            steer: None,
+            pending: HashSet::new(),
+            awaiting: false,
+        }
     }
 
     /// Serves commands and agent events until the session ends: closed, failed, or all handles dropped.
@@ -65,6 +77,10 @@ impl Actor {
                 result = turn_result(&mut self.turn), if self.turn.is_some() => {
                     self.turn = None;
                     self.finish_turn(result).await
+                }
+                result = turn_result_opt(&mut self.steer), if self.steer.is_some() => {
+                    let (_, reply) = self.steer.take().unwrap_or_else(unreachable_steer);
+                    Self::finish_steer(result, reply)
                 }
             };
             if !keep_going {
@@ -102,10 +118,18 @@ impl Actor {
                 spawn_set_control(&self.session, control_id, value, reply);
                 true
             }
-            // Steering, compaction and questions arrive with the P1 ACP tasks (CV-03,
+            SessionCommand::Steer { input, reply } => self.start_steer(input, reply).await,
+            SessionCommand::Healthcheck { reply } => {
+                let session = self.session.clone();
+                tokio::spawn(async move {
+                    let result = session.healthcheck().await.map_err(healthcheck_error);
+                    let _ = reply.send(result);
+                });
+                true
+            }
+            // Compaction and questions arrive with the P1 ACP tasks (CV-03,
             // CV-04, CV-07, AGT-03, H4); until then the caller learns that this driver does not support them.
-            command @ (SessionCommand::Steer { .. }
-            | SessionCommand::Compact { .. }
+            command @ (SessionCommand::Compact { .. }
             | SessionCommand::AnswerQuestion { .. }
             | SessionCommand::Subagent { .. }
             | SessionCommand::Extension { .. }
@@ -152,6 +176,53 @@ impl Actor {
         });
         self.turn = Some(outcome_rx);
         let _ = accepted.send(Ok(()));
+        true
+    }
+
+    /// Sends the message next to the running turn as a side prompt (ACP `session/prompt`
+    /// without the turn bookkeeping, like the Hermes driver's `/steer`). Without a
+    /// running turn the caller gets `NoActiveTurn` and sends a prompt instead; a second
+    /// steer while one is in flight is `Busy`. Attachments are not supported in a steer.
+    async fn start_steer(&mut self, input: PromptInput, reply: crate::Reply<SteerMode>) -> bool {
+        if self.turn.is_none() {
+            let _ = reply.send(Err(DriverError::NoActiveTurn));
+            return true;
+        }
+        if !input.attachments.is_empty() {
+            let _ = reply.send(Err(DriverError::Unsupported("attachments in a steering message".to_owned())));
+            return true;
+        }
+        if self.steer.is_some() {
+            let _ = reply.send(Err(DriverError::Busy));
+            return true;
+        }
+        let message = TranscriptItem::UserMessage {
+            id: MessageId::new(Uuid::now_v7().to_string()),
+            text: input.text.clone(),
+            attachments: Vec::new(),
+        };
+        if !self.emit(SessionEventKind::ItemAdded(message)).await {
+            return false;
+        }
+        let (outcome_tx, outcome_rx) = oneshot::channel();
+        let session = self.session.clone();
+        let text = input.text;
+        tokio::spawn(async move {
+            let result = session.side_prompt(text).await;
+            let _ = outcome_tx.send(result);
+        });
+        self.steer = Some((outcome_rx, reply));
+        true
+    }
+
+    /// Ends a steer: forwards the side prompt's outcome to its caller. The running turn
+    /// is not affected; its own receiver ends it later through `finish_turn`.
+    fn finish_steer(result: TurnResult, reply: crate::Reply<SteerMode>) -> bool {
+        let outcome = match result {
+            Ok(_) => Ok(SteerMode::Steered),
+            Err(error) => Err(steer_error(error)),
+        };
+        let _ = reply.send(outcome);
         true
     }
 
@@ -223,6 +294,39 @@ fn control_error(error: AcpError) -> DriverError {
         AcpError::Rejected(reason) => DriverError::Rejected(reason),
         AcpError::Closed => DriverError::Closed,
         other => DriverError::Protocol(other.to_string()),
+    }
+}
+
+/// Maps the outcome of a health probe: an agent that answered with an error is not
+/// pingable (a valid, honest answer), a gone agent is `Closed`.
+fn healthcheck_error(error: AcpError) -> DriverError {
+    match error {
+        AcpError::UnknownCommand(_) => DriverError::Unsupported("healthcheck".to_owned()),
+        AcpError::Closed => DriverError::Closed,
+        other => DriverError::Protocol(other.to_string()),
+    }
+}
+
+/// Maps a failed side prompt: the agent refused the steer message.
+fn steer_error(error: AcpError) -> DriverError {
+    match error {
+        AcpError::Closed => DriverError::Closed,
+        other => DriverError::Protocol(other.to_string()),
+    }
+}
+
+/// The steer slot the select arm just proved present; only the reply is needed there.
+// INVARIANT: the arm only runs while `self.steer.is_some()`, and nothing else takes it.
+fn unreachable_steer() -> (TurnReceiver, crate::Reply<SteerMode>) {
+    unreachable!("steer slot present by the select guard")
+}
+
+/// Resolves with the steer outcome, or stays pending forever when no steer runs (the
+/// select guard skips it then).
+async fn turn_result_opt(steer: &mut Option<(TurnReceiver, crate::Reply<SteerMode>)>) -> TurnResult {
+    match steer {
+        Some((receiver, _)) => receiver.await.unwrap_or(Err(AcpError::Closed)),
+        None => std::future::pending().await,
     }
 }
 

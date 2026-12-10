@@ -16,6 +16,30 @@
 //! spawning sub-agents or waves from the host (there is no ACP method for it; that
 //! stays the agent's own job), and browser/voice panels belong to the server, not to
 //! this driver.
+//!
+//! Host limits (verified 2026-12-10, wave 6.5/final):
+//! - No host-spawned sub-agents or waves over ACP: ACP has no spawn method. Delegation
+//!   exists server-side (`dirigent_sched::DelegationService`, depth-configurable), but a
+//!   generic ACP lead cannot ask the host to spawn — it spawns inside its own process.
+//! - No checkpoint/assistant UI: workspace checkpoints (`dirigent_server::checkpoints`)
+//!   and personal assistants (settings store) are server APIs today; the workbench has
+//!   neither a checkpoint panel nor a composer picker for assistants. Both are
+//!   documented TODOs at their call sites, not half-wired UI.
+//! - Remote control needs no extra bridge: every `/api/v1` route sits behind the
+//!   pairing-token guard, the event WebSocket streams all session events to any
+//!   authenticated view, and stop/approve are the ordinary cancel + permission routes
+//!   (plus `/api/v1/delegations/{id}/stop`). A second view therefore stops a turn
+//!   (`session/cancel`) and answers approvals through the same paths — there is no
+//!   unauthenticated control surface and none was added.
+//! - Handoff/detach: sessions already live server-side without a browser (archive
+//!   stops the agent; the session row and transcript persist for resume). There is no
+//!   "detach to a cloud pool" — the local server *is* the pool; nothing was faked.
+//! - Computer use is fully wired and sandbox-gated end to end (panel, routes,
+//!   `dirigent_desktop::Gate`): frames and input only exist inside the sandbox image,
+//!   and a host build answers `Unavailable`. Nothing to add without weakening the gate.
+//! - Agent answers render Markdown including tables (`ENABLE_TABLES`); there is no
+//!   card/chart block format in the agent output contract, so no card component was
+//!   invented — a format change would have to arrive with the agents first.
 
 pub(crate) mod actor;
 

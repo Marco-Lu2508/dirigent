@@ -140,6 +140,12 @@ pub fn list_window(count: usize, scroll_top: f64, viewport: f64) -> Window {
 /// The filter the page sends to both list and search.
 pub type Filter = HistoryFilter;
 
+/// The body of the manual rescan (`history/refresh`): no agent named, so every source rescans.
+#[must_use]
+pub fn refresh_request() -> dirigent_protocol::api::HistoryRefreshRequest {
+    dirigent_protocol::api::HistoryRefreshRequest::default()
+}
+
 #[cfg(test)]
 mod tests {
     use dirigent_protocol::api::BootstrapResponse;
@@ -187,6 +193,14 @@ mod tests {
         assert!(refetch_due(3, 4));
         assert!(!refetch_due(4, 4));
         assert!(!refetch_due(5, 4));
+    }
+
+    #[test]
+    fn a_manual_refresh_rescans_every_source() {
+        // `agent_id: None` is the protocol's "rescan all" form; the serialized body must not name an agent.
+        let request = refresh_request();
+        assert_eq!(request.agent_id, None);
+        assert_eq!(serde_json::to_value(&request).expect("serializes"), serde_json::json!({}));
     }
 
     #[test]

@@ -108,6 +108,8 @@ pub struct CardVm {
     pub progress: Option<Progress>,
     /// Whether the agent is enabled by the user.
     pub enabled: bool,
+    /// Whether the user may edit or remove it; built-ins can only be disabled (`CatalogEntry::editable`).
+    pub editable: bool,
 }
 
 impl CardVm {
@@ -130,6 +132,7 @@ impl CardVm {
             confirm: status.methods.iter().find_map(|method| method.confirm.clone()),
             progress: job.and_then(Progress::from_job),
             enabled: entry.state.enabled,
+            editable: entry.editable,
         }
     }
 }
@@ -151,6 +154,8 @@ pub enum CardAction {
     Check,
     /// Sign in to the agent (CAT-18 wires it; the page hides it until then).
     SignIn,
+    /// Remove the agent, or disable it when it is built in; needs a confirmation dialog.
+    Remove,
 }
 
 impl CardAction {
@@ -164,6 +169,7 @@ impl CardAction {
             Self::Uninstall => "Uninstall",
             Self::Check => "Check for updates",
             Self::SignIn => "Sign in",
+            Self::Remove => "Remove",
         }
     }
 }
@@ -183,6 +189,7 @@ pub fn actions_for(card: &CardVm) -> Vec<CardAction> {
         Chip::NeedsRuntime | Chip::Unsupported | Chip::Broken => {}
     }
     actions.push(CardAction::Check);
+    actions.push(CardAction::Remove);
     if card.auth == AuthState::Unauthenticated {
         actions.push(CardAction::SignIn);
     }

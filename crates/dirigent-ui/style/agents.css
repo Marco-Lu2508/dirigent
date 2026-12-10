@@ -19,3 +19,17 @@
   border-radius: var(--radius); max-inline-size: 36rem;
 }
 .agent-dialog p { margin: 0; }
+/* Dir8 hub additions: per-card check/controls, install jobs and sandbox sections. Logical properties only. */
+.agent-checks { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.agent-checks button { padding-block: 2px; padding-inline: 10px; font-size: 12px; min-block-size: 0; }
+.check-lines { flex-basis: 100%; list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12px; overflow-wrap: anywhere; }
+.agents-hub-section { display: grid; gap: 8px; padding-block-start: 12px; border-block-start: 1px solid var(--border); }
+.agents-hub-section h3 { margin: 0; font-size: 13px; }
+.jobs-head, .sandbox-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.jobs-list, .sandbox-containers, .sandbox-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.job-row, .sandbox-container { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-block: 6px; padding-inline: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.job-line { margin-inline-end: auto; overflow-wrap: anywhere; }
+.sandbox-headline { margin: 0; font-weight: 600; }
+.sandbox-body { display: grid; gap: 6px; }
+.sandbox-lines { font-size: 12px; overflow-wrap: anywhere; }
+.sandbox-workspace { overflow-wrap: anywhere; }

@@ -15,10 +15,10 @@ use leptos::task::spawn_local;
 use serde::Serialize;
 use web_sys::RequestCredentials;
 
-use crate::api::CommandError;
+use crate::api::{CommandError, post, post_empty};
 use crate::app::Ctx;
 use crate::ask_state::{answer_request, idempotency_key};
-use crate::delegation::DelegationCard;
+use crate::delegation::{DelegationCard, start_request, stop_path};
 use crate::halt_banner::{UiRole, banner};
 use crate::question::{Drafts, ask_dialog};
 
@@ -140,26 +140,170 @@ fn AskDialogs(ctx: Ctx) -> impl IntoView {
     move || dialogs.get().into_iter().map(|dialog| ask_dialog(dialog, ctx, drafts)).collect_view()
 }
 
-/// Cards of the delegations that are still running.
+/// Cards of the delegations that are still running, each with a stop button, plus the start form of the open
+/// session: the open session delegates to a chosen agent with a typed instruction. Start and stop go through the
+/// shared `api` helpers (`DELEGATION_START`/`DELEGATION_STOP`); the server's idempotency key is optional there.
 #[component]
 fn DelegationStrip(ctx: Ctx) -> impl IntoView {
     let cards = Memo::new(move |_| {
         ctx.state.with(|s| s.delegations.live().map(DelegationCard::view).collect::<Vec<_>>())
     });
-    move || {
-        cards
-            .get()
-            .into_iter()
-            .map(|card| {
-                view! {
-                    <section class="delegation-card" aria-label="Delegation">
-                        <p class="delegation-status">{card.status}</p>
-                        <p class="muted">{format!("{} turns", card.turns)}</p>
-                        {card.excerpt.map(|text| view! { <p class="delegation-excerpt">{text}</p> })}
-                    </section>
+    let agents = Memo::new(move |_| {
+        ctx.state.with(|s| {
+            s.agents
+                .iter()
+                .map(|a| (a.id.as_str().to_owned(), a.name.clone(), a.available))
+                .collect::<Vec<_>>()
+        })
+    });
+    let open_session = Memo::new(move |_| ctx.state.with(|s| s.open.clone()));
+    let stopping = RwSignal::new(None::<String>);
+    let start_agent = RwSignal::new(String::new());
+    let start_prompt = RwSignal::new(String::new());
+    let starting = RwSignal::new(false);
+    let note = RwSignal::new(String::new());
+
+    // Preselect the first available agent (else the first) until the user picks one.
+    Effect::new(move |_| {
+        if start_agent.get_untracked().is_empty() {
+            let choices = agents.get();
+            let first = choices
+                .iter()
+                .find(|(_, _, available)| *available)
+                .or_else(|| choices.first())
+                .map(|(id, _, _)| id.clone());
+            if let Some(id) = first {
+                start_agent.set(id);
+            }
+        }
+    });
+
+    let stop = move |id: String| {
+        stopping.set(Some(id.clone()));
+        note.set(String::new());
+        let csrf = ctx.csrf.get_untracked();
+        // `DelegationId` is a transparent string; the path builder takes the typed id.
+        let path = stop_path(&dirigent_types::DelegationId::new(id));
+        spawn_local(async move {
+            match post_empty(&path, Some(csrf.as_str()), &serde_json::json!({})).await {
+                Ok(()) => note.set("Delegation stopped.".to_owned()),
+                Err(err) => note.set(format!("Could not stop the delegation: {}", err.message)),
+            }
+            stopping.set(None);
+        });
+    };
+
+    let start = move |_| {
+        if starting.get_untracked() {
+            return;
+        }
+        let Some(parent) = ctx.state.with_untracked(|s| s.open.clone()) else {
+            note.set("Open a session first; a delegation starts from its parent session.".to_owned());
+            return;
+        };
+        let agent = start_agent.get_untracked();
+        if agent.is_empty() {
+            note.set("Choose an agent for the child session.".to_owned());
+            return;
+        }
+        let request = match start_request(
+            &parent,
+            dirigent_types::AgentId::new(agent),
+            &start_prompt.get_untracked(),
+        ) {
+            Ok(request) => request,
+            Err(message) => {
+                note.set(message.to_owned());
+                return;
+            }
+        };
+        starting.set(true);
+        note.set(String::new());
+        let csrf = ctx.csrf.get_untracked();
+        spawn_local(async move {
+            match post::<_, dirigent_types::DelegationId>(
+                routes::DELEGATION_START,
+                Some(csrf.as_str()),
+                &request,
+            )
+            .await
+            {
+                Ok(_) => {
+                    note.set("Delegation started.".to_owned());
+                    start_prompt.set(String::new());
                 }
-            })
-            .collect_view()
+                Err(err) => note.set(format!("Could not start the delegation: {}", err.message)),
+            }
+            starting.set(false);
+        });
+    };
+
+    view! {
+        <div class="delegation-strip">
+            {move || {
+                cards
+                    .get()
+                    .into_iter()
+                    .map(|card| {
+                        let stop_id = card.id.as_str().to_owned();
+                        view! {
+                            <section class="delegation-card" aria-label="Delegation">
+                                <p class="delegation-status">{card.status}</p>
+                                <p class="muted">{format!("{} turns", card.turns)}</p>
+                                {card.excerpt.clone().map(|text| view! { <p class="delegation-excerpt">{text}</p> })}
+                                <button
+                                    type="button"
+                                    class="git-button delegation-stop"
+                                    disabled=move || stopping.get().is_some()
+                                    on:click=move |_| stop(stop_id.clone())
+                                >
+                                    "Stop delegation"
+                                </button>
+                            </section>
+                        }
+                    })
+                    .collect_view()
+            }}
+            <Show when=move || open_session.get().is_some()>
+                <section class="delegation-card delegation-start" aria-label="Start a delegation">
+                    <label for="delegation-agent">"Child agent"</label>
+                    <select
+                        id="delegation-agent"
+                        on:change=move |ev| start_agent.set(event_target_value(&ev))
+                    >
+                        {move || {
+                            let current = start_agent.get();
+                            agents
+                                .get()
+                                .into_iter()
+                                .map(|(id, name, available)| {
+                                    let label = if available { name } else { format!("{name} (unavailable)") };
+                                    let value = id.clone();
+                                    let wanted = current.clone();
+                                    let selected_now = move || wanted == value;
+                                    view! { <option value=id selected=selected_now>{label}</option> }
+                                })
+                                .collect_view()
+                        }}
+                    </select>
+                    <label for="delegation-prompt">"Instruction for the child session"</label>
+                    <textarea
+                        id="delegation-prompt"
+                        prop:value=move || start_prompt.get()
+                        on:input=move |ev| start_prompt.set(event_target_value(&ev))
+                    ></textarea>
+                    <button
+                        type="button"
+                        class="git-button delegation-start-button"
+                        disabled=move || starting.get()
+                        on:click=start
+                    >
+                        {move || if starting.get() { "Starting…" } else { "Start delegation" }}
+                    </button>
+                </section>
+            </Show>
+            <p role="status" class="delegation-note">{move || note.get()}</p>
+        </div>
     }
 }
 

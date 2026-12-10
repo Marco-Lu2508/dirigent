@@ -9,3 +9,19 @@
 .capabilities-empty { flex-basis: 100%; margin: 0; color: var(--muted); }
 .capabilities-error td { color: var(--danger); }
 .capabilities-stderr { margin: 0; padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+/* Dir8 subsections: managed MCP servers and skill packs below the per-agent listing. */
+.capabilities-subsection { flex-basis: 100%; display: grid; gap: 8px; padding-block-start: 12px; border-block-start: 1px solid var(--border); }
+.capabilities-subsection h3 { margin: 0; font-size: 13px; }
+.capabilities-subsection h4 { margin-block-start: 8px; margin-block-end: 0; font-size: 12px; }
+.mcp-list, .skills-list, .mcp-skipped { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mcp-row, .skills-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-block: 6px; padding-inline: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.mcp-row-main, .skills-row-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-inline-end: auto; }
+.mcp-name, .skills-name { font-weight: 600; }
+.mcp-summary { overflow-wrap: anywhere; }
+.mcp-row-actions, .skills-row-actions, .mcp-actions, .skills-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mcp-preview { display: grid; gap: 4px; padding-block: 8px; padding-inline: 12px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--surface); }
+.mcp-preview h4 { margin: 0; }
+.mcp-preview-line { margin: 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.mcp-form, .skills-form { display: grid; gap: 6px; max-inline-size: 36rem; }
+.mcp-fields { display: grid; gap: 6px; }
+.skills-form h4 { margin-block-start: 4px; }

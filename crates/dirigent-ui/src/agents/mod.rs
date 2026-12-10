@@ -5,6 +5,8 @@ pub mod api;
 pub mod card;
 pub mod console;
 pub mod dialog;
+pub mod hub;
+pub mod hub_logic;
 pub mod signin;
 pub mod state;
 pub mod view;

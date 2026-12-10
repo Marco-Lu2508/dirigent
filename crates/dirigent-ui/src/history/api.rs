@@ -1,11 +1,11 @@
 //! History requests. Thin wrappers over the shared `post` helper, one per HI-H22 route the browser uses.
 
 use dirigent_protocol::api::{
-    HistoryListRequest, HistoryListResponse, HistoryRef, HistorySearchRequest, HistorySearchResponse,
-    HistoryStatusResponse, HistoryTranscriptResponse,
+    Ack, HistoryListRequest, HistoryListResponse, HistoryRef, HistoryRefreshRequest, HistorySearchRequest,
+    HistorySearchResponse, HistoryStatusResponse, HistoryTranscriptResponse,
 };
 use dirigent_protocol::routes::{
-    HISTORY_LIST, HISTORY_OPEN, HISTORY_SEARCH, HISTORY_STATUS, HISTORY_TRANSCRIPT,
+    HISTORY_LIST, HISTORY_OPEN, HISTORY_REFRESH, HISTORY_SEARCH, HISTORY_STATUS, HISTORY_TRANSCRIPT,
 };
 use dirigent_types::SessionInfo;
 use serde_json::json;
@@ -60,4 +60,14 @@ pub async fn transcript(csrf: &str, key: &str) -> Result<HistoryTranscriptRespon
 /// Returns [`CommandError`] for transport failures and non-2xx responses.
 pub async fn status(csrf: &str) -> Result<HistoryStatusResponse, CommandError> {
     post(HISTORY_STATUS, Some(csrf), &json!({})).await
+}
+
+/// Queues a rescan of every source (`history/refresh`). The index then grows its revision, which the page
+/// watches and refetches on; the response only acknowledges that the rescan was queued.
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures and non-2xx responses.
+pub async fn refresh(csrf: &str, request: &HistoryRefreshRequest) -> Result<Ack, CommandError> {
+    post(HISTORY_REFRESH, Some(csrf), request).await
 }

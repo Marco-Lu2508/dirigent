@@ -99,3 +99,36 @@ fn releasing_the_halt_hides_the_banner() {
     halt.apply(&OrchEvent::Halted { engaged: false });
     assert_eq!(banner(halt, Some(UiRole::User)), None);
 }
+
+#[test]
+fn the_card_view_carries_the_delegation_id_for_the_stop_button() {
+    let mut state = DelegationsState::default();
+    state.apply(&progress(1, 1, None));
+    let view = state.card(&DelegationId::new("d1")).expect("card").view();
+    assert_eq!(view.id, DelegationId::new("d1"));
+    assert!(!view.finished);
+    assert_eq!(delegation::stop_path(&view.id), "/api/v1/delegations/d1/stop");
+}
+
+#[test]
+fn a_start_request_names_the_parent_the_target_and_the_instruction() {
+    let request = delegation::start_request(
+        &dirigent_types::SessionId::new("parent-1"),
+        dirigent_types::AgentId::new("demo"),
+        "  review the diff  ",
+    )
+    .expect("valid start");
+    assert_eq!(request.parent.as_str(), "parent-1");
+    assert_eq!(request.target.agent.as_str(), "demo");
+    assert_eq!(request.target.profile, None);
+    assert_eq!(request.prompt, "review the diff");
+    assert_eq!(request.ask, dirigent_types::AskPolicy::FailClosed);
+    assert_eq!(request.sandbox, dirigent_types::SandboxPolicy::Required);
+
+    let blank = delegation::start_request(
+        &dirigent_types::SessionId::new("p"),
+        dirigent_types::AgentId::new("demo"),
+        "  ",
+    );
+    assert_eq!(blank, Err("Enter an instruction for the child session."));
+}

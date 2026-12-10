@@ -104,13 +104,19 @@ fn job_events_move_progress_and_a_final_agent_event_refreshes_the_card() {
 #[test]
 fn actions_for_each_card_state() {
     let not_installed = card_of(&entry("a", Availability::NeedsInstall));
-    assert_eq!(actions_for(&not_installed), vec![CardAction::Install, CardAction::Check]);
+    assert_eq!(actions_for(&not_installed), vec![CardAction::Install, CardAction::Check, CardAction::Remove]);
 
     let mut reviewed = entry("b", Availability::Ready);
     reviewed.status.update = Some(UpdateOffer { version: "2.0".into(), reviewed: true, channel: None });
     assert_eq!(
         actions_for(&card_of(&reviewed)),
-        vec![CardAction::Update, CardAction::Pin, CardAction::Uninstall, CardAction::Check]
+        vec![
+            CardAction::Update,
+            CardAction::Pin,
+            CardAction::Uninstall,
+            CardAction::Check,
+            CardAction::Remove
+        ]
     );
 
     let mut unreviewed = entry("c", Availability::Ready);

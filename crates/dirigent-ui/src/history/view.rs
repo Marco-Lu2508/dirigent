@@ -16,7 +16,7 @@ use leptos::task::spawn_local;
 use super::api;
 use super::state::{
     DEFAULT_VIEWPORT, DateChip, Debouncer, Filter, ListRow, ROW_HEIGHT, SEARCH_DEBOUNCE_MS, date_from,
-    flatten_rows, list_window, refetch_due,
+    flatten_rows, list_window, refetch_due, refresh_request,
 };
 use crate::app::Ctx;
 use crate::state::Panel;
@@ -192,12 +192,14 @@ fn now_millis() -> i64 {
 
 /// The history page: a date filter, a debounced search, a virtualised list of sessions grouped by project, the
 /// source status, and the read-only transcript of the row that was opened.
+#[allow(clippy::too_many_lines)] // One component owns the list, search, refresh and transcript signals.
 #[component]
 pub fn HistoryPage(ctx: Ctx) -> impl IntoView {
     let rows = RwSignal::new(Vec::<HistorySession>::new());
     let hits = RwSignal::new(Vec::<HistoryHit>::new());
     let status_text = RwSignal::new(String::from("Loading history…"));
     let problems = RwSignal::new(Vec::<String>::new());
+    let refreshing = RwSignal::new(false);
     let query = RwSignal::new(String::new());
     let days = RwSignal::new(DateChip::Any);
     let loaded_revision = RwSignal::new(0_u64);
@@ -238,6 +240,28 @@ pub fn HistoryPage(ctx: Ctx) -> impl IntoView {
                 }
                 Err(err) => status_text.set(err.message),
             }
+        });
+    };
+
+    // Queues a rescan of every source (`history/refresh`), then reloads list and status. The rescan itself is
+    // queued, not finished: the status line reports the indexing progress the server answers with next.
+    let refresh_now = move || {
+        if refreshing.get_untracked() {
+            return;
+        }
+        refreshing.set(true);
+        status_text.set("Rescanning history sources…".to_owned());
+        let csrf = ctx.csrf.get_untracked();
+        let request = refresh_request();
+        spawn_local(async move {
+            match api::refresh(&csrf, &request).await {
+                Ok(_) => {
+                    load();
+                    load_status();
+                }
+                Err(err) => status_text.set(err.message),
+            }
+            refreshing.set(false);
         });
     };
 
@@ -340,6 +364,14 @@ pub fn HistoryPage(ctx: Ctx) -> impl IntoView {
                         <option value="30">"Last 30 days"</option>
                     </select>
                 </label>
+                <button
+                    type="button"
+                    class="history-refresh"
+                    disabled=move || refreshing.get()
+                    on:click=move |_| refresh_now()
+                >
+                    {move || if refreshing.get() { "Rescanning…" } else { "Refresh history" }}
+                </button>
             </div>
             <p class="history-status" role="status">{move || status_text.get()}</p>
             {move || {

@@ -21,6 +21,12 @@ pub const COMPACT_SESSION: &str = "/api/v1/sessions/compact";
 pub const STEER: &str = "/api/v1/sessions/steer";
 /// Queue a message. Body: [`crate::api::QueueAddRequest`]. Response: [`crate::api::QueueResponse`].
 pub const QUEUE_ADD: &str = "/api/v1/sessions/queue/add";
+/// List or create a personal assistant. Body: [`crate::api::AssistantUpsertRequest`] for
+/// create/update, empty object for list. Response: [`crate::api::AssistantList`].
+pub const ASSISTANTS: &str = "/api/v1/assistants";
+/// Delete a personal assistant. Body: [`crate::api::AssistantDeleteRequest`]. Response:
+/// [`crate::api::Ack`].
+pub const ASSISTANT_DELETE: &str = "/api/v1/assistants/delete";
 /// Workspace checkpoints of a session. Body: [`crate::api::CheckpointListRequest`]. Response:
 /// [`crate::api::CheckpointList`].
 pub const CHECKPOINTS: &str = "/api/v1/sessions/checkpoints/list";

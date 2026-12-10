@@ -9,6 +9,7 @@ pub mod opencode_v2_db;
 use std::path::{Path, PathBuf};
 
 pub mod hermes_db;
+pub mod primecortex_db;
 
 use dirigent_history::timestamp::parse_rfc3339_ms;
 

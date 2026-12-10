@@ -9,6 +9,7 @@ pub mod api;
 pub mod app;
 pub mod appearance;
 pub mod assets;
+pub mod assistants;
 pub mod attachments;
 pub mod auth;
 pub mod browser;

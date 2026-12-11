@@ -12,6 +12,8 @@ use url::Url;
 pub enum BlockReason {
     /// The scheme is neither `http` nor `https`.
     Scheme,
+    /// The host is not on the allow list (an empty allow list allows no host).
+    HostNotAllowed,
     /// One of the resolved addresses lies in a blocked range.
     PrivateAddress(IpAddr),
     /// The caller resolved no addresses for the host.
@@ -102,24 +104,39 @@ impl UrlPolicy {
 
 /// Checks a URL and its resolved addresses against the policy.
 ///
-/// Order: scheme, userinfo, presence of addresses, then every resolved address. An allow-listed host is not
-/// exempt from the address check: a name that resolves to a blocked address is refused (rebinding guard).
-/// The allow list therefore does not change the address verdict; [`UrlPolicy::allows`] exposes it for callers.
+/// Order: scheme, userinfo, host allow list, presence of addresses, then every resolved address. The host
+/// allow list is enforced: a host no rule matches is refused with [`BlockReason::HostNotAllowed`], and an
+/// empty allow list therefore allows no page at all. An IP literal host is allowed only when a rule names
+/// that literal exactly; it never bypasses the allow list by skipping name matching. An allow-listed host is
+/// not exempt from the address check: a name that resolves to a blocked address is refused (rebinding guard).
 ///
 /// # Errors
 ///
 /// Returns the first [`BlockReason`] that applies.
-pub fn check_url(url: &Url, _policy: &UrlPolicy, resolved: &[IpAddr]) -> Result<(), BlockReason> {
+pub fn check_url(url: &Url, policy: &UrlPolicy, resolved: &[IpAddr]) -> Result<(), BlockReason> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err(BlockReason::Scheme);
     }
     if !url.username().is_empty() || url.password().is_some() {
         return Err(BlockReason::Userinfo);
     }
+    let host = url.host_str().unwrap_or_default().trim_start_matches('[').trim_end_matches(']');
+    if !host_allowed(policy, host) {
+        return Err(BlockReason::HostNotAllowed);
+    }
     if resolved.is_empty() {
         return Err(BlockReason::NoAddress);
     }
     resolved.iter().find(|ip| is_blocked(**ip)).map_or(Ok(()), |ip| Err(BlockReason::PrivateAddress(*ip)))
+}
+
+/// Reports whether `host` is allowed by the policy. An IP literal counts only when a rule names the literal
+/// itself (canonical form or as written); a domain name counts when any rule matches it.
+fn host_allowed(policy: &UrlPolicy, host: &str) -> bool {
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return policy.allows(&ip.to_string()) || policy.allows(host);
+    }
+    policy.allows(host)
 }
 
 /// IPv4 ranges refused by the policy, as (network, prefix length).

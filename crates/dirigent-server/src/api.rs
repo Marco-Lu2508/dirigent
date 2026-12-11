@@ -19,6 +19,9 @@ use crate::auth::{TOKEN_HASH_SETTING, random_token, sha256_hex, verify_token};
 use crate::error::HttpError;
 use crate::sessions::{NewSession, blocking, now_ms};
 
+/// The fixed reason reported in the bootstrap when no browser service is wired in. Carries no path or secret.
+pub(crate) const BROWSER_UNAVAILABLE_REASON: &str = "no headless browser configured";
+
 /// The client address used for rate limiting: the peer, or the first `X-Forwarded-For` entry when proxies are trusted.
 fn client_addr(state: &AppState, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
     if state.config.trust_proxy {
@@ -133,7 +136,14 @@ pub async fn bootstrap(
     // them — a silent gap the client cannot detect.
     let event_seq = state.hub.server_seq();
     let sessions = list_sessions_blocking(&state).await?;
-    let browser_session = crate::browser::guard::browser_session(&session).to_string();
+    // Honest browser availability: the binary wires no browser service in, so the bootstrap says so — with a
+    // fixed reason and an empty session — instead of handing the client a session whose every action ends in 503.
+    let browser_available = state.browser.is_some();
+    let (browser_session, browser_unavailable_reason) = if browser_available {
+        (crate::browser::guard::browser_session(&session).to_string(), None)
+    } else {
+        (String::new(), Some(BROWSER_UNAVAILABLE_REASON.to_owned()))
+    };
     Ok(Json(BootstrapResponse {
         server_version: env!("CARGO_PKG_VERSION").to_owned(),
         protocol_version: PROTOCOL_VERSION,
@@ -146,6 +156,8 @@ pub async fn bootstrap(
         settings: (*state.settings.get()).clone(),
         runs: crate::scripts::snapshot(&state),
         browser_session,
+        browser_available,
+        browser_unavailable_reason,
     }))
 }
 

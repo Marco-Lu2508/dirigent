@@ -170,6 +170,8 @@ mod tests {
             settings: dirigent_types::Settings::default(),
             runs: vec![],
             browser_session: String::new(),
+            browser_available: false,
+            browser_unavailable_reason: None,
         });
         state
     }

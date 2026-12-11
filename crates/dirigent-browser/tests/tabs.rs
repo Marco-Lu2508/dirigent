@@ -5,7 +5,7 @@
 
 use dirigent_browser::BrowserError;
 use dirigent_browser::BrowserService;
-use dirigent_browser::ssrf::UrlPolicy;
+use dirigent_browser::ssrf::{HostRule, UrlPolicy};
 use dirigent_browser::testkit::{FakeCdp, Reply};
 use dirigent_types::{BrowserAction, SessionId, TabId};
 use serde_json::{Value, json};
@@ -48,7 +48,13 @@ fn fake() -> FakeCdp {
 }
 
 async fn service(fake: &FakeCdp, max: u32) -> BrowserService {
-    BrowserService::connect_to(&fake.url(), UrlPolicy::default(), max).await.unwrap()
+    BrowserService::connect_to(
+        &fake.url(),
+        UrlPolicy::new(vec![HostRule::parse("93.184.216.34").expect("ip rule")]),
+        max,
+    )
+    .await
+    .unwrap()
 }
 
 fn count(fake: &FakeCdp, method: &str) -> usize {

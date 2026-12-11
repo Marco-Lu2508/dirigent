@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, Once, OnceLock};
 
 use dirigent_browser::BrowserService;
-use dirigent_browser::ssrf::UrlPolicy;
+use dirigent_browser::ssrf::{HostRule, UrlPolicy};
 use dirigent_browser::testkit::{FakeCdp, Reply};
 use dirigent_protocol::{CSRF_HEADER, routes};
 use dirigent_server::app::{AppState, build_app};
@@ -139,7 +139,15 @@ async fn post(
 
 /// Browser service connected to a fresh fake.
 async fn service(fake: &FakeCdp) -> Arc<BrowserService> {
-    Arc::new(BrowserService::connect_to(&fake.url(), UrlPolicy::default(), 4).await.expect("connect"))
+    Arc::new(
+        BrowserService::connect_to(
+            &fake.url(),
+            UrlPolicy::new(vec![HostRule::parse("93.184.216.34").expect("ip rule")]),
+            4,
+        )
+        .await
+        .expect("connect"),
+    )
 }
 
 /// Every audit line the process writes, as JSON lines. Installed once; each test filters by its own client prefix.

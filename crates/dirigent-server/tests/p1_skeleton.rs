@@ -366,6 +366,20 @@ async fn bootstrap_has_projects_settings_and_runs() {
     assert_eq!(body["settings"]["conversation"]["auto_title"], json!(false));
 }
 
+/// The bootstrap reports browser availability honestly: this binary wires in no browser service, so the
+/// payload carries `browser_available: false`, the fixed reason, and an empty session — never a session
+/// whose every action would end in 503.
+#[tokio::test]
+async fn bootstrap_reports_no_browser_when_none_is_wired_in() {
+    let server = TestServer::start().await;
+    let client = Client::pair(&server).await;
+    let (status, body): (u16, Value) = client.post_json(routes::BOOTSTRAP, &json!({})).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["browser_available"], json!(false));
+    assert_eq!(body["browser_unavailable_reason"], json!("no headless browser configured"));
+    assert_eq!(body["browser_session"], json!(""));
+}
+
 /// Test 6a: the settings service starts at the defaults.
 #[test]
 fn settings_service_defaults() {

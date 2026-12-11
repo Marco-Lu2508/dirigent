@@ -1642,6 +1642,7 @@ dependencies = [
  "dirigent-browser",
  "dirigent-types",
  "futures",
+ "reqwest",
  "rustix",
  "serde_json",
  "tempfile",

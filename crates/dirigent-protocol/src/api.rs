@@ -95,9 +95,17 @@ pub struct BootstrapResponse {
     #[serde(default)]
     pub runs: Vec<ScriptRun>,
     /// The browser session of this paired client (P4): the key of its tabs, takeover and annotations. The server derives
-    /// it from the pairing, a client cannot choose it. Empty for a server without the browser service.
+    /// it from the pairing, a client cannot choose it. Empty when [`BootstrapResponse::browser_available`] is false.
     #[serde(default)]
     pub browser_session: String,
+    /// Whether the server runs a headless browser service at all. False when no browser is wired in — the UI then
+    /// shows the unavailable state instead of dead controls. Default false for older payloads.
+    #[serde(default)]
+    pub browser_available: bool,
+    /// Why no browser is available (a fixed reason, no path or secret), when [`BootstrapResponse::browser_available`]
+    /// is false; `None` when a browser service is wired in.
+    #[serde(default)]
+    pub browser_unavailable_reason: Option<String>,
 }
 
 /// Response of [`crate::routes::LIST_AGENTS`].

@@ -40,7 +40,8 @@ fn now_ms() -> f64 {
     web_sys::window().and_then(|w| w.performance()).map_or(0.0, |p| p.now())
 }
 
-/// The browser pane. Hidden from the navigation when the server has no browser service (empty `browser_session`).
+/// The browser pane. Shows the server-reported unavailable reason instead of dead controls when the server
+/// has no browser service wired in (empty `browser_session`, or an unavailable reason in the bootstrap).
 #[component]
 pub fn BrowserPane(ctx: Ctx) -> impl IntoView {
     let annotate_mode = RwSignal::new(false);
@@ -162,7 +163,20 @@ pub fn BrowserPane(ctx: Ctx) -> impl IntoView {
         <section class="browser-pane" aria-label="Browser">
             <Show
                 when=move || ctx.state.with(|s| s.browser.available())
-                fallback=|| view! { <p class="muted">"The browser is not available on this server."</p> }
+                fallback=move || {
+                    view! {
+                        <p class="muted">
+                            {move || {
+                                ctx.state.with(|s| {
+                                    s.browser
+                                        .unavailable_reason
+                                        .clone()
+                                        .unwrap_or_else(|| state::UNAVAILABLE.to_owned())
+                                })
+                            }}
+                        </p>
+                    }
+                }
             >
                 <Toolbar ctx=ctx on_takeover=on_takeover on_share=on_share annotate=annotate_mode />
                 <p class="browser-status" role="status">{move || status.get()}</p>

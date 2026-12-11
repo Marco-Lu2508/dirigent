@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use dirigent_browser::share::{MAX_PENDING_SHARES, SNAPSHOT_LIMIT, render_share};
-use dirigent_browser::ssrf::UrlPolicy;
+use dirigent_browser::ssrf::{HostRule, UrlPolicy};
 use dirigent_browser::testkit::{FakeCdp, Handler, Reply};
 use dirigent_browser::{BrowserError, BrowserService};
 use dirigent_types::{ConsoleError, PageShare, SessionId, TabId};
@@ -53,7 +53,13 @@ fn fake_with(snapshot: Handler) -> FakeCdp {
 }
 
 async fn service(fake: &FakeCdp) -> BrowserService {
-    BrowserService::connect_to(&fake.url(), UrlPolicy::default(), 4).await.expect("connect")
+    BrowserService::connect_to(
+        &fake.url(),
+        UrlPolicy::new(vec![HostRule::parse("93.184.216.34").expect("ip rule")]),
+        4,
+    )
+    .await
+    .expect("connect")
 }
 
 fn owner() -> SessionId {

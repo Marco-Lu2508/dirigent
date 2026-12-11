@@ -201,7 +201,8 @@ impl AppState {
         self.settings = bootstrap.settings.clone();
         self.runs.clone_from(&bootstrap.runs);
         self.last_seq = Some(bootstrap.event_seq);
-        self.browser.set_own(&bootstrap.browser_session);
+        self.browser.set_own(if bootstrap.browser_available { &bootstrap.browser_session } else { "" });
+        self.browser.set_unavailable_reason(bootstrap.browser_unavailable_reason.clone());
     }
 
     /// Stores a transcript snapshot for its session.
@@ -461,6 +462,8 @@ mod tests {
             settings: dirigent_types::Settings::default(),
             runs: vec![],
             browser_session: String::new(),
+            browser_available: false,
+            browser_unavailable_reason: None,
         });
         state
     }
@@ -800,6 +803,8 @@ mod tests {
             settings: settings.clone(),
             runs: vec![run("r1", "p1")],
             browser_session: String::new(),
+            browser_available: false,
+            browser_unavailable_reason: None,
         });
         assert_eq!(state.projects.len(), 1);
         assert_eq!(state.settings, settings);
@@ -821,6 +826,8 @@ mod tests {
             settings: Settings::default(),
             runs: vec![],
             browser_session: String::new(),
+            browser_available: false,
+            browser_unavailable_reason: None,
         });
         assert_eq!(state.open, None, "the deleted session must not stay open");
 
@@ -837,6 +844,8 @@ mod tests {
             settings: Settings::default(),
             runs: vec![],
             browser_session: String::new(),
+            browser_available: false,
+            browser_unavailable_reason: None,
         });
         assert_eq!(state.open, Some(SessionId::new("s2")));
     }

@@ -207,7 +207,7 @@ async fn registry_flow_installs_and_runs_a_turn() {
     assert_eq!(status, 200, "the registry agent is added: {body}");
 
     // The fixture archive publishes no checksum, so the install needs `accept_unverified`, as the UI sends it.
-    let install = json!({ "agent_id": REGISTRY_ID, "accept_unverified": true });
+    let install = json!({ "agent_id": REGISTRY_ID, "accept_unverified": true, "confirm": REGISTRY_ID });
     let (status, body) = h.post(routes::AGENTS_INSTALL, &install).await;
     assert_eq!(status, 200, "the install starts: {body}");
     assert!(body["job_id"].is_string(), "the response names the job");

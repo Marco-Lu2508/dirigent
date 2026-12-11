@@ -9,7 +9,7 @@ mod service;
 pub mod types;
 
 pub use forward::excerpt;
-pub use service::{DelegationService, HaltCheck};
+pub use service::{DelegationService, HaltCheck, ReconciledDelegation};
 pub use types::{ChannelSink, DelegationOutcome, DelegationSink, DelegationSummary, Published};
 
 /// Longest excerpt of a child message or failure reason that leaves the child session, in characters.

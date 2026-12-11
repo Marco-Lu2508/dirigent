@@ -164,3 +164,29 @@ async fn hanging_stops_time_out_within_the_bound() {
     assert_eq!(report.stopped.len(), 30);
     assert_eq!(tokio::runtime::Handle::current().metrics().num_alive_tasks(), alive);
 }
+
+/// P0-6 (CAS): a task whose watcher already finished it (`review`) is not overwritten to `halted` by the
+/// sweep — its session is stopped, its finished state stands.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn halt_does_not_overwrite_a_finished_task() {
+    let mut world = World::new();
+    let finished = world.add_task(TaskState::Review);
+    let running = world.add_task(TaskState::Running);
+    let halt = halt_of(&world);
+    halt.engage(user()).await.expect("engage");
+    assert_eq!(world.state(&finished.task), TaskState::Review, "the finished task keeps its review state");
+    assert_eq!(world.state(&running.task), TaskState::Halted);
+    assert!(world.spawner.stops().iter().any(|(session, _)| *session == finished.session));
+}
+
+/// P0-6 (no dead end): a `needs_input` task whose session the halt stops moves to `halted`, so after the
+/// halt release it can be released back to the queue instead of stranding over a dead session.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn halt_moves_needs_input_to_halted() {
+    let mut world = World::new();
+    let waiting = world.add_task(TaskState::NeedsInput);
+    let halt = halt_of(&world);
+    halt.engage(user()).await.expect("engage");
+    assert_eq!(world.state(&waiting.task), TaskState::Halted);
+    assert!(world.spawner.stops().iter().any(|(session, _)| *session == waiting.session));
+}

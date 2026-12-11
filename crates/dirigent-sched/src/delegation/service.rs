@@ -18,9 +18,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use dirigent_drivers::ask::Clock;
 use dirigent_store::Store;
+use dirigent_store::StoreError;
 use dirigent_store::orch::{AuditAction, NewDelegation};
 use dirigent_types::{
-    Actor, DelegationId, DelegationProgress, DelegationRequest, Origin, SessionId, SessionState, TaskBudget,
+    Actor, AskPolicy, DelegationId, DelegationProgress, DelegationRequest, Origin, SessionId, SessionState,
+    TaskBudget,
 };
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -30,7 +32,7 @@ use tokio::task::JoinHandle;
 use super::end::Ended;
 use super::forward::{LiveGuard, Tracker, run};
 use super::guard;
-use super::types::DelegationSink;
+use super::types::{DelegationOutcome, DelegationSink, DelegationSummary};
 use crate::error::{DelegationError, OrchError};
 use crate::spawn::{SessionSpawner, SessionSpec, SpawnError, StopReason};
 
@@ -45,9 +47,22 @@ pub(super) struct Entry {
     pub parent: SessionId,
     pub child: SessionId,
     pub budget: TaskBudget,
+    pub ask: AskPolicy,
     pub tracker: Tracker,
     pub cancel: Option<oneshot::Sender<()>>,
     pub handle: Option<JoinHandle<()>>,
+}
+
+/// One delegation row a restart reconciliation ended: its id, its parent and the child session it had
+/// spawned, when the row already knew one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReconciledDelegation {
+    /// The delegation.
+    pub id: DelegationId,
+    /// The session that delegated.
+    pub parent: SessionId,
+    /// The child session, when one was recorded before the restart.
+    pub child: Option<SessionId>,
 }
 
 /// What the forwarder tasks share with the service.
@@ -191,6 +206,7 @@ impl<S: SessionSpawner, C: Clock> DelegationService<S, C> {
                 parent: req.parent,
                 child,
                 budget: req.budget,
+                ask: req.ask,
                 tracker: Tracker::new(now),
                 cancel: Some(cancel_tx),
                 handle: Some(handle),
@@ -225,7 +241,15 @@ impl<S: SessionSpawner, C: Clock> DelegationService<S, C> {
             return Err(OrchError::Forbidden);
         }
         let removed = inner.lock().remove(id);
-        let Some(mut entry) = removed else { return Ok(()) };
+        let Some(mut entry) = removed else {
+            // Not in the registry: either it already ended (nothing to do) or it is an orphan a restart left
+            // behind (row still running, no forwarder). An orphan is ended here for real — stopping its child
+            // and closing its row — instead of answering `Ok` while both keep running.
+            if row.ended_at_ms.is_some() {
+                return Ok(());
+            }
+            return self.conclude_orphan(&row, by, reason).await;
+        };
         if let Some(cancel) = entry.cancel.take() {
             let _ = cancel.send(());
         }
@@ -234,6 +258,143 @@ impl<S: SessionSpawner, C: Clock> DelegationService<S, C> {
             let _ = handle.await;
         }
         inner.conclude(Ended::stopped(id, entry, by, reason)).await.map_err(OrchError::from)
+    }
+
+    /// Ends a delegation that has a running row but no registry entry (the process restarted since it started):
+    /// stops the recorded child, ends the row like [`Ended::stopped`], and publishes the one summary.
+    async fn conclude_orphan(
+        &self,
+        row: &dirigent_store::orch::DelegationRow,
+        by: Actor,
+        reason: StopReason,
+    ) -> Result<(), OrchError> {
+        let inner = &self.inner;
+        let stopped = match &row.child {
+            Some(child) => inner.spawner.stop(child.clone(), reason).await,
+            None => Ok(()),
+        };
+        let (outcome, action, text) = match reason {
+            StopReason::Budget => {
+                (DelegationOutcome::BudgetExceeded, AuditAction::BudgetExceeded, "budget exceeded")
+            }
+            StopReason::User => (DelegationOutcome::Stopped, AuditAction::Stopped, "stopped by user"),
+            StopReason::Halt => (DelegationOutcome::Stopped, AuditAction::Stopped, "stopped by halt"),
+        };
+        let payload = json!({ "reason": text, "turns": 0 });
+        let write =
+            inner.store.orch().end_delegation(&row.id, &SessionState::Closed, Some((by, action, &payload)));
+        match write {
+            Ok(()) => {}
+            // Ended elsewhere in the meantime: that end owns the summary.
+            Err(StoreError::Conflict(_)) => return stopped.map_err(OrchError::from),
+            Err(error) => {
+                tracing::warn!(delegation = row.id.as_str(), %error, "ending an orphaned delegation row failed");
+            }
+        }
+        if let Some(child) = &row.child {
+            inner
+                .sink
+                .summary(DelegationSummary {
+                    delegation: row.id.clone(),
+                    parent: row.parent.clone(),
+                    child: child.clone(),
+                    outcome,
+                    turns: 0,
+                    last_message_excerpt: None,
+                    reason: Some(text.to_owned()),
+                })
+                .await;
+        }
+        stopped.map_err(OrchError::from)
+    }
+
+    /// Stops one session through the spawner. The server's start-up reconciliation uses it for the sessions
+    /// of rows it already ended synchronously (task runs and delegations alike).
+    ///
+    /// # Errors
+    ///
+    /// The spawner's error.
+    pub async fn stop_child_session(&self, id: SessionId) -> Result<(), SpawnError> {
+        self.inner.spawner.stop(id, StopReason::Halt).await
+    }
+
+    /// Ends every delegation row a previous process left `running` (the restart reconciliation, CO8):
+    /// the recorded child is stopped, the row ends `failed` as interrupted with its audit entry, and the
+    /// parent gets its one summary. Rows are ended first (synchronously, see [`Self::reconcile_rows`]) so a
+    /// stop issued right after cannot resurrect them; this method then performs the stops and summaries.
+    ///
+    /// # Errors
+    ///
+    /// `OrchError::Store` when the open rows cannot be read.
+    pub async fn reconcile(&self) -> Result<Vec<ReconciledDelegation>, OrchError> {
+        let reconciled = self.reconcile_rows()?;
+        for entry in &reconciled {
+            let Some(child) = &entry.child else { continue };
+            if let Err(error) = self.inner.spawner.stop(child.clone(), StopReason::Halt).await {
+                tracing::warn!(
+                    delegation = entry.id.as_str(),
+                    code = error.code(),
+                    "stopping a reconciled child failed"
+                );
+            }
+            self.inner
+                .sink
+                .summary(DelegationSummary {
+                    delegation: entry.id.clone(),
+                    parent: entry.parent.clone(),
+                    child: child.clone(),
+                    outcome: DelegationOutcome::Failed,
+                    turns: 0,
+                    last_message_excerpt: None,
+                    reason: Some("interrupted by restart".to_owned()),
+                })
+                .await;
+        }
+        Ok(reconciled)
+    }
+
+    /// The synchronous half of [`Self::reconcile`]: ends the open rows and returns what was ended, without
+    /// stopping children or publishing summaries. The server build runs this before it serves, then performs
+    /// the stops from its spawned forwarders on.
+    ///
+    /// # Errors
+    ///
+    /// `OrchError::Store` when the open rows cannot be read.
+    pub fn reconcile_rows(&self) -> Result<Vec<ReconciledDelegation>, OrchError> {
+        let inner = &self.inner;
+        let mut reconciled = Vec::new();
+        for row in inner.store.orch().open_delegations().map_err(|e| store_err(&e))? {
+            // A live registry entry (reconcile called on the running service) loses its forwarder here.
+            if let Some(mut entry) = inner.lock().remove(&row.id) {
+                if let Some(cancel) = entry.cancel.take() {
+                    let _ = cancel.send(());
+                }
+                if let Some(handle) = entry.handle.take() {
+                    handle.abort();
+                }
+            }
+            let payload = json!({ "reason": "restart_reconciliation" });
+            let state = SessionState::Failed { reason: "interrupted by restart".to_owned() };
+            let ended = inner.store.orch().end_delegation(
+                &row.id,
+                &state,
+                Some((Actor::System, AuditAction::Interrupted, &payload)),
+            );
+            match ended {
+                Ok(()) => {
+                    reconciled.push(ReconciledDelegation {
+                        id: row.id,
+                        parent: row.parent,
+                        child: row.child,
+                    });
+                }
+                Err(StoreError::Conflict(_)) => {}
+                Err(error) => {
+                    tracing::warn!(delegation = row.id.as_str(), %error, "reconciling a delegation row failed");
+                }
+            }
+        }
+        Ok(reconciled)
     }
 
     /// The progress of a delegation: live while it runs. After it ended only the stored child state is known

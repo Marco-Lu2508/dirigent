@@ -2,9 +2,10 @@
 //! dimension a charge exceeded. Every change is written through to a [`UsageSink`]; a ledger opened again on the same
 //! sink restores the counts. Time comes from the injected [`Clock`], never from `Instant::now()` in this module.
 //!
-//! Money rule: a run with a cost limit whose driver reported no cost is stopped (`Exceeded(Cost)`), because the cost
-//! cannot be counted and must not be taken as zero. A run without a cost limit is not stopped; its ledger records
-//! `cost_unknown = true`.
+//! Cost semantics: a cost limit is a ceiling on the *reported* cost, not a target the run must fail at. A charge
+//! without a reported cost records `cost_unknown = true` but does not stop the run: only a reported cumulative cost
+//! above the limit exceeds it. (Stopping on unknown cost made every run with a cost limit fail after its first
+//! turn on drivers that report no per-turn cost.)
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -129,10 +130,10 @@ fn verdict_of(budget: &TaskBudget, usage: &RunUsage) -> BudgetVerdict {
     if usage.turns > budget.max_turns {
         return BudgetVerdict::Exceeded(BudgetDimension::Turns);
     }
+    // The cost limit is a ceiling on reported cost only. Unknown cost (a driver that reports none) is recorded
+    // in `cost_unknown` but never exceeds: failing every limited run after turn one made the limit unusable.
     match budget.max_cost_micro {
-        Some(limit) if usage.cost_unknown || usage.cost_micro > limit => {
-            BudgetVerdict::Exceeded(BudgetDimension::Cost)
-        }
+        Some(limit) if usage.cost_micro > limit => BudgetVerdict::Exceeded(BudgetDimension::Cost),
         _ => BudgetVerdict::Ok,
     }
 }

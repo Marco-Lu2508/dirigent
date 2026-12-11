@@ -74,7 +74,8 @@ impl OrchStore<'_> {
         require_row(changed, "delegation", id.as_str())
     }
 
-    /// Every session that is running now: task runs and delegations that have started and not ended.
+    /// Every session that is running now: task runs, delegations that have started and not ended, and
+    /// automation fires (`sched_runs`) that recorded the session they run in.
     ///
     /// # Errors
     ///
@@ -85,6 +86,8 @@ impl OrchStore<'_> {
             "SELECT session_id, task_id FROM task_runs WHERE ended_at IS NULL AND session_id IS NOT NULL
              UNION ALL
              SELECT child_session_id, NULL FROM delegations WHERE ended_at IS NULL AND child_session_id IS NOT NULL
+             UNION ALL
+             SELECT session_id, NULL FROM sched_runs WHERE state = 'running' AND session_id IS NOT NULL
              ORDER BY 1",
         )?;
         let rows = stmt

@@ -112,13 +112,18 @@ fn unknown_cost_without_a_cost_limit_is_recorded_not_an_error() {
     assert_eq!(usage.turns, 3);
 }
 
-/// Test 4b (money rule): a cost limit with no reported cost stops the run; the cost is never taken as zero.
+/// Test 4b (P0 budget semantics): a cost limit is a ceiling on the *reported* cost, not a fail-fast rule.
+/// A charge without reported cost does not stop the run (it is recorded as unknown); only a reported
+/// cumulative cost above the limit exceeds it. (The old money rule stopped every limited run after turn 1.)
 #[test]
-fn unknown_cost_with_a_cost_limit_stops_the_run() {
+fn unknown_cost_with_a_cost_limit_does_not_stop_the_run() {
     let clock = FakeClock::new();
     let mut ledger = BudgetLedger::new(clock, MemorySink::default());
     ledger.open(run_a(), budget(40, 1800, Some(1000)));
-    assert_eq!(ledger.charge(&run_a(), turns(1)), BudgetVerdict::Exceeded(BudgetDimension::Cost));
+    assert_eq!(ledger.charge(&run_a(), turns(1)), BudgetVerdict::Ok);
+    let usage = ledger.usage(&run_a()).expect("run is open");
+    assert!(usage.cost_unknown, "the unknown cost is still recorded");
+    assert_eq!(ledger.charge(&run_a(), cost(1001)), BudgetVerdict::Exceeded(BudgetDimension::Cost));
 }
 
 /// Test 5: exhausting run A leaves run B untouched.

@@ -106,7 +106,7 @@ fn migration_applies_to_an_empty_database() {
     drop(Store::open(&path).expect("open empty"));
 
     let conn = raw(&path);
-    assert_eq!(schema_version(&conn), 12);
+    assert_eq!(schema_version(&conn), 13);
     assert!(!columns(&conn, "forge_accounts").is_empty(), "forge_accounts must exist");
     assert!(columns(&conn, "tasks").contains(&"source".to_owned()), "tasks.source must exist");
 }
@@ -121,7 +121,7 @@ fn migration_applies_over_v7_and_old_tasks_have_no_source() {
     drop(Store::open(&path).expect("upgrade v7 database"));
 
     let conn = raw(&path);
-    assert_eq!(schema_version(&conn), 12);
+    assert_eq!(schema_version(&conn), 13);
     let source: Option<String> = conn
         .query_row("SELECT source FROM tasks WHERE id = 't1'", [], |row| row.get(0))
         .expect("read source");

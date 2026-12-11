@@ -96,18 +96,22 @@ impl Actor {
                 self.start_turn(PromptInput::text(text), accepted).await
             }
             SessionCommand::PromptWith { input, accepted } => self.start_turn(input, accepted).await,
-            SessionCommand::Cancel => {
-                if self.turn.is_some()
-                    && let Err(error) = self.session.cancel().await
-                {
-                    tracing::warn!(%error, "cancel was not delivered");
-                }
+            SessionCommand::Cancel { reply } => {
+                // Honest ack: success only when a turn was really cancelled. Without one the caller learns
+                // `NoActiveTurn` instead of a false 200; a delivery failure keeps its real error.
+                let result = if self.turn.is_none() {
+                    Err(DriverError::NoActiveTurn)
+                } else {
+                    self.session.cancel().await.map_err(cancel_error)
+                };
+                let _ = reply.send(result);
                 true
             }
-            SessionCommand::AnswerPermission { request_id, option_id } => {
-                if let Err(error) = self.session.answer_permission(&request_id, option_id) {
-                    tracing::warn!(%error, "permission answer was rejected");
-                }
+            SessionCommand::AnswerPermission { request_id, option_id, reply } => {
+                // Honest ack: an unknown id (or an option that was not offered) answers
+                // `UnknownPermission`, so the caller can say 404 instead of pretending the answer landed.
+                let result = self.session.answer_permission(&request_id, option_id).map_err(permission_error);
+                let _ = reply.send(result);
                 true
             }
             SessionCommand::Close => {
@@ -227,6 +231,11 @@ impl Actor {
     }
 
     /// Ends a turn: forwards the updates still queued, then reports the end and returns to `Idle`.
+    ///
+    /// The drain is the turn-end barrier: the ACP prompt task acknowledges its forwarder flush before it
+    /// answers, so everything the turn emitted — final chunks and `PermissionResolved` alike — is already
+    /// in `agent_events` here and is forwarded before `TurnEnded`/`Idle`. The error path drains too: what
+    /// the agent managed to say before failing belongs before the `Idle`, never after it.
     async fn finish_turn(&mut self, result: TurnResult) -> bool {
         match result {
             Ok(stop_reason) => {
@@ -243,6 +252,9 @@ impl Actor {
             // The agent is gone. Its `Exited` event, or the end of the event stream, ends the session.
             Err(ref error) if is_closed(error) => true,
             Err(error) => {
+                if !self.drain_ready().await {
+                    return false;
+                }
                 self.pending.clear();
                 self.awaiting = false;
                 let notice = TranscriptItem::Notice { level: NoticeLevel::Error, text: error.to_string() };
@@ -292,6 +304,25 @@ pub(crate) fn spawn_set_control(
 fn control_error(error: AcpError) -> DriverError {
     match error {
         AcpError::Rejected(reason) => DriverError::Rejected(reason),
+        AcpError::Closed => DriverError::Closed,
+        other => DriverError::Protocol(other.to_string()),
+    }
+}
+
+/// Maps a failed cancel delivery: a gone agent is `Closed`, anything else a protocol error. Shared with
+/// the Hermes driver, whose sessions are ACP sessions too.
+pub(crate) fn cancel_error(error: AcpError) -> DriverError {
+    match error {
+        AcpError::Closed => DriverError::Closed,
+        other => DriverError::Protocol(other.to_string()),
+    }
+}
+
+/// Maps a rejected permission answer: an unknown id (or unoffered option) stays unknown so the caller can
+/// answer 404; a gone agent is `Closed`. Shared with the Hermes driver, whose sessions are ACP sessions too.
+pub(crate) fn permission_error(error: AcpError) -> DriverError {
+    match error {
+        AcpError::UnknownPermission(why) => DriverError::UnknownPermission(why),
         AcpError::Closed => DriverError::Closed,
         other => DriverError::Protocol(other.to_string()),
     }

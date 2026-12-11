@@ -83,7 +83,11 @@ pub async fn terminal_approval(remote: &Remote) {
         .expect("a permission request offering allow_once");
     handle
         .commands
-        .send(SessionCommand::AnswerPermission { request_id, option_id: Some(option_id) })
+        .send(SessionCommand::AnswerPermission {
+            request_id,
+            option_id: Some(option_id),
+            reply: tokio::sync::oneshot::channel().0,
+        })
         .await
         .expect("answer permission");
     until(&mut handle, is_turn_end).await;

@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use dirigent_drivers::DriverError;
 use dirigent_types::{
     AgentCommandInfo, Compaction, CompactionId, CompactionReason, CompactionStatus, ContextUsage, MessageId,
     NoticeLevel, PermissionOption, PermissionOptionKind, PermissionRequest, PermissionRequestId,
@@ -22,7 +23,8 @@ const LONG_DELAY: Duration = Duration::from_millis(300);
 #[derive(Debug)]
 pub(crate) enum TurnCommand {
     Cancel,
-    Answer(PermissionRequestId, Option<String>),
+    /// A permission answer; the reply confirms it landed (`UnknownPermission` for a wrong id).
+    Answer(PermissionRequestId, Option<String>, tokio::sync::oneshot::Sender<Result<(), DriverError>>),
 }
 
 /// One turn. Emits the contract's events in order and reports completion to the actor.
@@ -183,11 +185,14 @@ pub(crate) async fn steer(events: &mpsc::Sender<SessionEventKind>, input: Prompt
     send_chunk(events, format!("steered: {}", input.text)).await;
 }
 
-/// Blocks until a cancel command arrives; other commands are ignored.
+/// Blocks until a cancel command arrives; permission answers are refused as unknown (none is pending).
 async fn wait_for_cancel(commands: &mut mpsc::Receiver<TurnCommand>) -> StopReason {
     while let Some(cmd) = commands.recv().await {
-        if matches!(cmd, TurnCommand::Cancel) {
-            return StopReason::Cancelled;
+        match cmd {
+            TurnCommand::Cancel => return StopReason::Cancelled,
+            TurnCommand::Answer(id, _, reply) => {
+                let _ = reply.send(Err(DriverError::UnknownPermission(id.to_string())));
+            }
         }
     }
     StopReason::Cancelled
@@ -221,7 +226,8 @@ async fn ask_permission(
     send(events, SessionEventKind::StateChanged(SessionState::AwaitingPermission)).await;
     while let Some(cmd) = commands.recv().await {
         match cmd {
-            TurnCommand::Answer(answered, option) if answered == id => {
+            TurnCommand::Answer(answered, option, reply) if answered == id => {
+                let _ = reply.send(Ok(()));
                 let resolution = match &option {
                     Some(option_id) => PermissionResolution::Selected { option_id: option_id.clone() },
                     None => PermissionResolution::Cancelled,
@@ -241,7 +247,9 @@ async fn ask_permission(
                 .await;
                 return StopReason::Cancelled;
             }
-            TurnCommand::Answer(..) => {}
+            TurnCommand::Answer(answered, _, reply) => {
+                let _ = reply.send(Err(DriverError::UnknownPermission(answered.to_string())));
+            }
         }
     }
     StopReason::Cancelled

@@ -171,6 +171,7 @@ async fn pc4_permission_roundtrip_through_approval_surface() {
         SessionCommand::AnswerPermission {
             request_id: request_id.clone(),
             option_id: Some("allow".to_owned()),
+            reply: tokio::sync::oneshot::channel().0,
         },
     )
     .await;
@@ -197,7 +198,7 @@ async fn pc5_cancel_ends_slow_turn_promptly() {
     until(&mut handle, |kind| matches!(kind, SessionEventKind::StateChanged(SessionState::Running))).await;
 
     let started = Instant::now();
-    send(&handle, SessionCommand::Cancel).await;
+    send(&handle, SessionCommand::Cancel { reply: tokio::sync::oneshot::channel().0 }).await;
     let events = until(&mut handle, is_idle).await;
     assert!(started.elapsed() < Duration::from_secs(1), "cancel took {:?}", started.elapsed());
     assert!(events.contains(&SessionEventKind::TurnEnded { stop_reason: StopReason::Cancelled }));

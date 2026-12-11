@@ -78,12 +78,13 @@ async fn start_fork(state: &AppState, req: ForkRequest) -> Result<ForkResponse, 
     };
     let store = Arc::clone(&state.store);
     let source_id = req.session_id.clone();
-    let (source, events) = blocking(move || {
+    let (source, events, source_sandbox) = blocking(move || {
         let source = store
             .get_session(&source_id)?
             .ok_or_else(|| StoreError::SessionNotFound(source_id.to_string()))?;
         let events = store.load_events(&source_id)?;
-        Ok((source, events))
+        let sandbox = store.session_sandbox(&source_id)?.unwrap_or(None);
+        Ok((source, events, sandbox))
     })
     .await?;
 
@@ -110,13 +111,13 @@ async fn start_fork(state: &AppState, req: ForkRequest) -> Result<ForkResponse, 
         })
         .collect();
 
-    let driver = state
+    // The fork attaches exactly like the source ran: prepare through the directory with the source's
+    // stored sandbox choice (container again for a sandboxed source, preflight re-check included),
+    // never a plain host driver blind to that choice.
+    let prepared = state
         .sessions
-        .driver(&source.agent_id)
-        .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "agent not found"))?;
-    if !driver.info().available {
-        return Err(HttpError::new(ErrorCode::AgentUnavailable, "agent is not available"));
-    }
+        .prepare_agent(&source.agent_id, std::path::Path::new(&source.cwd), source_sandbox)
+        .await?;
 
     let now = now_ms();
     let info = SessionInfo {
@@ -148,17 +149,32 @@ async fn start_fork(state: &AppState, req: ForkRequest) -> Result<ForkResponse, 
         ),
     });
 
-    // Stored in one transaction: Created first, then the copied events, then the notice.
+    // Stored in one transaction: Created first, then the copied events, then the notice. The fork's row
+    // carries the source's sandbox choice, so its own later resume re-applies it like any session.
     let mut stored = vec![SessionEventKind::Created(info.clone())];
     stored.extend(cut.events.iter().cloned());
     stored.push(notice.clone());
     let store = Arc::clone(&state.store);
     let row = info.clone();
-    blocking(move || store.create_fork(&row, &stored, replay.as_deref(), &attachment_ids)).await?;
+    blocking(move || {
+        store.create_fork(&row, &stored, replay.as_deref(), &attachment_ids)?;
+        store.set_session_sandbox(&row.id, source_sandbox)
+    })
+    .await?;
 
-    for kind in [SessionEventKind::Created(info.clone()), notice] {
-        state.sessions.hub().publish(SessionEvent { session_id: info.id.clone(), kind });
+    // Live entry first, then publish under the fork's own lock: a transcript read takes the same lock
+    // and reads its sequence inside it, so `Created` can neither be numbered after a reader's snapshot
+    // nor slip between a snapshot and its sequence.
+    state.sessions.launch_fork(&info, prepared);
+    if let Some(lock) = state.sessions.lock_of(&info.id) {
+        let _guard = lock.lock().await;
+        for kind in [SessionEventKind::Created(info.clone()), notice] {
+            state.sessions.hub().publish(SessionEvent { session_id: info.id.clone(), kind });
+        }
+    } else {
+        for kind in [SessionEventKind::Created(info.clone()), notice] {
+            state.sessions.hub().publish(SessionEvent { session_id: info.id.clone(), kind });
+        }
     }
-    state.sessions.launch_fork(&info, driver);
     Ok(ForkResponse { session: info, prefill: cut.prefill })
 }

@@ -131,7 +131,9 @@ async fn cancel_then_prompt_again() {
     let mut session = rig.start().await;
     session.until_state(&SessionState::Idle).await;
     session.prompt("go").await.expect("prompt");
-    session.send(SessionCommand::Cancel).await;
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    session.send(SessionCommand::Cancel { reply }).await;
+    assert_eq!(answer.await.expect("cancel is answered"), Ok(()), "the cancel really cancelled the turn");
     let ended = session.until(|e| matches!(e, SessionEventKind::TurnEnded { .. })).await;
     assert_eq!(ended, SessionEventKind::TurnEnded { stop_reason: StopReason::Cancelled });
     session.until_state(&SessionState::Idle).await;

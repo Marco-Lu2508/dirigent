@@ -21,8 +21,11 @@ use crate::error::HttpError;
 use crate::hooks::TurnTracker;
 use crate::sessions::{Live, blocking};
 
-/// How long a resume waits for the driver to reach `Idle`.
-const START_LIMIT: Duration = Duration::from_secs(30);
+/// How long a resume waits for the driver to reach `Idle`: exactly the ACP handshake budget
+/// ([`dirigent_acp::DEFAULT_HANDSHAKE_TIMEOUT`]). The start is abandoned only once the handshake
+/// itself would have failed and killed the agent, so a retry can never race a still-handshaking
+/// first start into a second agent process (and a second session lock) for the same session.
+const START_LIMIT: Duration = dirigent_acp::DEFAULT_HANDSHAKE_TIMEOUT;
 
 /// How often the stored state is polled while a driver starts.
 const POLL_STEP: Duration = Duration::from_millis(50);
@@ -123,6 +126,8 @@ struct Stored {
     info: dirigent_types::SessionInfo,
     binding: Option<AgentBinding>,
     agent_session_id: Option<String>,
+    /// The sandbox choice the session was created with; re-applied at start.
+    sandbox: Option<bool>,
 }
 
 /// Registers the session as live in `Starting`, then starts its driver in the background.
@@ -133,13 +138,23 @@ async fn start_stored(state: &AppState, id: &SessionId) -> Result<(), HttpError>
         return Err(HttpError::new(ErrorCode::Conflict, "Restore the session first."));
     }
     let agent_id = info.agent_id.clone();
-    let driver =
-        state.sessions.driver(&agent_id).filter(|driver| driver.info().available).ok_or_else(|| {
-            HttpError::new(
+    // Go through the directory's prepare with the stored sandbox choice — the same path creation
+    // takes — instead of a plain driver lookup: a session created in the sandbox container is
+    // re-attached to a container (never silently started on the host), and a broken install is
+    // refused by the preflight re-check instead of marked available blind.
+    let cwd_path = PathBuf::from(&info.cwd);
+    // An agent that vanished from the configuration since the session was stored is the documented
+    // 502 naming it (not the directory's 404 for a never-known id): the session exists, its agent does not.
+    let prepared = state.sessions.prepare_agent(&agent_id, &cwd_path, stored.sandbox).await.map_err(
+        |err| match err {
+            crate::catalog::DirectoryError::NotFound(_) => HttpError::new(
                 ErrorCode::AgentUnavailable,
                 format!("agent {} is no longer configured", agent_id.as_str()),
-            )
-        })?;
+            ),
+            other => HttpError::from(other),
+        },
+    )?;
+    let crate::catalog::PreparedAgent { driver, start, .. } = prepared;
 
     let resume = stored.binding.or_else(|| stored.agent_session_id.map(AgentBinding::new));
     let mut kinds = vec![SessionEventKind::StateChanged(SessionState::Starting)];
@@ -149,6 +164,7 @@ async fn start_stored(state: &AppState, id: &SessionId) -> Result<(), HttpError>
         kinds.push(SessionEventKind::ItemAdded(TranscriptItem::Notice { level: NoticeLevel::Warning, text }));
     }
 
+    let generation = state.sessions.next_generation();
     state.sessions.live_map().insert(
         id.clone(),
         Live {
@@ -158,6 +174,7 @@ async fn start_stored(state: &AppState, id: &SessionId) -> Result<(), HttpError>
             agent_session_id: None,
             turns: TurnTracker::default(),
             settling: false,
+            generation,
         },
     );
     if let Err(err) = state.sessions.emit(id, kinds).await {
@@ -167,10 +184,9 @@ async fn start_stored(state: &AppState, id: &SessionId) -> Result<(), HttpError>
 
     let manager = Arc::clone(&state.sessions);
     let sid = id.clone();
-    let cwd = PathBuf::from(&info.cwd);
     let profile = info.profile.clone();
     tokio::spawn(async move {
-        manager.start_driver(driver, sid, dirigent_drivers::StartSession::new(cwd), resume, profile).await;
+        manager.start_driver(driver, sid, start, resume, profile, generation).await;
     });
     Ok(())
 }
@@ -185,7 +201,8 @@ async fn load_stored(state: &AppState, id: &SessionId) -> Result<Stored, HttpErr
         };
         let binding = store.agent_binding(&target)?;
         let agent_session_id = store.get_agent_session_id(&target)?;
-        Ok(Some(Stored { info, binding, agent_session_id }))
+        let sandbox = store.session_sandbox(&target)?.unwrap_or(None);
+        Ok(Some(Stored { info, binding, agent_session_id, sandbox }))
     })
     .await?
     .ok_or_else(|| HttpError::new(ErrorCode::NotFound, "session not found"))

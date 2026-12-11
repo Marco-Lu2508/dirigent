@@ -162,7 +162,7 @@ async fn t3_second_prompt_during_turn_is_busy() {
         send_prompt(&handle, "slow").await.unwrap();
         assert!(matches!(send_prompt(&handle, "again").await, Err(DriverError::Busy)));
 
-        send(&handle, SessionCommand::Cancel).await;
+        send(&handle, SessionCommand::Cancel { reply: tokio::sync::oneshot::channel().0 }).await;
         until(&mut handle, is_idle).await;
     })
     .await;

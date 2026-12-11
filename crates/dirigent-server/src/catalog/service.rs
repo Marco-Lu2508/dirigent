@@ -239,15 +239,28 @@ impl CatalogService {
         self.lock().iter().map(Entry::info).collect()
     }
 
-    /// A driver that starts the agent with the launch the resolver builds now.
+    /// A driver that starts the agent with the launch the resolver builds now. `attach` is the sandbox
+    /// attach for a session that runs in the workspace's container (`None` starts a plain host process);
+    /// resume and fork pass the attach their stored sandbox choice resolves to, so a sandboxed session
+    /// never comes back unsandboxed. The launch's `client_fs` quirk travels with the driver either way.
     ///
     /// # Errors
     ///
     /// `NotFound` for an unknown id; `Unavailable` for a disabled agent, one that is not installed or an entry
     /// without a program.
-    pub fn driver_for(&self, id: &AgentId) -> Result<Arc<dyn AgentDriver>, DirectoryError> {
+    pub fn driver_for(
+        &self,
+        id: &AgentId,
+        attach: Option<Arc<dyn dirigent_drivers::acp::Attach>>,
+    ) -> Result<Arc<dyn AgentDriver>, DirectoryError> {
         let (info, launch) = self.launch_for(id)?;
-        Ok(Arc::new(AcpDriver::new(AcpAgentConfig { info, command: launch.command })))
+        let client_fs = launch.client_fs;
+        let config = AcpAgentConfig { info, command: launch.command };
+        let driver = match attach {
+            Some(attach) => AcpDriver::with_attach(config, attach),
+            None => AcpDriver::new(config),
+        };
+        Ok(Arc::new(driver.with_client_fs(client_fs)))
     }
 
     /// The launch the resolver builds now, with the agent as sessions list it.
@@ -282,7 +295,9 @@ impl CatalogService {
         id: &AgentId,
     ) -> Result<Arc<dyn AgentDriver>, DirectoryError> {
         let (info, launch) = self.prepare_launch(id).await?;
-        Ok(Arc::new(AcpDriver::new(AcpAgentConfig { info, command: launch.command })))
+        let client_fs = launch.client_fs;
+        let config = AcpAgentConfig { info, command: launch.command };
+        Ok(Arc::new(AcpDriver::new(config).with_client_fs(client_fs)))
     }
 
     /// Like [`CatalogService::launch_for`], with the re-check of [`CatalogService::prepare_driver`].

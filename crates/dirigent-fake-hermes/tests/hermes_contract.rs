@@ -147,7 +147,11 @@ async fn contract_2_terminal_approval_allow_once_completes_card() {
         .expect("a permission request offering allow_once");
     handle
         .commands
-        .send(SessionCommand::AnswerPermission { request_id, option_id: Some(option_id) })
+        .send(SessionCommand::AnswerPermission {
+            request_id,
+            option_id: Some(option_id),
+            reply: tokio::sync::oneshot::channel().0,
+        })
         .await
         .expect("answer permission");
     until(&mut handle, is_turn_end).await;
@@ -190,7 +194,11 @@ async fn contract_3_edit_approval_shows_diff_and_deny_fails_card() {
         .expect("a permission request for the edit offering reject_once");
     handle
         .commands
-        .send(SessionCommand::AnswerPermission { request_id, option_id: Some(option_id) })
+        .send(SessionCommand::AnswerPermission {
+            request_id,
+            option_id: Some(option_id),
+            reply: tokio::sync::oneshot::channel().0,
+        })
         .await
         .expect("deny permission");
     let after = until(&mut handle, is_turn_end).await;
@@ -252,7 +260,11 @@ async fn contract_4_clarify_question_answered_through_permission_choices() {
     assert!(matches!(refused.await.expect("answer ack"), Err(dirigent_drivers::DriverError::Unsupported(_))));
     handle
         .commands
-        .send(SessionCommand::AnswerPermission { request_id, option_id: Some(option_id) })
+        .send(SessionCommand::AnswerPermission {
+            request_id,
+            option_id: Some(option_id),
+            reply: tokio::sync::oneshot::channel().0,
+        })
         .await
         .expect("answer the clarify choice");
     let after = until(&mut handle, is_turn_end).await;

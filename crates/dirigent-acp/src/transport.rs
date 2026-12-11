@@ -11,11 +11,13 @@ use std::io;
 use std::pin::Pin;
 use std::process::ExitStatus;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use futures::future::BoxFuture;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::process::Child;
 use tokio::sync::oneshot;
+use tokio::time::timeout;
 
 use crate::error::AcpError;
 
@@ -163,8 +165,30 @@ fn missing_pipe(name: &str) -> AcpError {
 }
 
 /// A child process as a lifecycle. The command is spawned with `kill_on_drop`, so dropping this kills the process.
+///
+/// Killing is process-group based on Unix: the agent is spawned as its own group leader, `kill` sends `TERM`
+/// to the whole group, waits briefly for the leader, then sends `KILL` to the group (a leader that exits on
+/// `TERM` can still leave members that ignored it). Descendants that left the group themselves (their own
+/// `setsid`) are outside this reach, as with every group kill. On Windows there are no POSIX process groups:
+/// only the direct child is terminated (`start_kill`), and grandchildren the agent started may survive —
+/// documented behaviour of this platform, not a silent promise of more.
 struct ProcessLifecycle {
     child: Child,
+}
+
+/// How long the group leader may take to exit after `TERM` before the group gets `KILL`.
+#[cfg(unix)]
+const GROUP_TERM_GRACE: Duration = Duration::from_secs(1);
+
+/// Signals a whole process group by its leader's pid. Errors (no such group any more) are ignored here:
+/// the caller reaps the leader separately and logs nothing further.
+#[cfg(unix)]
+fn signal_group(pid: u32, signal: rustix::process::Signal) {
+    if let Ok(raw) = i32::try_from(pid)
+        && let Some(group) = rustix::process::Pid::from_raw(raw)
+    {
+        let _ = rustix::process::kill_process_group(group, signal);
+    }
 }
 
 impl AgentLifecycle for ProcessLifecycle {
@@ -174,10 +198,31 @@ impl AgentLifecycle for ProcessLifecycle {
 
     fn kill(&mut self) -> BoxFuture<'_, ()> {
         Box::pin(async move {
-            if let Err(error) = self.child.start_kill() {
-                tracing::debug!(%error, "could not kill the agent process; it may have exited");
+            #[cfg(unix)]
+            {
+                // TERM the group first so the agent (and what it started) can shut down in order, then
+                // KILL the group: members that ignored TERM — or outlived a leader that honoured it —
+                // still die. The pid is taken up front: once the leader is reaped its id may be gone,
+                // but the group can outlive it. A group that is already gone signals nobody.
+                let pid = self.child.id();
+                if let Some(pid) = pid {
+                    signal_group(pid, rustix::process::Signal::TERM);
+                }
+                let reaped = timeout(GROUP_TERM_GRACE, self.child.wait()).await;
+                if let Some(pid) = pid {
+                    signal_group(pid, rustix::process::Signal::KILL);
+                }
+                if reaped.is_err() {
+                    let _ = self.child.wait().await;
+                }
             }
-            let _ = self.child.wait().await;
+            #[cfg(not(unix))]
+            {
+                if let Err(error) = self.child.start_kill() {
+                    tracing::debug!(%error, "could not kill the agent process; it may have exited");
+                }
+                let _ = self.child.wait().await;
+            }
         })
     }
 

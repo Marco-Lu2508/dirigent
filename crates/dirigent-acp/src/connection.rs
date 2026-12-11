@@ -66,6 +66,7 @@ async fn connect(
     let notify_shared = shared.clone();
     let permission_shared = shared.clone();
     let read_cwd = shared.cwd.clone();
+    let read_shared = shared.clone();
     let write_shared = shared.clone();
     Client
         .v1()
@@ -96,7 +97,13 @@ async fn connect(
         .on_receive_request(
             async move |request: ReadTextFileRequest, responder, cx| {
                 let cwd = read_cwd.clone();
+                let host_fs = read_shared.host_fs;
                 cx.spawn(async move {
+                    // Remote agent (no host file system offered): answer unsupported, never resolve the
+                    // far-side path against the local disk.
+                    if !host_fs {
+                        return responder.respond_with_error(no_host_fs());
+                    }
                     match fs::read_text(&cwd, &request.path, request.line, request.limit).await {
                         Ok(content) => responder.respond(ReadTextFileResponse::new(content)),
                         Err(error) => responder.respond_with_error(error),
@@ -110,9 +117,12 @@ async fn connect(
             async move |request: WriteTextFileRequest, responder, cx| {
                 let shared = write_shared.clone();
                 cx.spawn(async move {
-                    // Remote sessions (`remote_cwd`): the `cwd` is a path on the far
-                    // side, and host fs calls cannot be resolved here. Answer honestly
-                    // instead of writing locally: confine check fails on the far path.
+                    // Remote sessions (`remote_cwd` / no client fs): the `cwd` is a path on the far
+                    // side, and host fs calls cannot be resolved here. Answer unsupported honestly
+                    // instead of resolving (or writing) locally under a remote path.
+                    if !shared.host_fs {
+                        return responder.respond_with_error(no_host_fs());
+                    }
                     match fs::write_approved(&shared, &request.path, &request.content).await {
                         Ok(()) => responder.respond(WriteTextFileResponse::new()),
                         Err(error) => responder.respond_with_error(error),
@@ -189,7 +199,7 @@ async fn handshake(
     shared: &Shared,
     start: Start,
 ) -> Result<Handshake, Box<Failure>> {
-    let client_caps = client_capabilities();
+    let client_caps = client_capabilities(shared.host_fs);
     let init = cx
         .send_request(InitializeRequest::new(ProtocolVersion::V1).client_capabilities(client_caps))
         .block_task()
@@ -241,10 +251,21 @@ fn auth_failure(
     Failure { error, auth }
 }
 
-/// What this client announces in `initialize`: fs read and write, no terminal, terminal authentication and context
-/// compaction. Shared with the probe so that both see the same agent behaviour.
-pub(crate) fn client_capabilities() -> ClientCapabilities {
-    let fs_caps = FileSystemCapabilities::new().read_text_file(true).write_text_file(true);
+/// The error a file call to a remote agent gets: host file access was never offered to it, and the far-side
+/// path must not be resolved against the local disk instead.
+fn no_host_fs() -> agent_client_protocol::Error {
+    agent_client_protocol::Error::new(
+        agent_client_protocol::ErrorCode::INVALID_PARAMS,
+        "host file access is not available for this agent (it runs remotely)",
+    )
+}
+
+/// What this client announces in `initialize`: fs read and write (only with local host file access), no
+/// terminal, terminal authentication and context compaction. For a remotely wrapped agent `host_fs` is
+/// false and no file system is advertised at all. Shared with the probe so that both see the same agent
+/// behaviour (the probe always runs the agent locally, so it passes `true`).
+pub(crate) fn client_capabilities(host_fs: bool) -> ClientCapabilities {
+    let fs_caps = FileSystemCapabilities::new().read_text_file(host_fs).write_text_file(host_fs);
     ClientCapabilities::new()
         .fs(fs_caps)
         .terminal(false)

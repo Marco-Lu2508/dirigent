@@ -37,7 +37,7 @@ mod tool_map;
 mod transport;
 
 pub use auth::AcpAuth;
-pub use config::{AcpSessionConfig, AgentCommand};
+pub use config::{AcpSessionConfig, AgentCommand, DEFAULT_HANDSHAKE_TIMEOUT};
 pub use controls::apply_picks;
 pub use error::AcpError;
 pub use event::AcpEvent;

@@ -102,7 +102,7 @@ async fn run_latency_session(
                 let _ = events.send(SessionEventKind::TurnEnded { stop_reason: stop }).await;
                 let _ = events.send(SessionEventKind::StateChanged(SessionState::Idle)).await;
             }
-            SessionCommand::Cancel | SessionCommand::AnswerPermission { .. } => {}
+            SessionCommand::Cancel { .. } | SessionCommand::AnswerPermission { .. } => {}
             SessionCommand::Close => {
                 let _ = events.send(SessionEventKind::Closed).await;
                 break;

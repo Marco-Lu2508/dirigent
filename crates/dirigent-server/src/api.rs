@@ -116,6 +116,11 @@ pub async fn bootstrap(
     State(state): State<AppState>,
     Extension(session): Extension<AuthSession>,
 ) -> Result<Json<BootstrapResponse>, HttpError> {
+    // Sequence first, snapshot second (subscribe-first): events published while the lists load sit
+    // after the returned sequence and reach the client through its subscription from there. Reading
+    // the sequence after the snapshot would fold those events into the sequence without delivering
+    // them — a silent gap the client cannot detect.
+    let event_seq = state.hub.server_seq();
     let sessions = list_sessions_blocking(&state).await?;
     let browser_session = crate::browser::guard::browser_session(&session).to_string();
     Ok(Json(BootstrapResponse {
@@ -124,7 +129,7 @@ pub async fn bootstrap(
         csrf_token: session.csrf_token,
         agents: state.sessions.agents(),
         sessions,
-        event_seq: state.hub.server_seq(),
+        event_seq,
         // Projects, settings and script runs come from their services; CV-15 and CV-16 fill those in.
         projects: crate::projects::snapshot(&state),
         settings: (*state.settings.get()).clone(),

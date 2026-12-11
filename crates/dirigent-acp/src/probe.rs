@@ -180,7 +180,9 @@ async fn gather(
     new_session: bool,
 ) -> Result<ProbeReport, String> {
     let init = cx
-        .send_request(InitializeRequest::new(ProtocolVersion::V1).client_capabilities(client_capabilities()))
+        .send_request(
+            InitializeRequest::new(ProtocolVersion::V1).client_capabilities(client_capabilities(true)),
+        )
         .block_task()
         .await
         .map_err(|error| error.to_string())?;

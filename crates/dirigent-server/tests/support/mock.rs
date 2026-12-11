@@ -257,14 +257,23 @@ async fn run_actor(
                         };
                         let _ = reply.send(result);
                     }
-                    SessionCommand::Cancel => {
-                        if let Some(tx) = &turn {
+                    SessionCommand::Cancel { reply } => {
+                        // Honest ack like the real drivers: Ok only with a turn to cancel.
+                        let result = if let Some(tx) = &turn {
                             let _ = tx.send(TurnCommand::Cancel).await;
-                        }
+                            Ok(())
+                        } else {
+                            Err(DriverError::NoActiveTurn)
+                        };
+                        let _ = reply.send(result);
                     }
-                    SessionCommand::AnswerPermission { request_id, option_id } => {
+                    SessionCommand::AnswerPermission { request_id, option_id, reply } => {
+                        // Without a turn nothing can be pending; with one, the turn task owns the
+                        // pending id and answers through `reply` (unknown id -> UnknownPermission).
                         if let Some(tx) = &turn {
-                            let _ = tx.send(TurnCommand::Answer(request_id, option_id)).await;
+                            let _ = tx.send(TurnCommand::Answer(request_id, option_id, reply)).await;
+                        } else {
+                            let _ = reply.send(Err(DriverError::UnknownPermission(request_id.to_string())));
                         }
                     }
                     SessionCommand::Close => {

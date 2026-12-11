@@ -25,14 +25,22 @@ pub enum SessionCommand {
         accepted: oneshot::Sender<Result<(), DriverError>>,
     },
     /// Cancel the running turn or compaction, if any. Pending permission requests and questions resolve as
-    /// cancelled.
-    Cancel,
-    /// Answer a permission request; `option_id: None` cancels it.
+    /// cancelled. The reply is `Ok` only when a turn (or compaction) was really cancelled; with none running it
+    /// is [`DriverError::NoActiveTurn`], so an idle cancel is never reported as a success.
+    Cancel {
+        /// Outcome of the cancel.
+        reply: Reply<()>,
+    },
+    /// Answer a permission request; `option_id: None` cancels it. The reply is
+    /// [`DriverError::UnknownPermission`] when no pending request has this id (or the option was not offered):
+    /// nothing was answered.
     AnswerPermission {
         /// The request.
         request_id: PermissionRequestId,
         /// The chosen option.
         option_id: Option<String>,
+        /// Outcome of the answer.
+        reply: Reply<()>,
     },
     /// Stop the agent and end the session.
     Close,
@@ -137,8 +145,10 @@ impl SessionCommand {
             | Self::SetControl { reply, .. }
             | Self::AnswerQuestion { reply, .. }
             | Self::Healthcheck { reply }
+            | Self::Cancel { reply }
+            | Self::AnswerPermission { reply, .. }
             | Self::Subagent { reply, .. } => reply.send(Err(error)).is_ok(),
-            Self::AskDialog { .. } | Self::Cancel | Self::AnswerPermission { .. } | Self::Close => false,
+            Self::AskDialog { .. } | Self::Close => false,
         };
     }
 
@@ -147,7 +157,7 @@ impl SessionCommand {
     pub fn name(&self) -> &'static str {
         match self {
             Self::Prompt { .. } => "prompt",
-            Self::Cancel => "cancel",
+            Self::Cancel { .. } => "cancel",
             Self::AnswerPermission { .. } => "answer permission",
             Self::Close => "close",
             Self::PromptWith { .. } => "attachments",

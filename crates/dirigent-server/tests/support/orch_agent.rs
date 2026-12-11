@@ -151,7 +151,7 @@ async fn turn(
     if words.contains(&"slow") {
         loop {
             match cmds.recv().await {
-                Some(SessionCommand::Cancel) => {
+                Some(SessionCommand::Cancel { .. }) => {
                     stop = StopReason::Cancelled;
                     break;
                 }

@@ -64,8 +64,10 @@ async fn refuse_answers_commands_that_wait_for_a_reply() {
     command.refuse(DriverError::Rejected("stale".into()));
     assert_eq!(rx.await.unwrap(), Err(DriverError::Rejected("stale".into())));
 
-    // Commands without a reply channel are simply dropped.
-    SessionCommand::Cancel.refuse(DriverError::Closed);
+    // Cancel carries a reply channel now, and refuse answers through it like every other command.
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    SessionCommand::Cancel { reply: tx }.refuse(DriverError::Closed);
+    assert_eq!(rx.await.unwrap(), Err(DriverError::Closed));
 }
 
 #[test]

@@ -34,7 +34,10 @@ impl Actor {
                 let result = self.steer(&input).await;
                 let _ = reply.send(result);
             }
-            SessionCommand::Cancel => self.cancel().await,
+            SessionCommand::Cancel { reply } => {
+                let result = self.cancel().await;
+                let _ = reply.send(result);
+            }
             SessionCommand::Close => {
                 let kill = Command::Kill { active_session_id: self.handle.clone() };
                 if let Err(error) = self.client.request(kill).await {
@@ -43,8 +46,10 @@ impl Actor {
                 self.closed().await;
                 return ControlFlow::Break(());
             }
-            SessionCommand::AnswerPermission { .. } => {
-                tracing::debug!("Prime has no permission requests; ignoring an answer");
+            SessionCommand::AnswerPermission { request_id, reply, .. } => {
+                // Prime has no permission requests, so every answer names an unknown request: say so
+                // instead of silently dropping the answer the UI believes landed.
+                let _ = reply.send(Err(DriverError::UnknownPermission(request_id.to_string())));
             }
             SessionCommand::SetControl { control_id, value, reply } => {
                 let result = self.set_control(&control_id, value).await;
@@ -130,18 +135,20 @@ impl Actor {
         Ok(SteerMode::Steered)
     }
 
-    async fn cancel(&mut self) {
+    async fn cancel(&mut self) -> Result<(), DriverError> {
         let active_session_id = self.handle.clone();
         let command = if self.compacting {
             Command::AbortCompaction { active_session_id }
         } else if self.state.is_busy() {
             Command::Abort { active_session_id }
         } else {
-            return;
+            // Honest ack: nothing was cancelled because nothing is running.
+            return Err(DriverError::NoActiveTurn);
         };
-        if let Err(error) = self.client.request(command).await {
+        self.client.request(command).await.map(|_| ()).map_err(|error| {
             tracing::warn!(%error, "Prime refused to cancel");
-        }
+            DriverError::Protocol(error.to_string())
+        })
     }
 
     async fn set_control(&mut self, control_id: &str, value: ControlValue) -> Result<(), DriverError> {

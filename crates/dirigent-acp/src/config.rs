@@ -41,6 +41,12 @@ pub struct AcpSessionConfig {
     /// The agent runs on another machine or in a container (the command is `ssh` or `docker exec`), so `cwd` is a
     /// path over there: it is not canonicalised here and the command is spawned in this process's own directory.
     pub remote_cwd: bool,
+    /// Whether this client offers the agent host file access (`fs/readTextFile`, `fs/writeTextFile`) at all.
+    /// Default `true`. For a remotely wrapped agent (`client_fs = false` from the catalog quirks) it stays
+    /// `false`: `initialize` advertises no file system, `cwd` travels as a remote path (`remote_cwd`), and any
+    /// file call the agent still makes is answered as unsupported instead of being served from the local disk
+    /// under a remote path. There is no silent local file access on remote paths.
+    pub client_fs: bool,
     /// Frame observer on the ACP streams: every frame is reported to it in order. Test seam only.
     #[cfg(feature = "test-seams")]
     pub frame_observer: Option<crate::tap::Observer>,
@@ -57,6 +63,7 @@ impl AcpSessionConfig {
             load_session: None,
             resume_session: None,
             remote_cwd: false,
+            client_fs: true,
             #[cfg(feature = "test-seams")]
             frame_observer: None,
         }
@@ -74,6 +81,18 @@ impl AcpSessionConfig {
     #[must_use]
     pub fn with_remote_cwd(mut self, remote: bool) -> Self {
         self.remote_cwd = remote;
+        self
+    }
+
+    /// Sets whether host file access is offered to the agent, see [`AcpSessionConfig::client_fs`]. Turning it
+    /// off also marks the working directory as remote: the calls are answered as unsupported, never served
+    /// from the local disk.
+    #[must_use]
+    pub fn with_client_fs(mut self, client_fs: bool) -> Self {
+        self.client_fs = client_fs;
+        if !client_fs {
+            self.remote_cwd = true;
+        }
         self
     }
 

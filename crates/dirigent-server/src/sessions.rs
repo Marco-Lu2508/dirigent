@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -73,6 +74,10 @@ pub(crate) struct Live {
     /// True from storing a batch that makes the session idle until its hooks have run. In that gap the stored state
     /// already says `Idle` while the queue has not yet decided to pause or to send; see [`SessionManager::is_settling`].
     pub(crate) settling: bool,
+    /// Start generation of this live entry. A start task that outlives its entry (resume timed out at exactly
+    /// the handshake limit, a retry replaced the entry) compares generations and drops its handle instead of
+    /// installing a second driver — or failing the replacement — so one session never runs two agents.
+    pub(crate) generation: u64,
 }
 
 /// What a client asks for when it creates a session.
@@ -106,6 +111,8 @@ pub struct SessionManager {
     /// The server state the hooks receive, held weakly because the state owns this manager. Set once by
     /// [`crate::app::AppState::new_with_hooks`].
     state: OnceLock<Weak<AppParts>>,
+    /// Monotonic source of [`Live::generation`] values.
+    generations: AtomicU64,
 }
 
 impl SessionManager {
@@ -127,7 +134,13 @@ impl SessionManager {
             live: StdMutex::new(HashMap::new()),
             settled: tokio::sync::Notify::new(),
             state: OnceLock::new(),
+            generations: AtomicU64::new(0),
         }
+    }
+
+    /// The next [`Live::generation`] for a fresh live entry.
+    pub(crate) fn next_generation(&self) -> u64 {
+        self.generations.fetch_add(1, Ordering::SeqCst) + 1
     }
 
     /// Waits until the hooks of the session's last stored batch have run (`settling` is false).
@@ -315,11 +328,15 @@ impl SessionManager {
                 if let Some(binding) = binding {
                     store.set_agent_binding(&row.id, Some(&binding))?;
                 }
+                // Persist the sandbox choice with the row: resume and fork re-apply it instead of
+                // losing it (a sandboxed session must never silently restart on the host).
+                store.set_session_sandbox(&row.id, sandbox)?;
                 Ok(())
             })
             .await?;
             self.persist_and_publish(&info.id, vec![SessionEventKind::Created(info.clone())]).await?;
         }
+        let generation = self.next_generation();
         self.live_map().insert(
             info.id.clone(),
             Live {
@@ -329,6 +346,7 @@ impl SessionManager {
                 agent_session_id: started.as_ref().and_then(|s| s.agent_session_id.clone()),
                 turns: TurnTracker::default(),
                 settling: false,
+                generation,
             },
         );
         let manager = Arc::clone(self);
@@ -337,15 +355,18 @@ impl SessionManager {
             tokio::spawn(async move { manager.run_started(id, started).await });
         } else {
             tokio::spawn(async move {
-                manager.start_driver(driver, id, start, resume, profile).await;
+                manager.start_driver(driver, id, start, resume, profile, generation).await;
             });
         }
         Ok(info)
     }
 
     /// Starts the driver of a fork that `create_fork` already stored. The fork has no agent binding yet and runs
-    /// in the source's folder and profile.
-    pub(crate) fn launch_fork(self: &Arc<Self>, info: &SessionInfo, driver: Arc<dyn AgentDriver>) {
+    /// in the source's folder and profile. `prepared` carries the driver and start parameters the directory
+    /// resolved with the source's stored sandbox choice, so the fork attaches exactly like the source ran.
+    pub(crate) fn launch_fork(self: &Arc<Self>, info: &SessionInfo, prepared: crate::catalog::PreparedAgent) {
+        let crate::catalog::PreparedAgent { driver, start, .. } = prepared;
+        let generation = self.next_generation();
         self.live_map().insert(
             info.id.clone(),
             Live {
@@ -355,13 +376,13 @@ impl SessionManager {
                 agent_session_id: None,
                 turns: TurnTracker::default(),
                 settling: false,
+                generation,
             },
         );
         let manager = Arc::clone(self);
         let id = info.id.clone();
-        let start = StartSession::new(&info.cwd);
         let profile = info.profile.clone();
-        tokio::spawn(async move { manager.start_driver(driver, id, start, None, profile).await });
+        tokio::spawn(async move { manager.start_driver(driver, id, start, None, profile, generation).await });
     }
 
     /// Works out where a session runs. A project supplies the default folder; an explicit folder must lie inside
@@ -495,7 +516,14 @@ impl SessionManager {
         if !matches!(last_state, Some(SessionState::Closed | SessionState::Failed { .. })) {
             self.record_unexpected_stop(&id, &lock).await;
         }
-        self.live_map().remove(&id);
+        // Remove only our own entry: a replaced generation (retry after a timed-out start) owns the map
+        // slot now and must not be evicted by this forwarder ending.
+        {
+            let mut map = self.live_map();
+            if map.get(&id).is_some_and(|live| Arc::ptr_eq(&live.lock, &lock)) {
+                map.remove(&id);
+            }
+        }
     }
 
     /// Marks a session failed because its agent's event stream ended without a terminal state.
@@ -522,8 +550,13 @@ impl SessionManager {
     }
 
     /// Marks a session failed after its driver could not start or died: records a notice and `Failed` state.
-    pub(crate) async fn fail_session(&self, id: &SessionId, err: &DriverError) {
-        let lock = self.live_map().get(id).map(|live| Arc::clone(&live.lock));
+    /// A start whose generation has been replaced (a retry already owns the session) records nothing: the
+    /// failure belongs to the superseded start, not to the running replacement.
+    pub(crate) async fn fail_session(&self, id: &SessionId, err: &DriverError, generation: u64) {
+        let lock = self
+            .live_map()
+            .get(id)
+            .and_then(|live| (live.generation == generation).then(|| Arc::clone(&live.lock)));
         let Some(lock) = lock else { return };
         let _guard = lock.lock().await;
         let reason = err.to_string();
@@ -537,7 +570,9 @@ impl SessionManager {
         if let Err(store_err) = self.persist_and_publish(id, kinds).await {
             tracing::error!(session = %id, error = %store_err.0.message, "failed to record failure");
         }
-        if let Some(live) = self.live_map().get_mut(id) {
+        if let Some(live) = self.live_map().get_mut(id)
+            && live.generation == generation
+        {
             live.commands = None;
         }
     }
@@ -580,6 +615,7 @@ impl SessionManager {
             if map.contains_key(id) {
                 return Ok(true);
             }
+            let generation = self.next_generation();
             map.insert(
                 id.clone(),
                 Live {
@@ -589,19 +625,25 @@ impl SessionManager {
                     agent_session_id: Some(binding.agent_session_id.clone()),
                     turns: TurnTracker::default(),
                     settling: false,
+                    generation,
                 },
             );
+            let manager = Arc::clone(self);
+            let id = id.clone();
+            let start = StartSession::new(&info.cwd);
+            let profile = info.profile.clone();
+            tokio::spawn(async move {
+                manager.start_driver(driver, id, start, Some(binding), profile, generation).await;
+            });
         }
-        let manager = Arc::clone(self);
-        let id = id.clone();
-        let start = StartSession::new(&info.cwd);
-        let profile = info.profile.clone();
-        tokio::spawn(async move { manager.start_driver(driver, id, start, Some(binding), profile).await });
         Ok(true)
     }
 
     /// Runs in a background task: starts the driver, installs its command channel and runs the forwarder.
-    /// `resume` re-attaches to an earlier agent session when set.
+    /// `resume` re-attaches to an earlier agent session when set. `generation` is the live entry's start
+    /// generation: if a retry replaced the entry while this start was running, the finished handle is
+    /// dropped (its command channel closes, which stops that agent) instead of installed as a second
+    /// driver under a new lock — one session, one agent, one lock.
     pub(crate) async fn start_driver(
         self: Arc<Self>,
         driver: Arc<dyn AgentDriver>,
@@ -609,13 +651,14 @@ impl SessionManager {
         mut params: StartSession,
         resume: Option<AgentBinding>,
         profile: Option<String>,
+        generation: u64,
     ) {
         params.resume = resume;
         params.profile = profile;
         let handle = match driver.start_session(params).await {
             Ok(handle) => handle,
             Err(err) => {
-                self.fail_session(&id, &err).await;
+                self.fail_session(&id, &err, generation).await;
                 return;
             }
         };
@@ -623,13 +666,15 @@ impl SessionManager {
         let lock = {
             let mut map = self.live_map();
             match map.get_mut(&id) {
-                Some(live) => {
+                Some(live) if live.generation == generation => {
                     live.commands = Some(commands);
                     live.caps = Some(capabilities);
                     live.agent_session_id.clone_from(&agent_session_id);
                     Arc::clone(&live.lock)
                 }
-                None => return,
+                // Superseded (or already ended): drop the handle. Dropping `commands`/`events` closes
+                // the driver actor, which shuts its agent down — no second process survives.
+                _ => return,
             }
         };
         if let Some(state) = self.server_state() {
@@ -689,6 +734,7 @@ mod emit_tests {
                 agent_session_id: None,
                 turns: TurnTracker::default(),
                 settling: false,
+                generation: manager.next_generation(),
             },
         );
         let mut live = manager.hub().subscribe(None).live;

@@ -40,6 +40,10 @@ pub(crate) fn driver_error(err: &DriverError) -> HttpError {
         DriverError::Rejected(why) => {
             HttpError::new(ErrorCode::BadRequest, format!("the agent refused: {why}"))
         }
+        DriverError::UnknownPermission(why) => HttpError::new(
+            ErrorCode::NotFound,
+            format!("no pending permission request matches this answer ({why})"),
+        ),
         DriverError::AuthRequired { .. } => {
             HttpError::new(ErrorCode::AgentAuthRequired, "the agent needs a sign-in first")
         }
@@ -51,24 +55,32 @@ pub(crate) fn driver_error(err: &DriverError) -> HttpError {
 }
 
 impl SessionManager {
-    /// Cancels the running turn, if any.
+    /// Cancels the running turn, if any. Success is reported only when a turn was really cancelled:
+    /// with none running the driver answers `NoActiveTurn` (409), never a false 200.
     ///
     /// # Errors
     ///
-    /// `NotFound` for an unknown session, `Conflict` if the session has ended.
+    /// `NotFound` for an unknown session, `Conflict` if the session has ended or no turn is running.
     pub async fn cancel(&self, id: &SessionId) -> Result<(), HttpError> {
         let (commands, _lock) = self.handle_of(id)?;
+        let (reply, answer) = tokio::sync::oneshot::channel();
         commands
-            .send(SessionCommand::Cancel)
+            .send(SessionCommand::Cancel { reply })
             .await
-            .map_err(|_| HttpError::new(ErrorCode::Conflict, "session is closed"))
+            .map_err(|_| HttpError::new(ErrorCode::Conflict, "session is closed"))?;
+        match answer.await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(err)) => Err(driver_error(&err)),
+            Err(_) => Err(HttpError::new(ErrorCode::Conflict, "session is closed")),
+        }
     }
 
-    /// Answers a permission request; `option_id: None` cancels it.
+    /// Answers a permission request; `option_id: None` cancels it. An unknown or already-resolved
+    /// request id (or an option the agent never offered) answers 404 instead of a false 200.
     ///
     /// # Errors
     ///
-    /// `NotFound` for an unknown session, `Conflict` if the session has ended.
+    /// `NotFound` for an unknown session or permission request, `Conflict` if the session has ended.
     pub async fn answer_permission(
         &self,
         id: &SessionId,
@@ -76,10 +88,16 @@ impl SessionManager {
         option_id: Option<String>,
     ) -> Result<(), HttpError> {
         let (commands, _lock) = self.handle_of(id)?;
+        let (reply, answer) = tokio::sync::oneshot::channel();
         commands
-            .send(SessionCommand::AnswerPermission { request_id, option_id })
+            .send(SessionCommand::AnswerPermission { request_id, option_id, reply })
             .await
-            .map_err(|_| HttpError::new(ErrorCode::Conflict, "session is closed"))
+            .map_err(|_| HttpError::new(ErrorCode::Conflict, "session is closed"))?;
+        match answer.await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(err)) => Err(driver_error(&err)),
+            Err(_) => Err(HttpError::new(ErrorCode::Conflict, "session is closed")),
+        }
     }
 
     /// Changes a session's title and publishes `TitleChanged`.
@@ -129,22 +147,52 @@ impl SessionManager {
         blocking(move || store.list_sessions_by(request.archived)).await
     }
 
-    /// Returns a session's folded transcript together with the event sequence it reflects. Taken under the session
-    /// lock, so the sequence matches the stored events exactly.
+    /// Returns a session's folded transcript together with the event sequence it reflects.
+    ///
+    /// The sequence is read *before* the snapshot, under the session lock when the session is live:
+    /// `persist_and_publish` holds the same lock, so while the lock is held no driver event is appended
+    /// or published, and every event published after the returned sequence reaches a client that
+    /// subscribes from it (subscribe-first). Reading the sequence after the load instead would silently
+    /// swallow events published in between — they would sit in the sequence but never be delivered.
+    /// A session that is not live has no lock to hold; the load repeats until the sequence is stable
+    /// across it, which is the same guarantee without sharing the lock with the starter.
     ///
     /// # Errors
     ///
     /// `NotFound` for an unknown session, `Internal` for store failures.
     pub async fn transcript(&self, id: &SessionId) -> Result<TranscriptResponse, HttpError> {
         self.wait_settled(id).await;
-        let lock = self.lock_of(id);
-        let _guard = match &lock {
-            Some(lock) => Some(lock.lock().await),
-            None => None,
-        };
+        if let Some(lock) = self.lock_of(id) {
+            let _guard = lock.lock().await;
+            let event_seq = self.hub().server_seq();
+            let (session, transcript, detail) = self.load_transcript(id).await?;
+            return Ok(TranscriptResponse { session, items: transcript.items, event_seq, detail });
+        }
+        // Not live here: no session lock exists to hold. Retry until no event was published across the
+        // load, so the returned sequence covers exactly the events the snapshot was folded from — a
+        // concurrent lazy start cannot slip its first events between snapshot and sequence.
+        for _ in 0..16 {
+            let event_seq = self.hub().server_seq();
+            let (session, transcript, detail) = self.load_transcript(id).await?;
+            if self.hub().server_seq() == event_seq {
+                return Ok(TranscriptResponse { session, items: transcript.items, event_seq, detail });
+            }
+        }
+        // Still churning after the retries: return the sequence read before the last load. Events after
+        // it replay from the subscription, so nothing is lost even if the snapshot lags one batch.
+        let event_seq = self.hub().server_seq();
+        let (session, transcript, detail) = self.load_transcript(id).await?;
+        Ok(TranscriptResponse { session, items: transcript.items, event_seq, detail })
+    }
+
+    /// Reads one session row, its folded transcript and its detail in a single blocking call.
+    async fn load_transcript(
+        &self,
+        id: &SessionId,
+    ) -> Result<(SessionInfo, dirigent_types::Transcript, dirigent_types::SessionDetail), HttpError> {
         let store = Arc::clone(self.store());
         let sid = id.clone();
-        let (session, transcript, detail) = blocking(move || {
+        blocking(move || {
             let session = store
                 .get_session(&sid)?
                 .ok_or_else(|| dirigent_store::StoreError::SessionNotFound(sid.to_string()))?;
@@ -152,13 +200,7 @@ impl SessionManager {
             let detail = store.get_detail(&sid)?;
             Ok((session, transcript, detail))
         })
-        .await?;
-        Ok(TranscriptResponse {
-            session,
-            items: transcript.items,
-            event_seq: self.hub().server_seq(),
-            detail,
-        })
+        .await
     }
 
     /// Marks a stored session that cannot be re-attached as failed, so it is never left busy.

@@ -9,6 +9,7 @@ pub mod hub;
 pub mod hub_logic;
 pub mod signin;
 pub mod state;
+pub mod uninstall_logic;
 pub mod view;
 
 #[cfg(test)]

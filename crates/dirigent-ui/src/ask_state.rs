@@ -213,6 +213,30 @@ impl AskState {
         self.tasks.insert(session, task);
     }
 
+    /// Forgets the link of `session` (used when the task route refused the guessed link with 404).
+    pub fn unlink_task(&mut self, session: &SessionId) {
+        self.tasks.remove(session);
+    }
+
+    /// Whether a request with `id` is known at all (open, sending or resolved). The transcript question
+    /// dialog answers from the transcript item, which can precede the folded `QuestionAsked` event.
+    #[must_use]
+    pub fn has_entry(&self, id: &QuestionId) -> bool {
+        self.entries.iter().any(|e| &e.request.id == id)
+    }
+
+    /// Links `session` to the task whose run directory its `cwd` is, when that task is among `known`
+    /// (or `known` is empty because the board was never loaded — the server validates the link at answer
+    /// time and the caller falls back to the session route on a 404). Returns whether a link was made.
+    pub fn link_from_cwd(&mut self, session: SessionId, cwd: &str, known: &[TaskId]) -> bool {
+        let Some(task) = task_id_from_cwd(cwd) else { return false };
+        if !known.is_empty() && !known.contains(&task) {
+            return false;
+        }
+        self.link_task(session, task);
+        true
+    }
+
     /// The route that answers questions of `session`.
     #[must_use]
     pub fn route_for(&self, session: &SessionId) -> AnswerRoute {
@@ -252,6 +276,23 @@ pub fn answer_request(
         AnswerRoute::Session => (routes::ANSWER_QUESTION.to_owned(), body),
         AnswerRoute::Task(task) => (routes::TASK_ANSWER.replace("{id}", &path_segment(task.as_str())), body),
     }
+}
+
+/// The task of a task-run session's working directory. The server runs each task session in
+/// `<home>/tasks/<task_id>/<run_id>` (see `task_worktree_path` in the scheduler), so the segment after
+/// `tasks` is the task id. Both following segments must be plain id components; anything else is not a
+/// task directory.
+#[must_use]
+pub fn task_id_from_cwd(cwd: &str) -> Option<TaskId> {
+    let segments: Vec<&str> = cwd.split('/').collect();
+    let at = segments.iter().position(|segment| *segment == "tasks")?;
+    let task = segments.get(at + 1)?;
+    let run = segments.get(at + 2)?;
+    let component = |text: &str| {
+        !text.is_empty()
+            && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    };
+    (component(task) && component(run)).then(|| TaskId::new(*task))
 }
 
 /// Percent-encodes everything but unreserved characters, so an id cannot change the path.

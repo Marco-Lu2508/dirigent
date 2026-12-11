@@ -17,7 +17,7 @@ use web_sys::RequestCredentials;
 
 use crate::api::{CommandError, post, post_empty};
 use crate::app::Ctx;
-use crate::ask_state::{answer_request, idempotency_key};
+use crate::ask_state::{AnswerRoute, answer_request, idempotency_key};
 use crate::delegation::{DelegationCard, start_request, stop_path};
 use crate::halt_banner::{UiRole, banner};
 use crate::question::{Drafts, ask_dialog};
@@ -55,21 +55,46 @@ async fn post_idem<B: Serialize + ?Sized>(path: &str, csrf: &str, body: &B) -> R
 }
 
 /// Sends one answer. A failed send frees the request so it can be answered again; success changes nothing here.
+/// The route comes from `ask_state`: a session linked to a task is answered through `TASK_ANSWER` (which
+/// itself delivers the answer to the session, moves the task out of `needs_input` and audits it). When the
+/// task route refuses the link with 404 — the link was guessed from the working directory and was wrong —
+/// the link is dropped and the answer goes through the session route instead, so it is never lost.
 fn post_answer(ctx: Ctx, session: &SessionId, request: QuestionId, answer: QuestionResolution) {
-    let (path, body) =
-        ctx.state.with_untracked(|s| answer_request(&s.ask.route_for(session), session, &request, answer));
+    let (path, body, is_task) = ctx.state.with_untracked(|s| {
+        let route = s.ask.route_for(session);
+        let is_task = matches!(route, AnswerRoute::Task(_));
+        let (path, body) = answer_request(&route, session, &request, answer);
+        (path, body, is_task)
+    });
+    let session = session.clone();
     spawn_local(async move {
         let csrf = ctx.csrf.get_untracked();
-        if let Err(err) = post_idem(&path, &csrf, &body).await {
-            ctx.state.update(|s| s.ask.send_failed(&request));
-            ctx.error.set(Some(err.message));
+        match post_idem(&path, &csrf, &body).await {
+            Ok(()) => {}
+            Err(err) if is_task && err.status == 404 => {
+                ctx.state.update(|s| s.ask.unlink_task(&session));
+                match post_idem(routes::ANSWER_QUESTION, &csrf, &body).await {
+                    Ok(()) => {}
+                    Err(err) => {
+                        ctx.state.update(|s| s.ask.send_failed(&request));
+                        ctx.error.set(Some(err.message));
+                    }
+                }
+            }
+            Err(err) => {
+                ctx.state.update(|s| s.ask.send_failed(&request));
+                ctx.error.set(Some(err.message));
+            }
         }
     });
 }
 
-/// Answers one request, unless it is already being answered (no double answer).
+/// Answers one request, unless it is already being answered (no double answer). A request the ask state
+/// does not know yet (the transcript dialog can answer before the `QuestionAsked` event is folded) is
+/// still sent, through the same routing.
 pub fn submit(ctx: Ctx, session: &SessionId, request: QuestionId, answer: QuestionResolution) {
-    if ctx.state.try_update(|s| s.ask.begin_send(&request)).unwrap_or(false) {
+    let known = ctx.state.with_untracked(|s| s.ask.has_entry(&request));
+    if ctx.state.try_update(|s| s.ask.begin_send(&request)).unwrap_or(false) || !known {
         post_answer(ctx, session, request, answer);
     }
 }

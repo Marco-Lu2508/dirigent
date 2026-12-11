@@ -15,7 +15,7 @@ use leptos::prelude::*;
 
 use crate::api::post;
 use crate::app::Ctx;
-use crate::git::api::request_diff_file;
+use crate::git::api::{capture_trust, pending_op, request_diff_file};
 
 /// Everything the Log tab shows. Signals are copied freely; the data lives in them.
 #[derive(Clone, Copy)]
@@ -157,7 +157,11 @@ pub(crate) async fn preview_reset(ctx: Ctx, state: LogState, rev: String, mode: 
                 .collect();
             state.reset.set(Some(PendingReset { rev, mode, items }));
         }
-        Err(err) => state.error.set(Some(err.message)),
+        Err(err) => {
+            if !capture_trust(ctx, &err, None) {
+                state.error.set(Some(err.message));
+            }
+        }
     }
 }
 
@@ -176,6 +180,10 @@ pub(crate) async fn run_reset(ctx: Ctx, state: LogState, pending: PendingReset) 
             }
             load_page(ctx, state, false).await;
         }
-        Err(err) => state.error.set(Some(err.message)),
+        Err(err) => {
+            if !capture_trust(ctx, &err, Some(pending_op(routes::GIT_RESET, &body))) {
+                state.error.set(Some(err.message));
+            }
+        }
     }
 }

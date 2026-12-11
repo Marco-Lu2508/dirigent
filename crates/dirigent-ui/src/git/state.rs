@@ -89,6 +89,10 @@ pub struct GitState {
     pub seen_revision: u64,
     /// Short message about the last operation, shown in the banner.
     pub notice: Option<String>,
+    /// The server's trust refusal, while the "Trust repository" offer is shown.
+    pub trust_needed: Option<String>,
+    /// The refused operation to send again after trusting (see `trust_logic`).
+    pub pending_op: Option<crate::git::trust_logic::PendingGitOp>,
 }
 
 impl GitState {
@@ -159,6 +163,21 @@ impl GitState {
         self.merge_path = None;
         self.seen_revision = 0;
         self.stale = true;
+        self.trust_needed = None;
+        self.pending_op = None;
+    }
+
+    /// Records a trust refusal: the offer stays until the user trusts the repository (replaying `op`) or
+    /// dismisses it ([`Self::clear_trust`]).
+    pub fn note_trust(&mut self, message: String, op: Option<crate::git::trust_logic::PendingGitOp>) {
+        self.trust_needed = Some(message);
+        self.pending_op = op;
+    }
+
+    /// Drops the trust offer and the remembered operation without replaying it.
+    pub fn clear_trust(&mut self) {
+        self.trust_needed = None;
+        self.pending_op = None;
     }
 
     /// Counts a request as started.

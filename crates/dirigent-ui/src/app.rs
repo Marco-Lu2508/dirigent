@@ -49,6 +49,9 @@ use crate::wb_welcome::WelcomeTipBar;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gate {
     Loading,
+    /// The first bootstrap failed (not 401): the failure screen with a retry button is shown instead of
+    /// spinning on "Connecting…" forever.
+    Failed,
     Pairing,
     Ready,
 }
@@ -60,6 +63,10 @@ pub struct Ctx {
     pub csrf: RwSignal<String>,
     pub gate: RwSignal<Gate>,
     pub error: RwSignal<Option<String>>,
+    /// Message of the failed first bootstrap, shown on the `Failed` gate.
+    pub boot_error: RwSignal<Option<String>>,
+    /// Whether a resync reload is already running (see `actions::reload`).
+    pub resync_in_flight: RwSignal<bool>,
     pub socket_started: RwSignal<bool>,
 }
 
@@ -71,6 +78,8 @@ pub fn App() -> impl IntoView {
         csrf: RwSignal::new(String::new()),
         gate: RwSignal::new(Gate::Loading),
         error: RwSignal::new(None),
+        boot_error: RwSignal::new(None),
+        resync_in_flight: RwSignal::new(false),
         socket_started: RwSignal::new(false),
     };
     let locale = RwSignal::new(Locale::En);
@@ -89,12 +98,32 @@ pub fn App() -> impl IntoView {
                     <span>"Connecting to Dirigent…"</span>
                 </div>
             </Show>
+            <Show when=move || ctx.gate.get() == Gate::Failed>
+                <div class="wb-boot" role="alert">
+                    <span class="wb-boot-mark" aria-hidden="true">{ico::icon(ico::BRAND, 22)}</span>
+                    <span>"Could not connect to Dirigent."</span>
+                    <span>{move || ctx.boot_error.get().unwrap_or_default()}</span>
+                    <button
+                        type="button"
+                        class="btn"
+                        on:click=move |_| {
+                            ctx.boot_error.set(None);
+                            ctx.error.set(None);
+                            ctx.gate.set(Gate::Loading);
+                            spawn_local(start(ctx));
+                        }
+                    >
+                        "Retry"
+                    </button>
+                </div>
+            </Show>
             <Show when=move || ctx.gate.get() == Gate::Pairing>
                 <PairForm ctx=ctx />
             </Show>
             <Show when=move || ctx.gate.get() == Gate::Ready>
                 <Workspace ctx=ctx />
             </Show>
+            <crate::theme::GlobalTheme ctx=ctx />
             <crate::theme::links::AppearanceLinks ctx=ctx />
             <crate::orch_ui::OrchOverlay ctx=ctx />
             <crate::search::SearchLayer ctx=ctx />

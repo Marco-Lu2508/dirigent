@@ -18,12 +18,6 @@ pub struct CommandError {
 }
 
 impl CommandError {
-    /// True when the server says the browser is not paired (HTTP 401).
-    #[must_use]
-    pub fn is_unauthorized(&self) -> bool {
-        self.status == 401
-    }
-
     fn transport(err: &gloo_net::Error) -> Self {
         Self { status: 0, message: format!("Network error: {err}") }
     }
@@ -43,6 +37,30 @@ where
 {
     let response = send(path, csrf, body).await?;
     response.json::<R>().await.map_err(|err| CommandError::transport(&err))
+}
+
+/// Sends a `POST` with a JSON body and decodes the answer leniently: a 2xx answer with no body (204) or
+/// with a body that is not JSON yields `None`, a JSON body yields `Some`. For routes whose success shape
+/// is not worth decoding strictly (the uninstall answer differs between protocol and server).
+///
+/// # Errors
+///
+/// Returns [`CommandError`] for transport failures and non-2xx responses.
+pub async fn post_lenient<B>(
+    path: &str,
+    csrf: Option<&str>,
+    body: &B,
+) -> Result<Option<serde_json::Value>, CommandError>
+where
+    B: Serialize + ?Sized,
+{
+    let response = send(path, csrf, body).await?;
+    let text = response.text().await.map_err(|err| CommandError::transport(&err))?;
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    Ok(serde_json::from_str(text).ok())
 }
 
 /// Sends a `POST` with a JSON body and ignores the response body.

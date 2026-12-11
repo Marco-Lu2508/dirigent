@@ -6,12 +6,13 @@ use std::collections::HashMap;
 use dirigent_protocol::api::{BootstrapResponse, TranscriptResponse};
 use dirigent_protocol::ws::{ClientMessage, ServerMessage};
 use dirigent_types::{
-    ActivityMark, ActivityOutcome, AgentInfo, AttachmentMeta, GlobalEvent, ProjectInfo, ScriptRun,
-    ScriptRunEvent, ScriptRunId, SessionDetail, SessionEvent, SessionEventKind, SessionId, SessionInfo,
-    SessionState, Settings, Transcript,
+    ActivityMark, ActivityOutcome, AgentInfo, GlobalEvent, ProjectInfo, ScriptRun, ScriptRunEvent,
+    ScriptRunId, SessionDetail, SessionEvent, SessionEventKind, SessionId, SessionInfo, SessionState,
+    Settings, Transcript,
 };
 
 use crate::agents::state::AgentsState;
+use crate::composer_drafts_logic::DraftStore;
 use crate::history::state::HistoryState;
 
 /// The main pane's panel, switched by the navigation bar.
@@ -80,17 +81,6 @@ pub struct RunOutput {
     pub next_offset: u64,
 }
 
-/// Prompt composer signals shared by the composer tasks.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ComposerState {
-    /// The draft text.
-    pub text: String,
-    /// Attachments added to the draft.
-    pub attachments: Vec<AttachmentMeta>,
-    /// Uploads still in flight.
-    pub uploads_running: bool,
-}
-
 /// Pure activity status of a session, or `None` when there is nothing to show.
 #[must_use]
 pub fn activity_status(info: &SessionInfo) -> Option<ActivityStatus> {
@@ -148,8 +138,8 @@ pub struct AppState {
     pub show_archived: bool,
     /// Text the composer should be prefilled with (for example after a fork).
     pub prefill: Option<String>,
-    /// Composer signals shared by the composer tasks.
-    pub composer: ComposerState,
+    /// Composer drafts per session (plus the welcome draft): text, tray and attachments never cross sessions.
+    pub drafts: DraftStore,
     /// Dictation state fed by the voice events (the local model download progress).
     pub voice: crate::voice::logic::VoiceUi,
     /// The agent catalog, install jobs and roster.
@@ -197,9 +187,15 @@ pub enum Action {
 
 impl AppState {
     /// Replaces agents and sessions with the server's view. Loaded transcripts are dropped because they may be stale.
+    /// An open session the server no longer lists (active or archived) is closed instead of pointing at nothing.
     pub fn load_bootstrap(&mut self, bootstrap: &BootstrapResponse) {
         self.agents.clone_from(&bootstrap.agents);
         self.sessions.clone_from(&bootstrap.sessions);
+        if self.open.as_ref().is_some_and(|id| {
+            !self.sessions.iter().any(|s| &s.id == id) && !self.archived.iter().any(|s| &s.id == id)
+        }) {
+            self.open = None;
+        }
         self.transcripts.clear();
         self.projects.clone_from(&bootstrap.projects);
         self.settings = bootstrap.settings.clone();
@@ -316,6 +312,7 @@ impl AppState {
                 self.sessions.retain(|s| s.id != event.session_id);
                 self.details.remove(&event.session_id);
                 self.transcripts.remove(&event.session_id);
+                self.drafts.forget_session(&event.session_id);
                 if self.open.as_ref() == Some(&event.session_id) {
                     self.open = None;
                 }
@@ -807,6 +804,41 @@ mod tests {
         assert_eq!(state.projects.len(), 1);
         assert_eq!(state.settings, settings);
         assert_eq!(state.runs.len(), 1);
+    }
+
+    #[test]
+    fn bootstrap_closes_an_open_session_the_server_dropped() {
+        let mut state = bootstrapped(5);
+        state.open = Some(SessionId::new("s1"));
+        state.load_bootstrap(&BootstrapResponse {
+            server_version: "0.0.1".into(),
+            protocol_version: 1,
+            csrf_token: "t".into(),
+            agents: vec![],
+            sessions: vec![session("s2", "two")],
+            event_seq: 6,
+            projects: vec![],
+            settings: Settings::default(),
+            runs: vec![],
+            browser_session: String::new(),
+        });
+        assert_eq!(state.open, None, "the deleted session must not stay open");
+
+        // A still-listed (or archived) open session survives a reload.
+        state.open = Some(SessionId::new("s2"));
+        state.load_bootstrap(&BootstrapResponse {
+            server_version: "0.0.1".into(),
+            protocol_version: 1,
+            csrf_token: "t".into(),
+            agents: vec![],
+            sessions: vec![session("s2", "two")],
+            event_seq: 7,
+            projects: vec![],
+            settings: Settings::default(),
+            runs: vec![],
+            browser_session: String::new(),
+        });
+        assert_eq!(state.open, Some(SessionId::new("s2")));
     }
 
     #[test]

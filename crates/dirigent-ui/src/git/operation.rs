@@ -11,6 +11,7 @@ use super::api;
 use super::confirm::ConfirmDialog;
 use crate::api::post;
 use crate::app::Ctx;
+use crate::git::api::{capture_trust, pending_op};
 
 /// Pure rules of the banner; no signals or browser calls.
 pub(crate) mod vm {
@@ -83,7 +84,11 @@ pub fn OperationBanner(ctx: Ctx) -> impl IntoView {
                 Ok(_) => {
                     let _ = api::refresh(ctx).await;
                 }
-                Err(err) => ctx.error.set(Some(err.message)),
+                Err(err) => {
+                    if !capture_trust(ctx, &err, Some(pending_op(routes::GIT_CONTINUE, &body))) {
+                        ctx.error.set(Some(err.message));
+                    }
+                }
             }
         });
     };
@@ -101,7 +106,11 @@ pub fn OperationBanner(ctx: Ctx) -> impl IntoView {
                     ctx.state.update(|s| s.git.set_status(answer.status));
                     ctx.error.set(None);
                 }
-                Err(err) => ctx.error.set(Some(err.message)),
+                Err(err) => {
+                    if !capture_trust(ctx, &err, Some(pending_op(routes::GIT_ABORT, &body))) {
+                        ctx.error.set(Some(err.message));
+                    }
+                }
             }
         });
     };

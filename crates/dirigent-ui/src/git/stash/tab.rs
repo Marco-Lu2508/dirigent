@@ -11,7 +11,7 @@ use leptos::task::spawn_local;
 use super::{build_push, request_clear, request_drop, request_list, request_ref, vm};
 use crate::api::post;
 use crate::app::Ctx;
-use crate::git::api::request_diff_file;
+use crate::git::api::{capture_trust, pending_op, request_diff_file};
 use crate::git::state::{GitTab, Load};
 
 /// What the confirmation dialog is about to do.
@@ -128,7 +128,11 @@ impl TabState {
                     self.rows.set(Load::Ready(list));
                     self.reload_status();
                 }
-                Err(err) => self.form_error.set(Some(err.message)),
+                Err(err) => {
+                    if !capture_trust(ctx, &err, Some(pending_op(routes::GIT_STASH_PUSH, &body))) {
+                        self.form_error.set(Some(err.message));
+                    }
+                }
             }
         });
     }
@@ -141,7 +145,8 @@ impl TabState {
         let path = if pop { routes::GIT_STASH_POP } else { routes::GIT_STASH_APPLY };
         spawn_local(async move {
             let token = ctx.csrf.get_untracked();
-            match post::<_, GitOperationResponse>(path, Some(&token), &request_ref(repo, index)).await {
+            let body = request_ref(repo, index);
+            match post::<_, GitOperationResponse>(path, Some(&token), &body).await {
                 Ok(answer) => {
                     ctx.state.update(|s| s.git.set_status(answer.status.clone()));
                     ctx.error.set(None);
@@ -151,7 +156,11 @@ impl TabState {
                     }
                     self.reload();
                 }
-                Err(err) => ctx.error.set(Some(err.message)),
+                Err(err) => {
+                    if !capture_trust(ctx, &err, Some(pending_op(path, &body))) {
+                        ctx.error.set(Some(err.message));
+                    }
+                }
             }
         });
     }
@@ -183,7 +192,9 @@ impl TabState {
                 Ok(answer) => self.preview.set(preview_lines(&answer.entries)),
                 Err(err) => {
                     self.pending.set(None);
-                    ctx.error.set(Some(err.message));
+                    if !capture_trust(ctx, &err, None) {
+                        ctx.error.set(Some(err.message));
+                    }
                 }
             }
         });
@@ -197,6 +208,12 @@ impl TabState {
         let ctx = self.ctx;
         spawn_local(async move {
             let token = ctx.csrf.get_untracked();
+            let pending_op = match pending {
+                Pending::Drop(index) => {
+                    pending_op(routes::GIT_STASH_DROP, &request_drop(repo.clone(), index, true))
+                }
+                Pending::Clear => pending_op(routes::GIT_STASH_CLEAR, &request_clear(repo.clone(), true)),
+            };
             let result = match pending {
                 Pending::Drop(index) => {
                     let body = request_drop(repo, index, true);
@@ -219,7 +236,11 @@ impl TabState {
                     self.selected.set(None);
                     self.reload();
                 }
-                Err(err) => ctx.error.set(Some(err.message)),
+                Err(err) => {
+                    if !capture_trust(ctx, &err, Some(pending_op)) {
+                        ctx.error.set(Some(err.message));
+                    }
+                }
             }
         });
     }

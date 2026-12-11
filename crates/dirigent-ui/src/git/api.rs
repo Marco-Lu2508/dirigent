@@ -7,9 +7,9 @@
 #![allow(dead_code)] // Builders and wrappers for the tab tasks that follow; each is covered by a golden test.
 
 use dirigent_protocol::api::{
-    GitBranchCreateRequest, GitCheckoutRequest, GitCommitMessageCancel, GitCommitMessageRequest,
+    Ack, GitBranchCreateRequest, GitCheckoutRequest, GitCommitMessageCancel, GitCommitMessageRequest,
     GitCommitMessageResponse, GitCommitRequest, GitCommitResponse, GitDiffFileRequest, GitDiscardRequest,
-    GitDiscardResponse, GitHunksRequest, GitInfoResponse, GitInitRequest, GitPathsRequest,
+    GitDiscardResponse, GitHunksRequest, GitInfoResponse, GitInitRequest, GitPathsRequest, GitRepoRequest,
     GitStashPushRequest, GitStatusRequest, GitStatusResponse, RepoRef,
 };
 use dirigent_protocol::routes;
@@ -19,7 +19,8 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::state::{Load, Selection};
-use crate::api::{CommandError, post};
+use super::trust_logic::{PendingGitOp, is_trust_error, status_from_response, trust_request};
+use crate::api::{CommandError, post, post_lenient};
 use crate::app::Ctx;
 
 /// Body of `git/status`.
@@ -121,6 +122,67 @@ fn csrf(ctx: Ctx) -> String {
     ctx.csrf.get_untracked()
 }
 
+/// If `err` is the server's repository-trust refusal, remembers the refused operation `op` (route + body)
+/// for the "Trust repository" button and returns true — the caller must not report the error anywhere
+/// else, the panel shows the offer instead. Any other error returns false and is reported as before.
+pub(crate) fn capture_trust(ctx: Ctx, err: &CommandError, op: Option<PendingGitOp>) -> bool {
+    if is_trust_error(err.status, &err.message) {
+        ctx.state.update(|s| s.git.note_trust(err.message.clone(), op));
+        ctx.error.set(None);
+        true
+    } else {
+        false
+    }
+}
+
+/// The pending-operation form of one request body: the route and the JSON it was sent with, so it can be
+/// replayed verbatim after trusting the repository.
+pub(crate) fn pending_op<B: Serialize>(path: &'static str, body: &B) -> PendingGitOp {
+    PendingGitOp { path, body: serde_json::to_value(body).unwrap_or(Value::Null) }
+}
+
+/// "Trust repository": confirms the repository's config for this server run (`git/trust`), then replays
+/// the refused operation remembered in the state, if any. A failed trust keeps the offer (and the
+/// operation) so the user can retry or dismiss it.
+pub async fn trust_and_retry(ctx: Ctx) {
+    let Some(repo) = ctx.state.with_untracked(|s| s.git.repo.clone()) else {
+        ctx.state.update(|s| s.git.clear_trust());
+        return;
+    };
+    let body: GitRepoRequest = trust_request(repo);
+    match post::<_, Ack>(routes::GIT_TRUST, Some(&csrf(ctx)), &body).await {
+        Ok(_) => {
+            let pending = ctx.state.with_untracked(|s| s.git.pending_op.clone());
+            ctx.state.update(|s| s.git.clear_trust());
+            ctx.error.set(None);
+            if let Some(op) = pending {
+                ctx.state.update(|s| s.git.begin());
+                let replayed = post_lenient(op.path, Some(&csrf(ctx)), &op.body).await;
+                ctx.state.update(|s| s.git.end());
+                match replayed {
+                    Ok(answer) => {
+                        if let Some(value) = &answer
+                            && let Some(status) = status_from_response(value)
+                        {
+                            ctx.state.update(|s| s.git.set_status(status));
+                        }
+                        ctx.error.set(None);
+                        let _ = refresh(ctx).await;
+                    }
+                    Err(err) => {
+                        // A second trust refusal cannot happen for a just-trusted repo; anything else is
+                        // reported like the original call would have been.
+                        if !capture_trust(ctx, &err, Some(op)) {
+                            ctx.error.set(Some(err.message));
+                        }
+                    }
+                }
+            }
+        }
+        Err(err) => ctx.error.set(Some(err.message)),
+    }
+}
+
 /// Sends a command whose answer is a status, stores the status and clears the error banner. Errors go to the banner.
 async fn call_status<B>(ctx: Ctx, path: &'static str, body: &B) -> Result<RepoStatus, CommandError>
 where
@@ -191,13 +253,21 @@ pub async fn load_diff(ctx: Ctx, repo: RepoRef, selection: Selection) {
     }
 }
 
-/// Stages whole files.
+/// Stages whole files. A trust refusal is captured for the "Trust repository" button (the banner
+/// `call_status` just set is cleared again by the capture).
 ///
 /// # Errors
 ///
 /// Returns the server's error; the banner shows it too.
 pub async fn stage(ctx: Ctx, repo: RepoRef, paths: Vec<String>) -> Result<RepoStatus, CommandError> {
-    call_status(ctx, routes::GIT_STAGE, &request_paths(repo, paths)).await
+    let body = request_paths(repo, paths);
+    match call_status(ctx, routes::GIT_STAGE, &body).await {
+        Err(err) => {
+            let _ = capture_trust(ctx, &err, Some(pending_op(routes::GIT_STAGE, &body)));
+            Err(err)
+        }
+        ok => ok,
+    }
 }
 
 /// Unstages whole files.
@@ -206,7 +276,14 @@ pub async fn stage(ctx: Ctx, repo: RepoRef, paths: Vec<String>) -> Result<RepoSt
 ///
 /// Returns the server's error; the banner shows it too.
 pub async fn unstage(ctx: Ctx, repo: RepoRef, paths: Vec<String>) -> Result<RepoStatus, CommandError> {
-    call_status(ctx, routes::GIT_UNSTAGE, &request_paths(repo, paths)).await
+    let body = request_paths(repo, paths);
+    match call_status(ctx, routes::GIT_UNSTAGE, &body).await {
+        Err(err) => {
+            let _ = capture_trust(ctx, &err, Some(pending_op(routes::GIT_UNSTAGE, &body)));
+            Err(err)
+        }
+        ok => ok,
+    }
 }
 
 /// Appends whole files to `.gitignore`.
@@ -215,7 +292,14 @@ pub async fn unstage(ctx: Ctx, repo: RepoRef, paths: Vec<String>) -> Result<Repo
 ///
 /// Returns the server's error; the banner shows it too.
 pub async fn ignore(ctx: Ctx, repo: RepoRef, paths: Vec<String>) -> Result<RepoStatus, CommandError> {
-    call_status(ctx, routes::GIT_IGNORE_FILE, &request_paths(repo, paths)).await
+    let body = request_paths(repo, paths);
+    match call_status(ctx, routes::GIT_IGNORE_FILE, &body).await {
+        Err(err) => {
+            let _ = capture_trust(ctx, &err, Some(pending_op(routes::GIT_IGNORE_FILE, &body)));
+            Err(err)
+        }
+        ok => ok,
+    }
 }
 
 /// Discards changes of whole files. The server answers `performed: false` with a preview until `confirm` is true.
@@ -240,7 +324,11 @@ pub async fn discard(
             }
             ctx.error.set(None);
         }
-        Err(err) => ctx.error.set(Some(err.message.clone())),
+        Err(err) => {
+            if !capture_trust(ctx, err, Some(pending_op(routes::GIT_DISCARD, &body))) {
+                ctx.error.set(Some(err.message.clone()));
+            }
+        }
     }
     result
 }
@@ -263,7 +351,10 @@ pub async fn refresh(ctx: Ctx) -> Result<RepoStatus, CommandError> {
     Ok(status)
 }
 
-/// Stages or unstages hunks of one file. A 409 means the diff moved on: the status is reloaded once.
+/// Stages, unstages or discards hunks of one file. `confirm` must be true for a discard the user
+/// confirmed in the dialog (the server refuses an unconfirmed discard with 409). A 409 means the diff
+/// moved on: the status is reloaded once — unless it is the repository-trust refusal, which is captured
+/// for the trust button instead of being masked as a stale diff.
 ///
 /// # Errors
 ///
@@ -275,9 +366,14 @@ pub async fn hunks(
     scope: DiffScope,
     file: &FileDiff,
     hunks: Vec<u32>,
+    confirm: bool,
 ) -> Result<RepoStatus, CommandError> {
-    let body = request_hunks(repo, scope, file.path.clone(), file.token.clone(), hunks, false);
+    let body = request_hunks(repo, scope, file.path.clone(), file.token.clone(), hunks, confirm);
     match call_status(ctx, path, &body).await {
+        Err(err) if is_trust_error(err.status, &err.message) => {
+            let _ = capture_trust(ctx, &err, Some(pending_op(path, &body)));
+            Err(err)
+        }
         Err(err) if err.status == 409 => {
             let _ = refresh(ctx).await;
             Err(err)
@@ -302,7 +398,10 @@ pub async fn commit(ctx: Ctx, body: GitCommitRequest) -> Result<GitCommitRespons
             ctx.error.set(None);
             Ok(response)
         }
-        Err(err) => Err(err),
+        Err(err) => {
+            let _ = capture_trust(ctx, &err, Some(pending_op(routes::GIT_COMMIT, &body)));
+            Err(err)
+        }
     }
 }
 
@@ -416,6 +515,23 @@ mod tests {
             vec![0, 2],
             false,
         );
+        assert_eq!(body(&req), expected);
+    }
+
+    #[test]
+    fn discard_hunks_carry_the_confirmation() {
+        // Regression test (audit 06 F05): a confirmed hunk discard must send confirm:true — with false the
+        // server refuses with 409 and the button could never work.
+        let expected = json!({
+            "repo": {"type": "project", "project_id": "p1", "worktree": null},
+            "scope": {"type": "work_tree"},
+            "path": "a.rs",
+            "token": "t1",
+            "hunks": [1],
+            "confirm": true
+        });
+        let req =
+            request_hunks(project(), DiffScope::WorkTree, "a.rs".to_owned(), "t1".to_owned(), vec![1], true);
         assert_eq!(body(&req), expected);
     }
 

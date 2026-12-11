@@ -53,7 +53,7 @@ fn run(ctx: Ctx, card: &CardVm, action: CardAction, echo: Option<String>) {
             }
             CardAction::Uninstall => {
                 let request = UninstallRequest { agent_id, version: installed, purge_home: false };
-                api::uninstall(&csrf, &request).await.map(|_| ())
+                api::uninstall(&csrf, &request).await
             }
             CardAction::Pin => {
                 let request = PinRequest { agent_id, version: installed, hold: true, confirm: None };

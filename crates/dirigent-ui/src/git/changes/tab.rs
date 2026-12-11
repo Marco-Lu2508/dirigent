@@ -7,7 +7,10 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
 use super::vm::{self, FileAction, GroupKind, Row};
-use super::{PendingDiscard, discard_confirm, discard_preview, hunk_action, ignore, select, stage, unstage};
+use super::{
+    PendingDiscard, PendingHunkDiscard, discard_confirm, discard_hunk_confirmed, discard_preview,
+    hunk_action, ignore, select, stage, unstage,
+};
 use crate::app::Ctx;
 use crate::git::commit_box::CommitBox;
 use crate::git::confirm::ConfirmDialog;
@@ -34,6 +37,7 @@ pub fn ChangesTab(ctx: Ctx) -> impl IntoView {
     // once every tab needs it (see the report).
     provide_context(ctx);
     let pending = RwSignal::new(None::<PendingDiscard>);
+    let pending_hunk = RwSignal::new(None::<PendingHunkDiscard>);
     let scroll = RwSignal::new(0.0_f64);
     let rows = Memo::new(move |_| ctx.state.with(|s| vm::rows(&s.git.groups())));
     let selected_index = Memo::new(move |_| {
@@ -122,16 +126,33 @@ pub fn ChangesTab(ctx: Ctx) -> impl IntoView {
         })
     };
 
+    // The hunk-discard confirmation (audit 06 F05): the server refuses an unconfirmed discard with 409,
+    // so the hunk button only opens this dialog; confirming sends the confirmed request.
+    let hunk_confirm = move || {
+        pending_hunk.get().map(|p| {
+            let items = vec![format!("{} (hunk {})", p.file.path, p.hunk + 1)];
+            let on_confirm = Callback::new(move |()| {
+                pending_hunk.set(None);
+                discard_hunk_confirmed(ctx, p.clone());
+            });
+            let on_cancel = Callback::new(move |()| pending_hunk.set(None));
+            view! {
+                <ConfirmDialog title="Discard this hunk?".to_owned() items=items confirm_label="Discard".to_owned() on_confirm=on_confirm on_cancel=on_cancel />
+            }
+        })
+    };
+
     view! {
         <div class="changes-tab">
             <div class="changes-list" tabindex="0" role="listbox" aria-label="Changed files" on:keydown=on_key on:scroll=on_scroll>
                 {list}
             </div>
             <div class="changes-detail">
-                <DiffPane ctx=ctx />
+                <DiffPane ctx=ctx pending_hunk=pending_hunk />
             </div>
             <CommitBox ctx=ctx />
             {confirm}
+            {hunk_confirm}
         </div>
     }
 }
@@ -187,30 +208,39 @@ fn FileRow(
 
 /// Diff of the selected file with the hunk actions. Shows the state of `GitState.diff`.
 #[component]
-fn DiffPane(ctx: Ctx) -> impl IntoView {
+fn DiffPane(ctx: Ctx, pending_hunk: RwSignal<Option<PendingHunkDiscard>>) -> impl IntoView {
     move || match ctx.state.with(|s| s.git.diff.clone()) {
         Load::Idle => view! { <p class="muted">"Select a file to see its diff."</p> }.into_any(),
         Load::Loading => view! { <p class="muted">"Loading diff…"</p> }.into_any(),
         Load::Failed(message) => view! { <p class="error" role="alert">{message}</p> }.into_any(),
-        Load::Ready(file) => diff_with_actions(ctx, file).into_any(),
+        Load::Ready(file) => diff_with_actions(ctx, file, pending_hunk).into_any(),
     }
 }
 
-/// The `DiffView` of a loaded file, wired with the stage, unstage and discard hunk routes.
-fn diff_with_actions(ctx: Ctx, file: FileDiff) -> impl IntoView {
+/// The `DiffView` of a loaded file, wired with the stage, unstage and discard hunk routes. Discarding a
+/// hunk opens the confirmation dialog first (the server refuses an unconfirmed discard).
+fn diff_with_actions(
+    ctx: Ctx,
+    file: FileDiff,
+    pending_hunk: RwSignal<Option<PendingHunkDiscard>>,
+) -> impl IntoView {
     let shown = file.clone();
     let stage_file = file.clone();
     let unstage_file = file.clone();
     let discard_file = file;
     let actions = HunkActions {
         stage: Callback::new(move |hunk: u32| {
-            hunk_action(ctx, routes::GIT_STAGE_HUNKS, stage_file.clone(), DiffScope::WorkTree, hunk);
+            hunk_action(ctx, routes::GIT_STAGE_HUNKS, stage_file.clone(), DiffScope::WorkTree, hunk, false);
         }),
         unstage: Callback::new(move |hunk: u32| {
-            hunk_action(ctx, routes::GIT_UNSTAGE_HUNKS, unstage_file.clone(), DiffScope::Staged, hunk);
+            hunk_action(ctx, routes::GIT_UNSTAGE_HUNKS, unstage_file.clone(), DiffScope::Staged, hunk, false);
         }),
         discard: Callback::new(move |hunk: u32| {
-            hunk_action(ctx, routes::GIT_DISCARD_HUNKS, discard_file.clone(), DiffScope::WorkTree, hunk);
+            pending_hunk.set(Some(PendingHunkDiscard {
+                file: discard_file.clone(),
+                scope: DiffScope::WorkTree,
+                hunk,
+            }));
         }),
     };
     view! {

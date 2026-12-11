@@ -292,6 +292,7 @@ impl AppState {
                 engines.unwrap_or_else(|| Arc::new(crate::catalog::sandbox::DefaultEngines)),
                 config.data_dir.clone(),
                 crate::catalog::sandbox::instance_id(&config.data_dir),
+                config.sandbox_default,
             ))
         });
         let sched = crate::schedules_api::open_scheduler(&config, agents.clone(), seams.clock);

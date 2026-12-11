@@ -55,7 +55,8 @@ pub async fn healthcheck(listen: SocketAddr) -> bool {
 
 /// Replaces the stored access token with a new random one and returns it. Only its Argon2 hash is stored.
 ///
-/// Browser sessions are stored separately, so they stay valid after a rotation.
+/// Every browser session paired with the old credential is revoked in the same step: the 30-day sessions are
+/// bound to the token fingerprint that this rotation replaces, so none of them stays usable afterwards.
 ///
 /// # Errors
 ///
@@ -64,6 +65,8 @@ pub fn rotate_token(store: &Store) -> Result<String, StartupError> {
     let token = random_token();
     let phc = hash_token(&token)?;
     store.set_setting(TOKEN_HASH_SETTING, &serde_json::Value::String(phc))?;
+    let revoked = store.delete_all_auth_sessions()?;
+    tracing::info!(target: "audit", op = "token.rotate", revoked_sessions = revoked, "access token rotated; browser sessions revoked");
     Ok(token)
 }
 
@@ -135,5 +138,22 @@ mod tests {
         let phc = stored.as_str().expect("string").to_owned();
         assert!(!crate::auth::verify_token(&first, &phc));
         assert!(crate::auth::verify_token(&second, &phc));
+    }
+
+    /// Rotation is the incident response to a stolen cookie: a live browser session must die with the old token.
+    #[test]
+    fn rotate_revokes_browser_sessions() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Store::open(&dir.path().join("t.sqlite3")).expect("store");
+        store.create_auth_session("digest-of-session", "csrf", 1_000, 86_400_000).expect("session");
+        assert!(
+            store.get_auth_session("digest-of-session", 2_000).expect("read").is_some(),
+            "session is valid before the rotation"
+        );
+        rotate_token(&store).expect("rotate");
+        assert!(
+            store.get_auth_session("digest-of-session", 2_000).expect("read").is_none(),
+            "the 30-day session of the old credential must be dead after the rotation"
+        );
     }
 }

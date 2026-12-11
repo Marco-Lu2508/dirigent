@@ -43,6 +43,12 @@ fn session_cookie(state: &AppState, value: &str, max_age_secs: u64) -> Result<He
     HeaderValue::from_str(&line).map_err(|_| HttpError::internal())
 }
 
+/// Writes one audit entry (ARCHITECTURE §6: authentication, permission answers and destructive operations are
+/// audited). Audit lines carry an address and an outcome, never a token or a cookie value.
+fn audit(op: &str, result: &str, addr: IpAddr) {
+    tracing::info!(target: "audit", op, result, addr = %addr, "auth operation");
+}
+
 /// `POST /api/v1/pair`: exchanges the access token for a browser session cookie.
 ///
 /// # Errors
@@ -57,10 +63,12 @@ pub async fn pair(
 ) -> Result<Response, HttpError> {
     let addr = client_addr(&state, peer, &headers);
     if !state.pair_limiter.allow(addr, std::time::Instant::now()) {
+        audit("auth.pair", "rate_limited", addr);
         return Err(HttpError::new(ErrorCode::RateLimited, "too many pairing attempts, try again later"));
     }
     // An empty token never pairs. Refused before the stored hash is read or any hashing runs.
     if req.token.is_empty() {
+        audit("auth.pair", "denied", addr);
         return Err(HttpError::new(ErrorCode::Unauthorized, "wrong access token"));
     }
     let store = state.store.clone();
@@ -72,6 +80,7 @@ pub async fn pair(
         .await
         .map_err(|_| HttpError::internal())?;
     if !ok {
+        audit("auth.pair", "denied", addr);
         return Err(HttpError::new(ErrorCode::Unauthorized, "wrong access token"));
     }
     let cookie = random_token();
@@ -83,6 +92,7 @@ pub async fn pair(
     let store = state.store.clone();
     let csrf_for_store = csrf.clone();
     blocking(move || store.create_auth_session(&digest, &csrf_for_store, now, ttl_ms)).await?;
+    audit("auth.pair", "ok", addr);
     let value = session_cookie(&state, &cookie, ttl.as_secs())?;
     let mut response = (axum::http::StatusCode::OK, Json(Ack::OK)).into_response();
     response.headers_mut().append(header::SET_COOKIE, value);
@@ -101,6 +111,7 @@ pub async fn logout(
     let store = state.store.clone();
     let digest = session.token_hash.clone();
     blocking(move || store.delete_auth_session(&digest)).await?;
+    tracing::info!(target: "audit", op = "auth.logout", result = "ok", "browser session ended");
     let cleared = session_cookie(&state, "", 0)?;
     let mut response = Json(Ack::OK).into_response();
     response.headers_mut().append(header::SET_COOKIE, cleared);
@@ -239,8 +250,39 @@ pub async fn answer_permission(
     State(state): State<AppState>,
     Json(req): Json<PermissionAnswerRequest>,
 ) -> Result<Json<Ack>, HttpError> {
-    state.sessions.answer_permission(&req.session_id, req.request_id, req.option_id).await?;
-    Ok(Json(Ack::OK))
+    // Permission decisions are audited (ARCHITECTURE §6): the session, the request and the chosen option are
+    // the decision record; no prompt or tool content is logged. `option_id=None` is the cancel decision.
+    let decision = req.option_id.clone().unwrap_or_else(|| "cancel".to_owned());
+    match state
+        .sessions
+        .answer_permission(&req.session_id, req.request_id.clone(), req.option_id.clone())
+        .await
+    {
+        Ok(()) => {
+            tracing::info!(
+                target: "audit",
+                op = "permission.answer",
+                result = "ok",
+                session = %req.session_id,
+                request = %req.request_id,
+                option = %decision,
+                "permission decision"
+            );
+            Ok(Json(Ack::OK))
+        }
+        Err(err) => {
+            tracing::info!(
+                target: "audit",
+                op = "permission.answer",
+                result = "denied",
+                session = %req.session_id,
+                request = %req.request_id,
+                option = %decision,
+                "permission decision refused"
+            );
+            Err(err)
+        }
+    }
 }
 
 /// `POST /api/v1/sessions/rename`: changes a session's title.

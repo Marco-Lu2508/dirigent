@@ -73,6 +73,10 @@ pub fn ensure_access_token(store: &Store, config: &ServerConfig) -> Result<Optio
         } else {
             let phc = hash_token(configured)?;
             store.set_setting(TOKEN_HASH_SETTING, &serde_json::Value::String(phc.clone()))?;
+            // The credential changed under the stored fingerprint: browser sessions were paired with the old
+            // token, so they die with it — the same rule as the CLI rotation.
+            let revoked = store.delete_all_auth_sessions()?;
+            tracing::info!(target: "audit", op = "token.rotate", revoked_sessions = revoked, "configured token replaced the stored credential; browser sessions revoked");
             phc
         };
         let fingerprint = token_fingerprint(configured, Some(&phc));

@@ -37,6 +37,7 @@ struct Cli {
 
 /// Options of the server. Each flag can also come from the environment.
 #[derive(Debug, Args)]
+#[allow(clippy::struct_excessive_bools)]
 struct ServeArgs {
     /// Address to listen on.
     #[arg(long, env = "DIRIGENT_LISTEN", default_value = "127.0.0.1:3080")]
@@ -47,9 +48,19 @@ struct ServeArgs {
     /// Access token for pairing. When unset, one is generated on first start and printed once.
     #[arg(long, env = "DIRIGENT_TOKEN", hide_env_values = true)]
     token: Option<String>,
-    /// Mark the session cookie `Secure` (use behind HTTPS).
+    /// Mark the session cookie `Secure`. This is already the default; the flag is kept for explicitness.
     #[arg(long, env = "DIRIGENT_SECURE_COOKIES")]
     secure_cookies: bool,
+    /// Loopback-development exception only: drop the cookie's `Secure` attribute without TLS.
+    /// `DIRIGENT_ALLOW_INSECURE_COOKIE=1` is honored only on a loopback listen address and ignored (with a
+    /// warning) everywhere else.
+    #[arg(long, env = "DIRIGENT_ALLOW_INSECURE_COOKIE", default_value_t = false, action = clap::ArgAction::Set, value_parser = clap::builder::BoolishValueParser::new())]
+    allow_insecure_cookie: bool,
+    /// Run new catalog ACP sessions in a sandbox container by default whenever a sandbox endpoint is
+    /// configured. `DIRIGENT_SANDBOX_DEFAULT=0` is the documented opt-out; without a reachable endpoint a
+    /// defaulted session runs on the host with a loud warning and a notice in its transcript.
+    #[arg(long, env = "DIRIGENT_SANDBOX_DEFAULT", default_value_t = true, action = clap::ArgAction::Set, value_parser = clap::builder::BoolishValueParser::new())]
+    sandbox_default: bool,
     /// Take the client address from `X-Forwarded-For` (only behind a trusted proxy).
     #[arg(long, env = "DIRIGENT_TRUST_PROXY")]
     trust_proxy: bool,
@@ -91,7 +102,7 @@ enum Command {
 /// Token actions.
 #[derive(Debug, Subcommand)]
 enum TokenAction {
-    /// Generate a new access token, store its hash and print the token once. Browser sessions stay valid.
+    /// Generate a new access token, store its hash and print the token once. All browser sessions are revoked.
     Rotate {
         /// Directory for the database.
         #[arg(long, env = "DIRIGENT_DATA_DIR", default_value = "./data")]
@@ -165,7 +176,17 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let mut config = ServerConfig::new(args.data_dir.clone());
     config.listen = args.listen;
     config.access_token = args.token;
-    config.secure_cookies = args.secure_cookies;
+    // Secure cookie by default; the explicit insecure exception applies on loopback only (see
+    // `secure_cookies_for`). An explicit `--secure-cookies` always wins back.
+    let allow_insecure = args.allow_insecure_cookie && !args.secure_cookies;
+    if allow_insecure && !config.listen.ip().is_loopback() {
+        tracing::warn!(
+            listen = %config.listen,
+            "DIRIGENT_ALLOW_INSECURE_COOKIE is set but the listen address is not loopback; the exception is ignored and cookies stay Secure"
+        );
+    }
+    config.secure_cookies = dirigent_server::config::secure_cookies_for(config.listen, allow_insecure);
+    config.sandbox_default = args.sandbox_default;
     config.trust_proxy = args.trust_proxy;
     config.history_enabled = args.history;
     config.seed_dirs = args.seed_dir;
@@ -175,9 +196,20 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
 
     let store = Store::open(&config.database_path()).context("cannot open the database")?;
     if let Some(token) = ensure_access_token(&store, &config).context("cannot set up the access token")? {
+        // The generated token is printed once to stdout (never through `tracing`, so no log sink, ring or
+        // journal line ever holds it — in particular no `?token=` URL). The log line carries only its
+        // fingerprint, which identifies the credential without revealing it.
+        let fingerprint = &dirigent_server::auth::sha256_hex(&token)[..12];
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(
+            out,
+            "no access token configured: generated one (fingerprint {fingerprint}): {token} — pair with it once, then rotate if it was exposed"
+        );
+        drop(out);
         tracing::warn!(
-            url = %format!("http://{}/?token={token}", config.listen),
-            "no access token configured: generated one; it is shown only now, pair with it once"
+            token_fingerprint = %fingerprint,
+            listen = %config.listen,
+            "no access token configured: generated one; it was printed once to stdout, pair with it once"
         );
     }
 

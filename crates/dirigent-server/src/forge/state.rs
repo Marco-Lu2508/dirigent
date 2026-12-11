@@ -89,6 +89,12 @@ impl ForgeState {
         self.clients.lock().unwrap_or_else(PoisonError::into_inner).get(id).cloned()
     }
 
+    /// The ids of every registered forge, so secret redaction can enumerate their secret scopes.
+    #[must_use]
+    pub fn ids(&self) -> Vec<ForgeId> {
+        self.clients.lock().unwrap_or_else(PoisonError::into_inner).keys().cloned().collect()
+    }
+
     /// Stores (or replaces) the configuration and the validated address of a forge.
     pub fn remember(&self, cfg: ForgeConfig, resolved: Resolved) {
         self.clients.lock().unwrap_or_else(PoisonError::into_inner).insert(cfg.id.clone(), (cfg, resolved));

@@ -20,6 +20,7 @@ use serde::Deserialize;
 use crate::app::AppState;
 use crate::auth::constant_time_eq;
 use crate::error::HttpError;
+use crate::logs::scrub_token_query;
 use crate::sessions::now_ms;
 
 /// Page size when `limit` is absent.
@@ -149,18 +150,19 @@ pub async fn download(State(state): State<AppState>) -> Result<Response, HttpErr
     Ok(response)
 }
 
-/// Redacts one entry again: the message against the exact secret set and the value patterns, each field by its key.
+/// Redacts one entry again: the message against the exact secret set and the value patterns, each field by its key,
+/// and every query-string token value scrubbed on the way out.
 fn redact_entry(entry: &LogEntry, secrets: &SecretSet) -> LogEntry {
     LogEntry {
         seq: entry.seq,
         time_ms: entry.time_ms,
         level: entry.level,
         target: entry.target.clone(),
-        message: redact_text(&entry.message, secrets).into_owned(),
+        message: scrub_token_query(&redact_text(&entry.message, secrets)),
         fields: entry
             .fields
             .iter()
-            .map(|(key, value)| (key.clone(), redact_field(key, value).into_owned()))
+            .map(|(key, value)| (key.clone(), scrub_token_query(&redact_field(key, value))))
             .collect(),
     }
 }

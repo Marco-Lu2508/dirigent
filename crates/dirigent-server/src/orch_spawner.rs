@@ -11,6 +11,12 @@
 //! are dropped and lifecycle events wait, as the trait documents. When the hub drops events for a slow feed, the
 //! feed answers with the stored state of the child, so a terminal state is never lost.
 //!
+//! Ask policy and budget gate server-side, not here: `NewSession` has no ask/budget field and the drivers expose
+//! no control for either (their controls are model/reasoning/mode/speed), so `spec.ask`/`spec.budget` are not
+//! forwarded into the session. `dirigent-sched` enforces them around the session instead: a delegation's
+//! `FailClosed` questions are answered declined by its forwarder and its runtime/cost/turn limits stop the child
+//! through `stop` here; a task run's watcher charges turns and reported cost and stops the session over budget.
+//!
 //! The child's `Created` event is published before its origin is set (step 4), so a browser may show the session as a
 //! user session for a moment; its list entry corrects itself on the next list.
 

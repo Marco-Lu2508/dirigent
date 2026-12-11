@@ -1,15 +1,16 @@
 //! The watcher of one task run (CO6): reads the session's events, charges the budget once per turn, and ends the run
-//! exactly once. A run whose task is no longer `running` or `needs_input` (halted, cancelled) is left as it is: the
-//! halt keeps its worktree and `cancel` ends the row itself.
+//! exactly once. A run whose task the halt moved to `halted` ends its row as `interrupted` (the halt keeps its
+//! worktree); a cancelled task's row is ended by `cancel` itself.
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use dirigent_drivers::ask::Clock;
 use dirigent_store::orch::AuditAction;
 use dirigent_types::{
-    Actor, QuestionId, SessionEventKind, SessionId, SessionState, StopReason as TurnStop, TaskId, TaskRunId,
-    TaskState, TranscriptItem,
+    Actor, QuestionId, SessionEventKind, SessionId, SessionState, StopReason as TurnStop, TaskBudget, TaskId,
+    TaskRunId, TaskState, TranscriptItem,
 };
 use serde_json::json;
 use tokio::sync::mpsc;
@@ -27,6 +28,8 @@ pub(super) struct RunCtx {
     pub session: SessionId,
     pub worktree: PathBuf,
     pub base_commit: String,
+    /// The run's budget: its runtime is enforced by a timer here, so a turn that never ends cannot outlive it.
+    pub budget: TaskBudget,
 }
 
 /// How a run ended.
@@ -37,20 +40,58 @@ enum Ending {
 }
 
 /// Follows the run until it ends. Never panics; every exit removes its handle from the registry.
+///
+/// Budgets are enforced here, server-side: the runtime limit is a wall-clock timer (a turn that never ends is
+/// stopped when it expires, not only at its end), and reported cost is charged from `UsageUpdated` events as
+/// they arrive and again at each turn end, so a cost limit stops the session mid-turn. A driver that reports
+/// no cost charges nothing (the limit is a ceiling on reported cost; see `budget`).
 pub(super) async fn watch<G: GitPort, S: SessionSpawner, C: Clock>(
     inner: Arc<Inner<G, S, C>>,
     ctx: RunCtx,
     mut events: mpsc::Receiver<SessionEventKind>,
 ) {
     let mut last_stop: Option<TurnStop> = None;
+    let mut reported_cost: u64 = 0;
+    let mut cost_seen = false;
+    let deadline = (ctx.budget.max_runtime_secs > 0)
+        .then(|| tokio::time::Instant::now() + Duration::from_secs(ctx.budget.max_runtime_secs));
+    let timer = async move {
+        match deadline {
+            Some(at) => tokio::time::sleep_until(at).await,
+            None => std::future::pending::<()>().await,
+        }
+    };
+    tokio::pin!(timer);
     let ending = loop {
-        let Some(kind) = events.recv().await else { break Ending::Failed("event_stream_closed") };
+        let next = tokio::select! {
+            biased;
+            () = &mut timer => break Ending::Budget(BudgetDimension::Runtime),
+            next = events.recv() => next,
+        };
+        let Some(kind) = next else { break Ending::Failed("event_stream_closed") };
         match kind {
             SessionEventKind::TurnEnded { stop_reason } => {
-                if let BudgetVerdict::Exceeded(dimension) = inner.meter.charge_turn(&ctx.run) {
+                // Reported cost was already charged as it arrived; this turn adds none on top.
+                let turn_cost = if cost_seen { Some(0) } else { None };
+                if let BudgetVerdict::Exceeded(dimension) =
+                    inner.meter.charge_turn_with_cost(&ctx.run, turn_cost)
+                {
                     break Ending::Budget(dimension);
                 }
                 last_stop = Some(stop_reason);
+            }
+            SessionEventKind::UsageUpdated(usage) => {
+                if let Some(cost) = usage.cost {
+                    let cumulative = u64::try_from(cost.amount_micros).unwrap_or(0);
+                    cost_seen = true;
+                    let delta = cumulative.saturating_sub(reported_cost);
+                    reported_cost = cumulative;
+                    if delta > 0
+                        && let BudgetVerdict::Exceeded(dimension) = inner.meter.charge_cost(&ctx.run, delta)
+                    {
+                        break Ending::Budget(dimension);
+                    }
+                }
             }
             SessionEventKind::ItemAdded(TranscriptItem::Question(request)) => {
                 asked(&inner, &ctx, &request.id);
@@ -117,9 +158,21 @@ async fn conclude<G: GitPort, S: SessionSpawner, C: Clock>(
     let halted = inner.halt.is_engaged();
     let state = match inner.store.orch().task_row(&ctx.task) {
         Ok(Some(row)) if matches!(row.state, TaskState::Running | TaskState::NeedsInput) => row.state,
+        Ok(Some(row)) if row.state == TaskState::Halted => {
+            // The halt already moved the task (its session is stopped); end the run row honestly instead of
+            // leaving it open until a restart reconciliation. The worktree stays for the resume.
+            if let Err(error) = inner.store.orch().end_task_run(&ctx.run, "interrupted", inner.clock.now_ms())
+            {
+                tracing::warn!(task = ctx.task.as_str(), %error, "ending a halted run row failed");
+            }
+            return;
+        }
         _ => return,
     };
     if halted && !matches!(ending, Ending::Finished) {
+        if let Err(error) = inner.store.orch().end_task_run(&ctx.run, "interrupted", inner.clock.now_ms()) {
+            tracing::warn!(task = ctx.task.as_str(), %error, "ending a halt-stopped run row failed");
+        }
         return;
     }
     if let Ending::Budget(_) = ending

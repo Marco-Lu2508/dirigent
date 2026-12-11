@@ -42,6 +42,9 @@ pub struct Run {
     pub finished_at: Option<DateTime<Utc>>,
     /// The error text of a failed run.
     pub error: Option<String>,
+    /// The agent session the fire ran in, once the driver reported one. Persisted on the run row so the
+    /// history can link into the transcript; the wire type of the server route has no field for it yet.
+    pub session_id: Option<String>,
 }
 
 /// One page of a keyset-paginated list.
@@ -79,7 +82,7 @@ pub fn list_runs(
     let fetch = i64::try_from(limit + 1).map_err(|_| corrupt_store("page limit"))?;
     let mut stmt = conn
         .prepare(
-            "SELECT id, automation_id, fire_at_utc, state, started_at, finished_at, error FROM sched_runs \
+            "SELECT id, automation_id, fire_at_utc, state, started_at, finished_at, error, session_id FROM sched_runs \
              WHERE automation_id = ?1 AND (?2 IS NULL OR fire_at_utc < ?2) \
              ORDER BY fire_at_utc DESC LIMIT ?3",
         )
@@ -94,6 +97,7 @@ pub fn list_runs(
                 started_ms: row.get(4)?,
                 finished_ms: row.get(5)?,
                 error: row.get(6)?,
+                session_id: row.get(7)?,
             })
         })
         .map_err(db)?
@@ -118,6 +122,7 @@ struct RawRun {
     started_ms: i64,
     finished_ms: Option<i64>,
     error: Option<String>,
+    session_id: Option<String>,
 }
 
 impl RawRun {
@@ -130,6 +135,7 @@ impl RawRun {
             started_at: instant(self.started_ms)?,
             finished_at: self.finished_ms.map(instant).transpose()?,
             error: self.error,
+            session_id: self.session_id,
         })
     }
 }

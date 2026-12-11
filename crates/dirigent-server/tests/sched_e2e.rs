@@ -321,7 +321,9 @@ async fn cs16_end_to_end_with_fake_agents() {
     let client = Client::pair(&server).await;
     let sched = server.app.sched.clone().expect("scheduler");
     let report = sched.tick().await;
-    assert_eq!(report.swept, 1, "{report:?}");
+    // Opening the scheduler's store at restart already reconciled the crashed run to `interrupted`, so the
+    // first tick's lease sweep finds nothing left to mark.
+    assert_eq!(report.swept, 0, "{report:?}");
     assert!(report.runs.is_empty(), "the paused automation fires nothing");
     let runs = wait_for_state(&client, &manual_id, RunState::Interrupted).await;
     assert_eq!(runs["items"].as_array().map(Vec::len), Some(1), "{runs}");

@@ -141,16 +141,16 @@ async fn reconcile_marks_interrupted_and_deletes_nothing() {
     let second = world.service(true);
     let repairs = second.reconcile().expect("reconcile");
     assert_eq!(repairs.len(), 3);
-    assert!(repairs.contains(&RunRepair::MarkedInterrupted {
-        run: run_a.clone(),
-        task: present.clone(),
-        worktree_present: true
-    }));
-    assert!(repairs.contains(&RunRepair::MarkedInterrupted {
-        run: run_b,
-        task: missing.clone(),
-        worktree_present: false
-    }));
+    assert!(repairs.iter().any(|repair| matches!(
+        repair,
+        RunRepair::MarkedInterrupted { run, task, worktree_present: true, session: Some(_) }
+        if *run == run_a && *task == present
+    )));
+    assert!(repairs.iter().any(|repair| matches!(
+        repair,
+        RunRepair::MarkedInterrupted { run, task, worktree_present: false, session: Some(_) }
+        if *run == run_b && *task == missing
+    )));
     assert!(repairs.contains(&RunRepair::PathRefused { run: evil_run.id, task: evil }));
     let row_a = world.store.orch().task_run(&run_a).expect("read").expect("row");
     assert_eq!(row_a.outcome.as_deref(), Some("interrupted"));

@@ -47,7 +47,7 @@ fn expected(from: TaskState, event: TaskEvent) -> Option<TaskState> {
         (S::Running, E::Finished) => Some(S::Review),
         (S::Running, E::Failed) => Some(S::Failed),
         (S::Running, E::BudgetExceeded(_)) => Some(S::BudgetExceeded),
-        (S::Running, E::Halt) => Some(S::Halted),
+        (S::Running | S::NeedsInput, E::Halt) => Some(S::Halted),
         (S::Review, E::Approve) => Some(S::Approved),
         (S::Review, E::Reject) => Some(S::Rejected),
         (S::Draft | S::Queued | S::Running | S::NeedsInput | S::Review | S::Halted, E::Cancel) => {

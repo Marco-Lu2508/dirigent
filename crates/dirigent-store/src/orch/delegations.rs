@@ -161,20 +161,71 @@ impl OrchStore<'_> {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?))
             })
             .optional()?;
-        raw.map(|(parent, child, target_agent, state, created, ended, budget, ask, sandbox)| {
-            Ok(DelegationRow {
-                id: id.clone(),
-                parent: SessionId::new(parent),
-                child: child.map(SessionId::new),
-                target_agent,
-                state: serde_json::from_str(&state)?,
-                created_at_ms: created,
-                ended_at_ms: ended,
-                budget: serde_json::from_str(&budget)?,
-                ask: parse_snake(&ask)?,
-                sandbox: parse_snake(&sandbox)?,
-            })
-        })
-        .transpose()
+        raw.map(|fields| delegation_row(id.clone(), fields)).transpose()
     }
+
+    /// Every delegation that has not ended, oldest first. Used by the start-up reconciliation: rows a dead
+    /// process left `running` are ended there instead of staying open forever.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read or a stored value does not parse.
+    pub fn open_delegations(&self) -> Result<Vec<DelegationRow>, StoreError> {
+        type Fields = (String, Option<String>, String, String, i64, Option<i64>, String, String, String);
+        let conn = self.store.conn()?;
+        let mut stmt = conn.prepare_cached(
+            "SELECT id, parent_session_id, child_session_id, target_agent, state, created_at, ended_at, budget_json,
+                    ask, sandbox FROM delegations WHERE ended_at IS NULL ORDER BY created_at, id",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    (
+                        r.get::<_, String>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, i64>(5)?,
+                        r.get::<_, Option<i64>>(6)?,
+                        r.get::<_, String>(7)?,
+                        r.get::<_, String>(8)?,
+                        r.get::<_, String>(9)?,
+                    ),
+                ))
+            })?
+            .collect::<Result<Vec<(String, Fields)>, _>>()?;
+        rows.into_iter()
+            .map(|(id, fields)| delegation_row(DelegationId::new(id), fields))
+            .collect::<Result<Vec<_>, StoreError>>()
+    }
+}
+
+/// Builds a [`DelegationRow`] from its raw columns.
+fn delegation_row(
+    id: DelegationId,
+    (parent, child, target_agent, state, created, ended, budget, ask, sandbox): (
+        String,
+        Option<String>,
+        String,
+        String,
+        i64,
+        Option<i64>,
+        String,
+        String,
+        String,
+    ),
+) -> Result<DelegationRow, StoreError> {
+    Ok(DelegationRow {
+        id,
+        parent: SessionId::new(parent),
+        child: child.map(SessionId::new),
+        target_agent,
+        state: serde_json::from_str(&state)?,
+        created_at_ms: created,
+        ended_at_ms: ended,
+        budget: serde_json::from_str(&budget)?,
+        ask: parse_snake(&ask)?,
+        sandbox: parse_snake(&sandbox)?,
+    })
 }

@@ -17,6 +17,7 @@ use tokio::task::JoinHandle;
 use crate::SchedError;
 use crate::cron;
 use crate::crud::AutomationPage;
+use crate::delegation::HaltCheck;
 use crate::history::{Page, Run, list_runs};
 use crate::runner;
 use crate::source::PickupTick;
@@ -52,6 +53,7 @@ pub struct Scheduler {
     owner: String,
     lease: Duration,
     pickup: Option<Arc<dyn PickupTick>>,
+    halt: Mutex<Option<Arc<dyn HaltCheck>>>,
     running: Mutex<Option<Running>>,
 }
 
@@ -59,7 +61,9 @@ impl Scheduler {
     /// Opens the database at `db_path` (migrations applied) and builds a stopped facade.
     ///
     /// `owner` names this process in the run leases, `lease` is how long a run may run before it counts as
-    /// interrupted, and `drivers` are the agent drivers (the first one runs the fires).
+    /// interrupted (and the hard timeout of one fire), and `drivers` are the agent drivers a fire picks its
+    /// agent from (see [`runner`] on the binding). Opening the store reconciles runs a previous process left
+    /// `running` to `interrupted`.
     ///
     /// # Errors
     ///
@@ -78,6 +82,7 @@ impl Scheduler {
             owner: owner.into(),
             lease,
             pickup: None,
+            halt: Mutex::new(None),
             running: Mutex::new(None),
         })
     }
@@ -86,6 +91,20 @@ impl Scheduler {
     #[must_use]
     pub fn with_pickup(mut self, pickup: Arc<dyn PickupTick>) -> Self {
         self.pickup = Some(pickup);
+        self
+    }
+
+    /// Wires the global halt into every tick and `run_now`: while it is engaged, automations do not fire and a
+    /// fire in progress cancels its session. The server calls this once its halt exists (the halt is built after
+    /// the scheduler in the server's assembly order, hence a setter besides the builder form).
+    pub fn set_halt_check(&self, halt: Arc<dyn HaltCheck>) {
+        *self.halt.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(halt);
+    }
+
+    /// Builder form of [`Scheduler::set_halt_check`].
+    #[must_use]
+    pub fn with_halt_check(self, halt: Arc<dyn HaltCheck>) -> Self {
+        self.set_halt_check(halt);
         self
     }
 
@@ -213,8 +232,12 @@ impl Scheduler {
     fn runner(&self) -> runner::Scheduler {
         let runner =
             runner::Scheduler::new(self.store.clone(), self.drivers.clone(), self.owner.clone(), self.lease);
-        match &self.pickup {
+        let runner = match &self.pickup {
             Some(pickup) => runner.with_pickup(Arc::clone(pickup)),
+            None => runner,
+        };
+        match self.halt.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref() {
+            Some(halt) => runner.with_halt_check(Arc::clone(halt)),
             None => runner,
         }
     }

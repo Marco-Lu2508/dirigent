@@ -82,7 +82,7 @@ pub fn transition(from: TaskState, event: TaskEvent) -> Result<TaskState, OrchEr
         (S::Running, E::Finished) => S::Review,
         (S::Running, E::Failed) => S::Failed,
         (S::Running, E::BudgetExceeded(_)) => S::BudgetExceeded,
-        (S::Running, E::Halt) => S::Halted,
+        (S::Running | S::NeedsInput, E::Halt) => S::Halted,
         (S::Review, E::Approve) => S::Approved,
         (S::Review, E::Reject) => S::Rejected,
         (S::Draft | S::Queued | S::Running | S::NeedsInput | S::Review | S::Halted, E::Cancel) => {

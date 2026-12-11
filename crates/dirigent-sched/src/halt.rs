@@ -25,7 +25,7 @@ use std::time::Duration;
 
 use dirigent_drivers::ask::Clock;
 use dirigent_store::Store;
-use dirigent_store::orch::{AuditAction, task_state};
+use dirigent_store::orch::AuditAction;
 use dirigent_types::{Actor, OrchEvent, SessionId, TaskId, TaskState};
 use futures::StreamExt;
 use futures::stream;
@@ -35,7 +35,6 @@ use tokio::sync::{Mutex, broadcast};
 use crate::delegation::HaltCheck;
 use crate::error::OrchError;
 use crate::spawn::{SessionSpawner, SpawnError, StopReason};
-use crate::tasks::state::{TaskEvent, transition};
 
 /// Sessions stopped at the same time.
 pub const STOP_CONCURRENCY: usize = 16;
@@ -224,17 +223,24 @@ impl<S: SessionSpawner, C: Clock> Halt<S, C> {
         }
     }
 
-    /// Moves a running task to `halted` (state machine event `Halt`); `true` when it moved.
+    /// Moves a task to `halted` (state machine event `Halt`); `true` when it moved.
+    ///
+    /// The move is a compare-and-set from the state it was read in (`running` or `needs_input`): a watcher
+    /// that finished the task meanwhile (`review`) wins the race and the halt does not overwrite its result.
+    /// A `needs_input` task moves too — its session is stopped by the sweep either way, and `halted` keeps it
+    /// releasable (queued after the halt release) instead of stranded in `needs_input` over a dead session.
     fn move_task(&self, task: &TaskId) -> bool {
-        let Ok(Some(state)) = task_state(&self.store, task) else { return false };
-        let Ok(next) = transition(state, TaskEvent::Halt) else { return false };
-        match self.store.orch().set_task_state(task, next) {
-            Ok(()) => true,
-            Err(error) => {
-                tracing::warn!(task = task.as_str(), %error, "saving the task state failed");
-                false
+        for from in [TaskState::Running, TaskState::NeedsInput] {
+            match self.store.orch().swap_task_state(task, from, TaskState::Halted) {
+                Ok(true) => return true,
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::warn!(task = task.as_str(), %error, "saving the task state failed");
+                    return false;
+                }
             }
         }
+        false
     }
 }
 

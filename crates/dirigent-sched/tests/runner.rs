@@ -227,3 +227,222 @@ fn test4b_run_now_unknown_automation_is_not_found() {
     assert!(matches!(err, dirigent_sched::SchedError::NotFound(_)), "got {err:?}");
     assert_eq!(driver.starts(), 0);
 }
+
+/// A halt flag the test flips by hand.
+#[derive(Default)]
+struct FakeHalt(std::sync::atomic::AtomicBool);
+
+impl dirigent_sched::delegation::HaltCheck for FakeHalt {
+    fn is_engaged(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+fn scheduler_with_halt(f: &Fixture, driver: &Arc<FakeDriver>, halt: &Arc<FakeHalt>) -> Scheduler {
+    let drivers: Vec<Arc<dyn AgentDriver>> = vec![driver.clone()];
+    Scheduler::new(f.store.clone(), drivers, "test-owner", LEASE)
+        .with_halt_check(Arc::clone(halt) as Arc<dyn dirigent_sched::delegation::HaltCheck>)
+}
+
+/// Inserts an automation row whose stored agent binding is the given JSON.
+fn insert_automation_with_agent(path: &std::path::Path, id: &str, next: Option<i64>, agent_json: &str) {
+    raw(path)
+        .execute(
+            "INSERT INTO automations (id, name, prompt, agent_json, cwd, zone, cron, enabled, next_run_utc, \
+             last_run_utc, created_at, updated_at) VALUES (?1, 'n', 'say hello', ?2, '/tmp', ?3, ?4, 1, ?5, NULL, 0, 0)",
+            params![id, agent_json, ZONE, CRON, next],
+        )
+        .expect("insert automation");
+}
+
+/// Test 5 (P0-1): while the halt is engaged a tick claims and fires nothing, `run_now` is refused, and the
+/// due slot stays due — after the release the same tick fires it exactly once.
+#[test]
+fn test5_halt_blocks_tick_and_run_now_until_release() {
+    let f = fixture();
+    let t = at(0);
+    insert_automation(&f.path, "held", Some(millis(t)), true);
+    let driver = FakeDriver::new(Script::Reply);
+    let halt = Arc::new(FakeHalt::default());
+    halt.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    let sched = scheduler_with_halt(&f, &driver, &halt);
+
+    let rt = runtime();
+    let report = rt.block_on(sched.tick(t));
+    assert!(report.runs.is_empty(), "a halted tick fires nothing");
+    assert_eq!(driver.starts(), 0);
+    assert_eq!(next_run(&f.path, "held"), Some(millis(t)), "the halted slot was not claimed away");
+    let err = rt.block_on(sched.run_now("held")).expect_err("run_now under halt");
+    assert!(matches!(err, dirigent_sched::SchedError::Conflict(_)), "got {err:?}");
+
+    halt.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    let report = rt.block_on(sched.tick(t));
+    assert_eq!(report.runs.len(), 1, "after the release the due automation fires");
+    let _outcome = finish(&rt, report.runs.into_iter().next().expect("one run"));
+    assert_eq!(driver.starts(), 1);
+}
+
+/// Test 6 (P0-2): the stored agent binding selects the driver — the fire runs on the bound agent, not on
+/// the first driver. The binding is the historic `agent_json` shape used by the stored `AgentBinding`.
+#[test]
+fn test6_fire_uses_bound_agent_not_first_driver() {
+    let f = fixture();
+    let t = at(0);
+    insert_automation_with_agent(&f.path, "bound", Some(millis(t)), "{\"agent_session_id\":\"agent-b\"}");
+    insert_automation_with_agent(&f.path, "unbound", Some(millis(t)), "{}");
+    let driver_a = FakeDriver::named("agent-a", Script::Reply);
+    let driver_b = FakeDriver::named("agent-b", Script::Reply);
+    let drivers: Vec<Arc<dyn AgentDriver>> = vec![driver_a.clone(), driver_b.clone()];
+    let sched = Scheduler::new(f.store.clone(), drivers, "test-owner", LEASE);
+
+    let rt = runtime();
+    let report = rt.block_on(sched.tick(t));
+    assert_eq!(report.runs.len(), 2, "both automations fire");
+    let mut run_ids = Vec::new();
+    for task in report.runs {
+        run_ids.push(task.run_id.clone());
+        let _ = finish(&rt, task);
+    }
+    assert_eq!(driver_b.starts(), 1, "the bound fire ran on agent-b");
+    assert_eq!(driver_a.starts(), 1, "the unbound fire fell back to the first driver");
+    // The session id of each fire is persisted on its run row.
+    for run_id in &run_ids {
+        let session: Option<String> = raw(&f.path)
+            .query_row("SELECT session_id FROM sched_runs WHERE id = ?1", [run_id], |row| row.get(0))
+            .expect("session_id");
+        assert_eq!(session.as_deref(), Some(SESSION_ID), "run {run_id} persisted its session id");
+    }
+}
+
+/// Test 7 (P0-2): overlap protection — while a fire runs, neither the next tick nor `run_now` starts a
+/// second one for the same automation, and the lease sweep does not declare the live fire interrupted.
+#[test]
+fn test7_overlap_skips_second_fire_and_sweep_while_running() {
+    let f = fixture();
+    let t = at(0);
+    insert_automation(&f.path, "ov", Some(millis(t)), true);
+    let driver = FakeDriver::new(Script::Hang);
+    let sched = scheduler(&f, &driver);
+
+    let rt = runtime();
+    let report = rt.block_on(sched.tick(t));
+    assert_eq!(report.runs.len(), 1);
+    let task = report.runs.into_iter().next().expect("one run");
+    let run_id = task.run_id.clone();
+    wait_started(&rt, &driver);
+
+    // Make the automation due again (as the next slot would be): the claim must still see the running fire.
+    raw(&f.path)
+        .execute("UPDATE automations SET next_run_utc = ?1 WHERE id = 'ov'", [millis(t)])
+        .expect("rewind next_run_utc");
+    // The next slot is due and the lease has expired by then, but the fire is still executing here:
+    // no second fire, and the sweep leaves the live run alone.
+    let again = rt.block_on(sched.tick(at(120)));
+    assert!(again.runs.is_empty(), "no overlapping fire while the first runs: {:?}", again.errors);
+    assert_eq!(again.swept, 0, "a live fire is not swept to interrupted");
+    assert_eq!(driver.starts(), 1);
+    assert_eq!(run_row(&f.path, &run_id).0, "running");
+
+    let err = rt.block_on(sched.run_now("ov")).expect_err("run_now during a running fire");
+    assert!(matches!(err, dirigent_sched::SchedError::Conflict(_)), "got {err:?}");
+    assert_eq!(driver.starts(), 1);
+    task.handle.abort();
+}
+
+/// Test 8 (P0-2): a fire whose turn never ends is cancelled at the lease instead of running forever; the
+/// outcome is interrupted and the row says so.
+#[test]
+fn test8_timeout_cancels_the_session() {
+    let f = fixture();
+    let t = at(0);
+    insert_automation(&f.path, "slow", Some(millis(t)), true);
+    let driver = FakeDriver::new(Script::Hang);
+    let sched =
+        Scheduler::new(f.store.clone(), vec![driver.clone()], "test-owner", Duration::from_millis(300));
+
+    let rt = runtime();
+    let report = rt.block_on(sched.tick(t));
+    let task = report.runs.into_iter().next().expect("one run");
+    let run_id = task.run_id.clone();
+    let outcome = finish(&rt, task);
+    assert_eq!(outcome.state, RunState::Interrupted);
+    assert!(outcome.error.as_deref().unwrap_or_default().contains("timeout"), "got {:?}", outcome.error);
+    assert!(driver.cancels() >= 1, "the session was cancelled");
+    assert!(driver.closes() >= 1, "the session was closed");
+    assert_eq!(run_row(&f.path, &run_id).0, "interrupted");
+}
+
+/// Test 9 (P0-3): only `EndTurn` is a success. `MaxTokens` is a failure, `Cancelled` is interrupted.
+#[test]
+fn test9_turn_stop_reasons_are_honest() {
+    for (script, expected) in [
+        (Script::End(dirigent_types::StopReason::MaxTokens), RunState::Failed),
+        (Script::End(dirigent_types::StopReason::Refusal), RunState::Failed),
+        (Script::End(dirigent_types::StopReason::Cancelled), RunState::Interrupted),
+    ] {
+        let f = fixture();
+        let t = at(0);
+        insert_automation(&f.path, "honest", Some(millis(t)), true);
+        let driver = FakeDriver::new(script);
+        let sched = scheduler(&f, &driver);
+        let rt = runtime();
+        let report = rt.block_on(sched.tick(t));
+        let task = report.runs.into_iter().next().expect("one run");
+        let run_id = task.run_id.clone();
+        let outcome = finish(&rt, task);
+        assert_eq!(outcome.state, expected, "outcome for {expected:?}");
+        let (state, error) = run_row(&f.path, &run_id);
+        assert_eq!(
+            state,
+            match expected {
+                RunState::Failed => "failed",
+                _ => "interrupted",
+            }
+        );
+        assert!(error.is_some(), "the non-success carries its reason");
+    }
+}
+
+/// Test 10 (P0-1): engaging the halt mid-fire cancels the running fire's session.
+#[test]
+fn test10_halt_mid_fire_cancels_the_session() {
+    let f = fixture();
+    let t = at(0);
+    insert_automation(&f.path, "mid", Some(millis(t)), true);
+    let driver = FakeDriver::new(Script::Hang);
+    let halt = Arc::new(FakeHalt::default());
+    let sched = scheduler_with_halt(&f, &driver, &halt);
+
+    let rt = runtime();
+    let report = rt.block_on(sched.tick(t));
+    let task = report.runs.into_iter().next().expect("one run");
+    let run_id = task.run_id.clone();
+    wait_started(&rt, &driver);
+    halt.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    let outcome = finish(&rt, task);
+    assert_eq!(outcome.state, RunState::Interrupted);
+    assert!(driver.cancels() >= 1, "the halt cancelled the session");
+    assert_eq!(run_row(&f.path, &run_id).0, "interrupted");
+}
+
+/// Test 11 (P0-2, catch-up): after long downtime exactly one fire is replayed for the missed slots and
+/// `next_run_utc` lands on the first occurrence after now — no replay storm.
+#[test]
+fn test11_catch_up_coalesces_to_one_fire() {
+    let f = fixture();
+    let t = at(0);
+    insert_automation(&f.path, "down", Some(millis(t)), true);
+    let driver = FakeDriver::new(Script::Reply);
+    let sched = scheduler(&f, &driver);
+
+    let later = t + chrono::Duration::days(3);
+    let rt = runtime();
+    let report = rt.block_on(sched.tick(later));
+    assert_eq!(report.runs.len(), 1, "one coalesced catch-up fire, got {}", report.runs.len());
+    let _ = finish(&rt, report.runs.into_iter().next().expect("one run"));
+    let zone: Tz = ZONE.parse().expect("zone");
+    let expected = next_after(&parse(CRON).expect("cron"), later, zone).expect("occurrence");
+    assert_eq!(next_run(&f.path, "down"), Some(millis(expected)), "next run is the first slot after now");
+    let again = rt.block_on(sched.tick(later));
+    assert!(again.runs.is_empty(), "a second tick at the same instant fires nothing more");
+}

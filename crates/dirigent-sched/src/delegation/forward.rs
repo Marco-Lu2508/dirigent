@@ -7,12 +7,13 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use dirigent_drivers::ask::Clock;
 use dirigent_redact::{SecretSet, redact_text};
 use dirigent_types::{
-    DelegationId, DelegationProgress, OrchEvent, SessionEventKind, SessionState, StopReason as TurnStop,
-    TranscriptItem,
+    AskPolicy, DelegationId, DelegationProgress, OrchEvent, QuestionResolution, SessionEventKind, SessionId,
+    SessionState, StopReason as TurnStop, TaskBudget, TranscriptItem,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -69,6 +70,10 @@ pub(super) struct Tracker {
     pub turns: u32,
     pub excerpt: Option<String>,
     pub updated_at_ms: i64,
+    /// Clock reading when the child started; the runtime budget is measured from here.
+    started_ms: i64,
+    /// Highest cumulative cost the child reported (`UsageUpdated`), in micro-units.
+    cost_micro: u64,
     message: Option<dirigent_types::MessageId>,
     buffer: String,
     last_stop: Option<TurnStop>,
@@ -81,6 +86,8 @@ impl Tracker {
             turns: 0,
             excerpt: None,
             updated_at_ms: now_ms,
+            started_ms: now_ms,
+            cost_micro: 0,
             message: None,
             buffer: String::new(),
             last_stop: None,
@@ -106,7 +113,7 @@ impl Tracker {
         Some(Terminal { outcome, reason, stop_child: false })
     }
 
-    pub(super) fn fold(&mut self, kind: SessionEventKind, max_turns: u32) -> Fold {
+    pub(super) fn fold(&mut self, kind: SessionEventKind, budget: &TaskBudget, now_ms: i64) -> Fold {
         match kind {
             SessionEventKind::StateChanged(state) => {
                 self.status = state.clone();
@@ -120,13 +127,41 @@ impl Tracker {
             SessionEventKind::TurnEnded { stop_reason } => {
                 self.turns = self.turns.saturating_add(1);
                 self.last_stop = Some(stop_reason);
-                if self.turns > max_turns {
-                    let reason = Some(format!("turn limit of {max_turns} exceeded"));
+                if self.turns > budget.max_turns {
+                    let reason = Some(format!("turn limit of {} exceeded", budget.max_turns));
                     return Fold::Terminal(Terminal {
                         outcome: DelegationOutcome::BudgetExceeded,
                         reason,
                         stop_child: true,
                     });
+                }
+                if runtime_exceeded(self.started_ms, now_ms, budget) {
+                    let reason = Some(format!("runtime limit of {}s exceeded", budget.max_runtime_secs));
+                    return Fold::Terminal(Terminal {
+                        outcome: DelegationOutcome::BudgetExceeded,
+                        reason,
+                        stop_child: true,
+                    });
+                }
+                Fold::Progress
+            }
+            SessionEventKind::UsageUpdated(usage) => {
+                // The reported cost is cumulative for the session; the limit is a ceiling on it, so the run
+                // is only stopped once the reported cumulative cost passes the limit. Token counts have no
+                // budget dimension of their own (`TaskBudget` carries none) and are not compared.
+                if let Some(cost) = usage.cost {
+                    let cumulative = u64::try_from(cost.amount_micros).unwrap_or(0);
+                    self.cost_micro = self.cost_micro.max(cumulative);
+                    if let Some(limit) = budget.max_cost_micro
+                        && self.cost_micro > limit
+                    {
+                        let reason = Some(format!("cost limit of {limit} exceeded"));
+                        return Fold::Terminal(Terminal {
+                            outcome: DelegationOutcome::BudgetExceeded,
+                            reason,
+                            stop_child: true,
+                        });
+                    }
                 }
                 Fold::Progress
             }
@@ -175,6 +210,15 @@ fn failed(reason: &str) -> Fold {
     })
 }
 
+/// Whether the runtime budget is used up at `now_ms` (reached counts as exceeded, as in the ledger).
+fn runtime_exceeded(started_ms: i64, now_ms: i64, budget: &TaskBudget) -> bool {
+    if budget.max_runtime_secs == 0 {
+        return false;
+    }
+    let limit_ms = i64::try_from(budget.max_runtime_secs).unwrap_or(i64::MAX).saturating_mul(1_000);
+    now_ms.saturating_sub(started_ms) >= limit_ms
+}
+
 /// What `apply` decided.
 pub(super) enum Step {
     Continue,
@@ -190,8 +234,9 @@ impl<S: SessionSpawner, C: Clock> Inner<S, C> {
         let mut registry = self.lock();
         let Some(entry) = registry.get_mut(id) else { return Step::Gone };
         let now = self.clock.now_ms();
+        let budget = entry.budget;
         let fold = match kind {
-            Some(kind) => entry.tracker.fold(kind, entry.budget.max_turns),
+            Some(kind) => entry.tracker.fold(kind, &budget, now),
             None => failed("child event stream closed"),
         };
         if matches!(fold, Fold::Ignore) {
@@ -207,9 +252,34 @@ impl<S: SessionSpawner, C: Clock> Inner<S, C> {
             None => Step::Gone,
         }
     }
+
+    /// Ends a delegation whose runtime budget expired while its turn was still running (the forwarder timer).
+    /// Never awaits.
+    pub(super) fn expire(&self, id: &DelegationId) -> Step {
+        let mut registry = self.lock();
+        let Some(entry) = registry.remove(id) else { return Step::Gone };
+        let terminal = Terminal {
+            outcome: DelegationOutcome::BudgetExceeded,
+            reason: Some(format!("runtime limit of {}s exceeded", entry.budget.max_runtime_secs)),
+            stop_child: true,
+        };
+        Step::End(Box::new(Ended::from_terminal(id, entry, terminal)))
+    }
+
+    /// The child, ask policy and budget of a registered delegation, for the forwarder's own gates.
+    pub(super) fn entry_info(&self, id: &DelegationId) -> Option<(SessionId, AskPolicy, TaskBudget)> {
+        let registry = self.lock();
+        registry.get(id).map(|entry| (entry.child.clone(), entry.ask, entry.budget))
+    }
 }
 
 /// The forwarder task of one delegation. See the module documentation for when it ends.
+///
+/// Two server-side gates live here because the ask policy and the budget never reach the driver's session
+/// (there is no such control; see the server spawner): a child question under `AskPolicy::FailClosed` is
+/// answered `Declined` at once through the spawner, and the runtime budget is a wall-clock timer that ends
+/// the delegation (stopping the child) even while a turn never finishes. `AskUser` keeps the driver's own
+/// dialog behaviour; `AutoDefault` is not wired to a configured default and also stays with the driver.
 pub(super) async fn run<S: SessionSpawner, C: Clock>(
     inner: Arc<Inner<S, C>>,
     id: DelegationId,
@@ -217,12 +287,40 @@ pub(super) async fn run<S: SessionSpawner, C: Clock>(
     mut cancel: oneshot::Receiver<()>,
     _live: LiveGuard,
 ) {
+    let runtime = inner.entry_info(&id).map_or(0, |(_, _, budget)| budget.max_runtime_secs);
+    let timer = async move {
+        match runtime {
+            0 => std::future::pending::<()>().await,
+            secs => tokio::time::sleep(Duration::from_secs(secs)).await,
+        }
+    };
+    tokio::pin!(timer);
     loop {
         let next = tokio::select! {
             biased;
+            () = &mut timer => {
+                if let Step::End(ended) = inner.expire(&id)
+                    && let Err(error) = inner.conclude(*ended).await
+                {
+                    tracing::warn!(delegation = id.as_str(), %error, "stopping the child of a runtime-expired delegation failed");
+                }
+                return;
+            }
             _ = &mut cancel => return,
             next = events.recv() => next,
         };
+        // FailClosed gate: the child must not wait for a human nobody asks. Answer before folding.
+        if let Some(SessionEventKind::ItemAdded(TranscriptItem::Question(request))) = &next
+            && let Some((child, AskPolicy::FailClosed, _)) = inner.entry_info(&id)
+            && let Err(error) =
+                inner.spawner.answer(child, request.id.clone(), QuestionResolution::Declined).await
+        {
+            tracing::warn!(
+                delegation = id.as_str(),
+                code = error.code(),
+                "answering a child question fail-closed failed"
+            );
+        }
         match inner.apply(&id, next) {
             Step::Continue => {}
             Step::Gone => return,

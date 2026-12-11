@@ -171,6 +171,7 @@ impl<G: GitPort, S: SessionSpawner, C: Clock> TaskService<G, S, C> {
             session,
             worktree,
             base_commit: base_commit.to_owned(),
+            budget: row.budget,
         };
         let mut watchers = lock(&inner.watchers);
         let handle: JoinHandle<()> = tokio::spawn(watch(Arc::clone(inner), ctx, events));

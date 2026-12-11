@@ -12,6 +12,9 @@ use super::wire::BrowserWire;
 /// Notice shown when a frame is dropped for its size.
 pub const FRAME_TOO_LARGE: &str = "A page frame was too large to show and was dropped.";
 
+/// Fallback text when the server reported no browser but named no reason.
+pub const UNAVAILABLE: &str = "The browser is not available on this server.";
+
 /// Notice shown when the server refused a navigation of the page.
 pub const BLOCKED: &str = "A page address was refused by the host allow-list.";
 
@@ -37,6 +40,9 @@ pub struct AnnotationChip {
 pub struct BrowserState {
     /// The browser session of this client, from the bootstrap. Empty when the server has no browser service.
     pub own: String,
+    /// Why the server has no browser service, from the bootstrap. `Some` forces the unavailable pane even if a
+    /// session string arrived: the server's word wins over stale fields.
+    pub unavailable_reason: Option<String>,
     /// The tabs of the session, in the order the server opened them.
     pub tabs: Vec<TabId>,
     /// The tab shown. One tab at a time.
@@ -60,10 +66,16 @@ impl BrowserState {
         self.own.push_str(session);
     }
 
-    /// Whether the server has a browser service for this client.
+    /// Whether the server has a browser service for this client. A reported unavailable reason always wins,
+    /// so a server without a wired-in browser shows the unavailable pane instead of dead controls.
     #[must_use]
     pub fn available(&self) -> bool {
-        !self.own.is_empty()
+        self.unavailable_reason.is_none() && !self.own.is_empty()
+    }
+
+    /// Sets the server-reported reason for having no browser service (`None` when one is wired in).
+    pub fn set_unavailable_reason(&mut self, reason: Option<String>) {
+        self.unavailable_reason = reason;
     }
 
     /// Whether the user has taken over the browser, as the server confirmed it.

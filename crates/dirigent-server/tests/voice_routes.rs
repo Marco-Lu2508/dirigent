@@ -78,4 +78,22 @@ async fn status_lists_providers_in_order() {
     assert_eq!(ids, ["local", "openai", "groq", "deepgram"]);
     assert_eq!(body["providers"][1]["available"], false);
     assert_eq!(body["providers"][1]["reason"], "no_key");
+    // Local must not claim availability while no whisper backend is linked in this build.
+    assert_eq!(body["providers"][0]["available"], false);
+    assert_eq!(body["providers"][0]["reason"], "unsupported");
+}
+
+// Privacy: with the default (explicit) Local choice and a stored OpenAI key, dictation is refused
+// locally with 422 — the recording never falls back to the remote provider. (The production route
+// would answer 502 after a real remote attempt; 422 with the local message proves no fallback ran.)
+#[tokio::test]
+async fn local_choice_with_a_keyed_remote_is_refused_without_fallback() {
+    let server = TestServer::start().await;
+    let client = Client::pair(&server).await;
+    let secrets = server.app.forge.secrets().expect("secrets");
+    secrets.put("voice", "openai", b"fixture-key").expect("store key");
+    let (status, body) = post_audio(&client, "audio/wav", b"RIFF synthetic").await;
+    assert_eq!(status, 422, "{body}");
+    let message = body["message"].as_str().unwrap_or_default();
+    assert!(message.contains("local"), "honest local refusal expected, got: {message}");
 }

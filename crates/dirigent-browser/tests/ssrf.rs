@@ -20,7 +20,7 @@ fn v6(s: &str) -> IpAddr {
 }
 
 fn open_policy() -> UrlPolicy {
-    UrlPolicy::default()
+    UrlPolicy::new(vec![HostRule::parse("example.com").expect("rule")])
 }
 
 fn public() -> IpAddr {
@@ -192,5 +192,46 @@ fn t5_empty_resolution_is_no_address() {
 fn order_scheme_and_userinfo_before_addresses() {
     let p = open_policy();
     assert_eq!(check_url(&url("file:///x"), &p, &[]), Err(BlockReason::Scheme));
-    assert_eq!(check_url(&url("https://u:p@example.com"), &p, &[]), Err(BlockReason::Userinfo));
+    assert_eq!(check_url(&url("https://u:***@example.com"), &p, &[]), Err(BlockReason::Userinfo));
+}
+
+/// Test 6: the allow list is enforced — an empty list allows no host, and a host no rule matches is refused
+/// even when it resolves to a public address.
+#[test]
+fn t6_allow_list_is_enforced() {
+    let empty = UrlPolicy::default();
+    assert_eq!(
+        check_url(&url("https://example.com/"), &empty, &[public()]),
+        Err(BlockReason::HostNotAllowed)
+    );
+    let p = open_policy();
+    assert_eq!(
+        check_url(&url("https://other.example.net/"), &p, &[public()]),
+        Err(BlockReason::HostNotAllowed)
+    );
+    assert_eq!(check_url(&url("https://example.com/"), &p, &[public()]), Ok(()));
+    let wild = UrlPolicy::new(vec![HostRule::parse("*.example.com").unwrap()]);
+    assert_eq!(check_url(&url("https://a.example.com/"), &wild, &[public()]), Ok(()));
+    assert_eq!(check_url(&url("https://example.com/"), &wild, &[public()]), Err(BlockReason::HostNotAllowed));
+}
+
+/// Test 6 (IP literals): a public IP literal is refused unless a rule names that literal exactly, and a
+/// listed private literal is still refused by the address check.
+#[test]
+fn t6_ip_literal_needs_an_exact_rule() {
+    let u = url("http://93.184.216.34/");
+    assert_eq!(check_url(&u, &UrlPolicy::default(), &[public()]), Err(BlockReason::HostNotAllowed));
+    assert_eq!(check_url(&u, &open_policy(), &[public()]), Err(BlockReason::HostNotAllowed));
+    let listed = UrlPolicy::new(vec![HostRule::parse("93.184.216.34").unwrap()]);
+    assert_eq!(check_url(&u, &listed, &[public()]), Ok(()));
+    let private_listed = UrlPolicy::new(vec![HostRule::parse("10.0.0.5").unwrap()]);
+    assert_eq!(
+        check_url(&url("http://10.0.0.5/"), &private_listed, &[v4(10, 0, 0, 5)]),
+        Err(BlockReason::PrivateAddress(v4(10, 0, 0, 5)))
+    );
+    let v6_literal = url("http://[2606:4700::1111]/");
+    assert_eq!(
+        check_url(&v6_literal, &open_policy(), &[v6("2606:4700::1111")]),
+        Err(BlockReason::HostNotAllowed)
+    );
 }

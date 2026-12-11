@@ -19,9 +19,7 @@ use dirigent_voice::local::LocalTranscriber;
 use dirigent_voice::model::{model_path, model_present};
 use dirigent_voice::openai::OpenAi;
 use dirigent_voice::remote::ApiKey;
-use dirigent_voice::{
-    AudioInput, AudioMime, Opts, Transcriber, VoiceError, default_provider, local_compiled,
-};
+use dirigent_voice::{AudioInput, AudioMime, Opts, Transcriber, VoiceError, local_compiled};
 
 use crate::app::AppState;
 use crate::error::HttpError;
@@ -60,7 +58,7 @@ async fn transcribe_inner(state: &AppState, multipart: &mut Multipart) -> Result
     let voice = &settings.voice;
     let keyed = keyed_providers(state);
     let local_ready = local_ready(state, &voice.local_model);
-    let provider = default_provider(voice, &keyed, local_ready).map_err(|err| voice_refusal(&err))?;
+    let provider = select_provider(voice.provider, &keyed, local_ready).map_err(|err| voice_refusal(&err))?;
     let transcriber: Box<dyn Transcriber> = match provider {
         VoiceProvider::Local => {
             let path =
@@ -109,7 +107,9 @@ async fn read_audio(multipart: &mut Multipart) -> Result<AudioInput, Response> {
 /// `GET /api/v1/voice/status`: whether each provider can run now, with a stable reason when it cannot.
 pub async fn status(State(state): State<AppState>) -> Json<VoiceStatus> {
     let settings = state.settings.get();
-    let local_reason = if !local_compiled() {
+    let local_reason = if !local_backend_linked() {
+        Some("unsupported")
+    } else if !local_compiled() {
         Some("not_compiled")
     } else if !local_ready(&state, &settings.voice.local_model) {
         Some("model_missing")
@@ -151,9 +151,49 @@ fn provider_status(id: VoiceProvider, reason: Option<&str>) -> VoiceProviderStat
     VoiceProviderStatus { id, available: reason.is_none(), reason: reason.map(str::to_owned) }
 }
 
-/// True when the named local model file is on disk.
+/// True when local inference can actually run in this build. The `voice-local` feature currently links no
+/// whisper binding: `dirigent_voice::local::infer` answers `Unsupported` in both cfgs (with and without the
+/// feature). Feature flag plus a model file on disk therefore must never report Local as available; this
+/// flips to `true` only together with a real binding in `dirigent-voice`.
+fn local_backend_linked() -> bool {
+    false
+}
+
+/// True when the named local model can run now: a linked backend, the feature compiled, and the model file
+/// on disk.
 fn local_ready(state: &AppState, model: &str) -> bool {
-    local_compiled() && model_present(&state.config.data_dir, model)
+    local_backend_linked() && local_compiled() && model_present(&state.config.data_dir, model)
+}
+
+/// Chooses the provider of one dictation request — strictly the explicitly chosen one, never a fallback.
+///
+/// The settings picker is a binding choice, not a hint: `Local` runs only locally and is refused honestly
+/// when local cannot run (microphone audio is never sent to a remote provider the user did not pick). A
+/// chosen remote provider runs only when it is explicitly configured (a key is stored for exactly it);
+/// another provider's key never substitutes silently.
+///
+/// # Errors
+///
+/// [`VoiceError::Unsupported`] when `Local` is chosen but cannot run now; [`VoiceError::NoKey`] when the
+/// chosen remote provider has no key stored.
+fn select_provider(
+    chosen: VoiceProvider,
+    keyed: &[VoiceProvider],
+    local_ready: bool,
+) -> Result<VoiceProvider, VoiceError> {
+    match chosen {
+        VoiceProvider::Local => {
+            if local_ready {
+                Ok(VoiceProvider::Local)
+            } else {
+                Err(VoiceError::Unsupported(
+                    "local dictation is chosen but no local model can run in this build",
+                ))
+            }
+        }
+        remote if keyed.contains(&remote) => Ok(remote),
+        _ => Err(VoiceError::NoKey),
+    }
 }
 
 /// The remote providers that have a key stored, in `VoiceProvider` order. A store that cannot be read counts as no key.
@@ -207,4 +247,43 @@ fn voice_refusal(err: &VoiceError) -> Response {
         _ => ErrorCode::Unsupported,
     };
     HttpError::new(code, err.to_string()).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // An explicit Local choice with a keyed remote present must refuse, never fall back to remote:
+    // selection fails before any transcriber exists, so the remote fixture would see zero hits.
+    #[test]
+    fn local_choice_never_falls_back_to_a_keyed_remote() {
+        let keyed = [VoiceProvider::OpenAi, VoiceProvider::Groq];
+        assert!(matches!(
+            select_provider(VoiceProvider::Local, &keyed, false),
+            Err(VoiceError::Unsupported(_))
+        ));
+        assert_eq!(select_provider(VoiceProvider::Local, &keyed, true), Ok(VoiceProvider::Local));
+    }
+
+    // A chosen remote runs only when exactly it is keyed; another provider's key never substitutes.
+    #[test]
+    fn remote_choice_needs_its_own_key() {
+        assert_eq!(
+            select_provider(VoiceProvider::Groq, &[VoiceProvider::Groq], false),
+            Ok(VoiceProvider::Groq)
+        );
+        assert_eq!(
+            select_provider(VoiceProvider::Groq, &[VoiceProvider::OpenAi], false),
+            Err(VoiceError::NoKey),
+            "a different provider's key must not silently take the dictation"
+        );
+        assert_eq!(select_provider(VoiceProvider::OpenAi, &[], false), Err(VoiceError::NoKey));
+    }
+
+    // Local honesty: with no linked whisper binding the status must not report Local available, whatever
+    // the feature flag or model file say. `local_backend_linked` is the single gate for that claim.
+    #[test]
+    fn local_is_not_reported_available_without_a_backend() {
+        assert!(!local_backend_linked(), "no whisper binding is linked yet (see local_backend_linked)");
+    }
 }

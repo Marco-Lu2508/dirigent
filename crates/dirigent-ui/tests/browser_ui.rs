@@ -17,7 +17,7 @@ mod wire;
 
 use dirigent_types::{BrowserAction, BrowserEvent, BrowserFrame, Rect, SessionId, TabId};
 use logic::{MAX_FRAME_BYTES, Pacer, Takeover, Throttle, decide, decoded_len, scale_cursor};
-use state::{BrowserState, FRAME_TOO_LARGE};
+use state::{BrowserState, FRAME_TOO_LARGE, UNAVAILABLE};
 
 fn frame(tab: &str, b64: String) -> BrowserFrame {
     BrowserFrame { tab: TabId::new(tab), seq: 1, width: 10, height: 10, jpeg_base64: b64, cursor: None }
@@ -154,4 +154,19 @@ fn share_status_is_fixed_text_with_the_count() {
     assert_eq!(logic::share_status(0), "Page shared. No console errors.");
     assert_eq!(logic::share_status(1), "Page shared. 1 console error.");
     assert_eq!(logic::share_status(3), "Page shared. 3 console errors.");
+}
+
+/// Honest availability: a server-reported unavailable reason hides the controls even when a stale session
+/// string is present, and clearing it with a session makes the pane available again.
+#[test]
+fn unavailable_reason_wins_over_a_session_string() {
+    let mut s = BrowserState::default();
+    assert!(!s.available());
+    s.set_own("own");
+    assert!(s.available());
+    s.set_unavailable_reason(Some("no headless browser configured".to_owned()));
+    assert!(!s.available(), "the reported reason must win over the stale session");
+    assert_eq!(UNAVAILABLE, "The browser is not available on this server.");
+    s.set_unavailable_reason(None);
+    assert!(s.available());
 }

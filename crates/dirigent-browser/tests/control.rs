@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use dirigent_browser::ssrf::UrlPolicy;
+use dirigent_browser::ssrf::{HostRule, UrlPolicy};
 use dirigent_browser::testkit::{FakeCdp, Reply};
 use dirigent_browser::{BrowserError, BrowserService};
 use dirigent_types::{BrowserAction, BrowserEvent, BrowserFrame, SessionId, TabId};
@@ -55,7 +55,13 @@ fn fake() -> FakeCdp {
 }
 
 async fn service(fake: &FakeCdp) -> BrowserService {
-    BrowserService::connect_to(&fake.url(), UrlPolicy::default(), 4).await.expect("connect")
+    BrowserService::connect_to(
+        &fake.url(),
+        UrlPolicy::new(vec![HostRule::parse("93.184.216.34").expect("ip rule")]),
+        4,
+    )
+    .await
+    .expect("connect")
 }
 
 fn owner() -> SessionId {

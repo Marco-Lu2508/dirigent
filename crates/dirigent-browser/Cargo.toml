@@ -24,6 +24,7 @@ tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "
 tokio-tungstenite.workspace = true
 tracing.workspace = true
 rustix.workspace = true
+reqwest = { workspace = true, features = ["rustls"] }
 
 [dev-dependencies]
 # Self dev-dependency: the integration tests of this crate use the test kit.

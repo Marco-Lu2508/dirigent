@@ -424,6 +424,7 @@ fn string_field(value: &Value, key: &str) -> Result<String, BrowserError> {
 fn reason_text(reason: BlockReason) -> String {
     match reason {
         BlockReason::Scheme => "scheme is not http or https",
+        BlockReason::HostNotAllowed => "host is not on the allow list",
         BlockReason::PrivateAddress(_) => "address is in a blocked range",
         BlockReason::NoAddress => "host did not resolve",
         BlockReason::Userinfo => "URL carries credentials",

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use dirigent_browser::BrowserService;
-use dirigent_browser::ssrf::UrlPolicy;
+use dirigent_browser::ssrf::{HostRule, UrlPolicy};
 use dirigent_browser::testkit::{FakeCdp, Reply};
 use dirigent_protocol::{CSRF_HEADER, routes};
 use dirigent_server::app::{AppState, build_app};
@@ -181,8 +181,15 @@ fn frame_event(n: u64) -> Value {
 #[tokio::test]
 async fn owner_gets_frames_and_other_session_gets_none() {
     let fake = fake();
-    let browser =
-        Arc::new(BrowserService::connect_to(&fake.url(), UrlPolicy::default(), 4).await.expect("connect"));
+    let browser = Arc::new(
+        BrowserService::connect_to(
+            &fake.url(),
+            UrlPolicy::new(vec![HostRule::parse("93.184.216.34").expect("ip rule")]),
+            4,
+        )
+        .await
+        .expect("connect"),
+    );
     let (base, _dir) = start(Some(browser)).await;
     let owner = pair(&base).await;
     let other = pair(&base).await;
@@ -217,8 +224,15 @@ async fn owner_gets_frames_and_other_session_gets_none() {
 #[tokio::test]
 async fn unpaired_client_cannot_connect_or_subscribe() {
     let fake = fake();
-    let browser =
-        Arc::new(BrowserService::connect_to(&fake.url(), UrlPolicy::default(), 4).await.expect("connect"));
+    let browser = Arc::new(
+        BrowserService::connect_to(
+            &fake.url(),
+            UrlPolicy::new(vec![HostRule::parse("93.184.216.34").expect("ip rule")]),
+            4,
+        )
+        .await
+        .expect("connect"),
+    );
     let (base, _dir) = start(Some(browser)).await;
     let url = format!("{}{}", base.replacen("http", "ws", 1), routes::EVENTS);
     let request = url.into_client_request().expect("request");

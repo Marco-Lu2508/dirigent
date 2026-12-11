@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use dirigent_browser::BrowserService;
-use dirigent_browser::ssrf::UrlPolicy;
+use dirigent_browser::ssrf::{HostRule, UrlPolicy};
 use dirigent_browser::testkit::{FakeCdp, Reply};
 use dirigent_protocol::{CSRF_HEADER, routes};
 use dirigent_server::app::{AppState, build_app};
@@ -61,7 +61,13 @@ async fn start(fake: &FakeCdp) -> (Rig, String) {
     ensure_access_token(&store, &config).expect("token");
     let driver = MockDriver::new("mock", true);
     let prompts = driver.prompts();
-    let browser = BrowserService::connect_to(&fake.url(), UrlPolicy::default(), 4).await.expect("connect");
+    let browser = BrowserService::connect_to(
+        &fake.url(),
+        UrlPolicy::new(vec![HostRule::parse("93.184.216.34").expect("ip rule")]),
+        4,
+    )
+    .await
+    .expect("connect");
     let state = AppState::new_with_browser(config, store, vec![driver.arc()], Some(Arc::new(browser)));
     let router = build_app(state);
     let listener = tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await.expect("bind");

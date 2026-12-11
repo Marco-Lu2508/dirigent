@@ -223,21 +223,24 @@ fn profile_view(profile: &ProfileInfo) -> AgentProfile {
 }
 
 /// Whether `hermes --version` runs and succeeds on the instance's transport.
+///
+/// The probe runs with a cleared environment: the minimal base (`PATH`, `HOME`, `TMPDIR`, locale) plus
+/// the command's own variables — never the server's `DIRIGENT_*` or provider secrets.
 async fn version_works(instance: &HermesInstance) -> bool {
     let command = hermes_command(instance.config(), &["--version".to_owned()]);
     let mut process = tokio::process::Command::new(&command.program);
     process
         .args(&command.args)
+        .env_clear()
+        .envs(
+            ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "LANGUAGE"]
+                .into_iter()
+                .filter_map(|name| std::env::var_os(name).map(|value| (name, value))),
+        )
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
-    for (key, _) in std::env::vars_os() {
-        let name = key.to_string_lossy();
-        if command.env_remove_prefixes.iter().any(|prefix| name.starts_with(prefix.as_str())) {
-            process.env_remove(&key);
-        }
-    }
     process.envs(command.env.iter().map(|(key, value)| (key, value)));
     matches!(tokio::time::timeout(std::time::Duration::from_secs(30), process.status()).await, Ok(Ok(status)) if status.success())
 }

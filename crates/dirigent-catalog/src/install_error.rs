@@ -78,6 +78,33 @@ pub enum InstallError {
         /// The text the user must confirm.
         text: String,
     },
+    /// A version other than the catalog pin was requested without `accept_unreviewed`. Nothing was installed.
+    #[error(
+        "version {requested:?} is not reviewed (the catalog pins {pinned:?}); pass accept_unreviewed to install it anyway"
+    )]
+    UnreviewedVersion {
+        /// The requested version.
+        requested: String,
+        /// The version the catalog pins.
+        pinned: String,
+    },
+    /// The requested version cannot be installed from this entry: it carries no artifact for it. Nothing was
+    /// activated — the installer never reports the pinned version as the requested one.
+    #[error("cannot install version {requested:?} from this entry (it provides {pinned:?})")]
+    VersionUnavailable {
+        /// The requested version.
+        requested: String,
+        /// What the entry provides instead.
+        pinned: String,
+    },
+    /// The install built a different version than the one that was asked for. Nothing was activated.
+    #[error("installed version {actual:?} does not match the requested version {requested:?}")]
+    VersionMismatch {
+        /// The requested version.
+        requested: String,
+        /// The version that was actually built.
+        actual: String,
+    },
     /// The install script exited with a failure.
     #[error("install script failed (exit {code:?}): {tail}")]
     Script {

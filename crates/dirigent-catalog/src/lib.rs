@@ -5,8 +5,10 @@
 //! never writes outside its destination. The `testkit` feature adds a local fixture server and malicious archive
 //! builders for tests; no test uses the network.
 
+pub mod agent_env;
 pub mod archive;
 pub mod builtin;
+pub mod confirm;
 pub mod error;
 pub mod fetch;
 pub mod import;

@@ -39,6 +39,11 @@ pub struct AgentsArgs {
     /// Agents file (TOML); without it `<data_dir>/agents.toml` is used.
     #[arg(long, env = "DIRIGENT_AGENTS", global = true)]
     pub agents: Option<PathBuf>,
+    /// Accept the confirmation text of this invocation's install (the entry named by `install`, or the
+    /// entries `check --install` installs). Without it — and without `--confirm <id>` — a
+    /// confirmation-gated install fails and names this flag; nothing is accepted silently.
+    #[arg(long, global = true)]
+    pub yes: bool,
     /// What to do.
     #[command(subcommand)]
     pub command: AgentsCommand,
@@ -80,10 +85,21 @@ pub struct Terminal<'a> {
 ///
 /// Fails for a usage error (unknown agent, no ids) or an install or sign-in that cannot start.
 pub async fn run(command: &AgentsCommand, env: &AgentsEnv, term: &mut Terminal<'_>) -> anyhow::Result<u8> {
+    run_with_yes(command, env, term, false).await
+}
+
+/// Like [`run`], with the `--yes` decision of the invocation: accepting an install's confirmation text
+/// (and, for `install --version`, an unreviewed version) must be explicit on the command line.
+async fn run_with_yes(
+    command: &AgentsCommand,
+    env: &AgentsEnv,
+    term: &mut Terminal<'_>,
+    yes: bool,
+) -> anyhow::Result<u8> {
     match command {
         AgentsCommand::List { json } => list::list(env, *json, term).map(|()| 0),
-        AgentsCommand::Check(args) => check::check(args, env, term).await,
-        AgentsCommand::Install(args) => install::install(args, env, term).await.map(|()| 0),
+        AgentsCommand::Check(args) => check::check(args, env, term, yes).await,
+        AgentsCommand::Install(args) => install::install(args, env, term, yes).await.map(|()| 0),
         AgentsCommand::Prefetch(args) => prefetch::prefetch(args, env, term).await,
         AgentsCommand::Login(args) => login::login(args, env, term).await,
     }
@@ -98,7 +114,7 @@ pub async fn run_cli(args: AgentsArgs) -> anyhow::Result<u8> {
     let env = AgentsEnv::open(&args)?;
     let input = matches!(args.command, AgentsCommand::Login(_)).then(stdin_lines);
     let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
-    run(&args.command, &env, &mut Terminal { out: &mut out, err: &mut err, input }).await
+    run_with_yes(&args.command, &env, &mut Terminal { out: &mut out, err: &mut err, input }, args.yes).await
 }
 
 /// Lines of standard input, read by a background task.

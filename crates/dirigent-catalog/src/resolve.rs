@@ -1,6 +1,6 @@
 //! Turns a catalog entry, the user's overrides and an install record into the command that starts the agent.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -74,10 +74,18 @@ impl fmt::Debug for ResolvedLaunch {
 }
 
 /// Builds [`ResolvedLaunch`]es. It runs `--version` of a system install, so call it from a blocking context.
+///
+/// The launch environment is an allowlist: the minimal base ([`crate::agent_env`]), the entry's and the
+/// user's own variables, the entry's `auth.env` names (values from the secret resolver, else the plain
+/// process environment) and the stored secret names. Nothing else of the server's environment reaches the
+/// agent; [`crate::agent_env::remove_prefixes`] also strips it from what the spawn would inherit.
 #[derive(Debug, Clone, Default)]
 pub struct Resolver {
     search_path: Option<OsString>,
     home: Option<PathBuf>,
+    /// A synthetic process environment for the minimal base and `auth.env` lookups. Tests use it so the
+    /// test process's own environment is never mutated; production reads the real one.
+    base_env: Option<BTreeMap<String, String>>,
 }
 
 impl Resolver {
@@ -101,9 +109,40 @@ impl Resolver {
         self
     }
 
+    /// Reads the minimal base and the plain `auth.env` values from `env` instead of the process's. Tests use
+    /// it with marker secrets; production never calls it.
+    #[must_use]
+    pub fn with_base_env(mut self, env: BTreeMap<String, String>) -> Self {
+        self.base_env = Some(env);
+        self
+    }
+
+    /// One variable of the (possibly synthetic) process environment.
+    fn lookup(&self, name: &str) -> Option<String> {
+        match &self.base_env {
+            Some(env) => env.get(name).cloned(),
+            None => std::env::var(name).ok(),
+        }
+    }
+
+    /// The names the process environment holds: the synthetic one's keys, else the real one's.
+    fn inherited_keys(&self) -> Vec<String> {
+        match &self.base_env {
+            Some(env) => env.keys().cloned().collect(),
+            None => std::env::vars_os().map(|(key, _)| key.to_string_lossy().into_owned()).collect(),
+        }
+    }
+
+    /// The prefixes that keep an agent's spawn at exactly the allowlist in `env`.
+    fn remove_prefixes(&self, env: &BTreeMap<String, String>) -> Vec<String> {
+        let keep: BTreeSet<String> = env.keys().cloned().collect();
+        crate::agent_env::remove_prefixes(&keep, self.inherited_keys())
+    }
+
     /// Chooses managed, system or command launch and builds the command.
     ///
-    /// Environment layers merge as entry < user overrides < secrets; `{install_dir}` expands in the first two.
+    /// Environment layers merge as minimal base < entry < user overrides < `auth.env` secrets < stored
+    /// secret names; `{install_dir}` expands in the entry and override layers when there is an install.
     ///
     /// # Errors
     ///
@@ -118,7 +157,7 @@ impl Resolver {
     ) -> Result<ResolvedLaunch, ResolveError> {
         let pref = state.source_preference;
         if spec.install.is_empty() && spec.system.is_none() {
-            return Self::command_launch(spec, state, secrets);
+            return self.command_launch(spec, state, secrets);
         }
         if let (Some(record), true) = (installed, pref != SourcePreference::System) {
             return Ok(self.managed(spec, state, record, secrets));
@@ -128,24 +167,27 @@ impl Resolver {
         {
             let args = spec.system.as_ref().and_then(|s| s.args.clone());
             let args = state.args.clone().or(args).unwrap_or_else(|| spec.launch.args.clone());
-            let env = merged_env(spec, state, None, secrets);
+            let env = self.merged_env(spec, state, None, secrets);
+            let remove = self.remove_prefixes(&env);
             let command =
-                AgentCommand { program, args, env: env.into_iter().collect(), ..AgentCommand::default() };
+                AgentCommand { program, args, env: env.into_iter().collect(), env_remove_prefixes: remove };
             return Ok(finish(spec, command, LaunchOrigin::System, version));
         }
         Err(ResolveError::NotInstalled(spec.id.clone()))
     }
 
     fn command_launch(
+        &self,
         spec: &AgentSpec,
         state: &AgentState,
         secrets: &dyn SecretResolver,
     ) -> Result<ResolvedLaunch, ResolveError> {
         let program = spec.launch.program.clone().ok_or_else(|| ResolveError::NoProgram(spec.id.clone()))?;
         let args = state.args.clone().unwrap_or_else(|| spec.launch.args.clone());
-        let env = merged_env(spec, state, None, secrets);
+        let env = self.merged_env(spec, state, None, secrets);
+        let remove = self.remove_prefixes(&env);
         let command =
-            AgentCommand { program, args, env: env.into_iter().collect(), ..AgentCommand::default() };
+            AgentCommand { program, args, env: env.into_iter().collect(), env_remove_prefixes: remove };
         Ok(finish(spec, command, LaunchOrigin::Command, None))
     }
 
@@ -157,7 +199,7 @@ impl Resolver {
         secrets: &dyn SecretResolver,
     ) -> ResolvedLaunch {
         let args = state.args.clone().unwrap_or_else(|| method_args(spec, record));
-        let mut env = merged_env(spec, state, Some(&record.dir), secrets);
+        let mut env = self.merged_env(spec, state, Some(&record.dir), secrets);
         let mut dirs: Vec<PathBuf> = record.runtime.iter().map(|r| r.bin_dir.clone()).collect();
         match record.method {
             InstallMethod::Npm => dirs.push(record.dir.join("npm").join("node_modules").join(".bin")),
@@ -165,15 +207,20 @@ impl Resolver {
             _ => {}
         }
         if !dirs.is_empty() {
-            let inherited = self.search_path.clone().or_else(|| std::env::var_os("PATH")).unwrap_or_default();
+            let inherited = self
+                .search_path
+                .clone()
+                .or_else(|| self.lookup("PATH").map(OsString::from))
+                .unwrap_or_default();
             dirs.extend(std::env::split_paths(&inherited));
             if let Ok(path) = std::env::join_paths(dirs) {
                 env.insert("PATH".to_owned(), path.to_string_lossy().into_owned());
             }
         }
+        let remove = self.remove_prefixes(&env);
         let program = record.program_path().to_string_lossy().into_owned();
         let command =
-            AgentCommand { program, args, env: env.into_iter().collect(), ..AgentCommand::default() };
+            AgentCommand { program, args, env: env.into_iter().collect(), env_remove_prefixes: remove };
         finish(spec, command, LaunchOrigin::Managed, Some(record.version.clone()))
     }
 
@@ -190,11 +237,49 @@ impl Resolver {
     }
 
     fn expand_tilde(&self, dir: &str) -> PathBuf {
-        let home = self.home.clone().or_else(|| std::env::var_os("HOME").map(PathBuf::from));
+        let home = self.home.clone().or_else(|| self.lookup("HOME").map(PathBuf::from));
         match (dir.strip_prefix("~/"), home) {
             (Some(rest), Some(home)) => home.join(rest),
             _ => PathBuf::from(dir),
         }
+    }
+
+    /// Minimal base < entry < user overrides < `auth.env` secrets < stored secret names, blocked names
+    /// scrubbed, `{install_dir}` expanded in the entry and override layers when there is an install.
+    /// `auth.env` values come from the secret resolver first (store, `DIRIGENT_SECRET_*`), then plainly
+    /// from the process environment — listing a name in `auth.env` is what allows it into the agent.
+    fn merged_env(
+        &self,
+        spec: &AgentSpec,
+        state: &AgentState,
+        install_dir: Option<&Path>,
+        secrets: &dyn SecretResolver,
+    ) -> BTreeMap<String, String> {
+        let expand = |value: &String| match install_dir {
+            Some(dir) => value.replace("{install_dir}", &dir.to_string_lossy()),
+            None => value.clone(),
+        };
+        let mut env = crate::agent_env::minimal_from(&|name| self.lookup(name));
+        if let Some(path) = &self.search_path {
+            env.insert("PATH".to_owned(), path.to_string_lossy().into_owned());
+        }
+        env.extend(spec.launch.env.iter().map(|(k, v)| (k.clone(), expand(v))));
+        env.extend(state.env.iter().map(|(k, v)| (k.clone(), expand(v))));
+        for name in &spec.auth.env {
+            if crate::agent_env::is_blocked(name) {
+                continue;
+            }
+            if let Some(value) = secrets.get(&spec.id, name).or_else(|| self.lookup(name)) {
+                env.insert(name.clone(), value);
+            }
+        }
+        for name in &state.secret_names {
+            if let Some(value) = secrets.get(&spec.id, name) {
+                env.insert(name.clone(), value);
+            }
+        }
+        crate::agent_env::scrub(&mut env);
+        env
     }
 }
 
@@ -224,34 +309,15 @@ fn finish(
     }
 }
 
-/// entry < user overrides < secrets, with `{install_dir}` expanded in the first two when there is an install.
-fn merged_env(
-    spec: &AgentSpec,
-    state: &AgentState,
-    install_dir: Option<&Path>,
-    secrets: &dyn SecretResolver,
-) -> BTreeMap<String, String> {
-    let expand = |value: &String| match install_dir {
-        Some(dir) => value.replace("{install_dir}", &dir.to_string_lossy()),
-        None => value.clone(),
-    };
-    let mut env: BTreeMap<String, String> =
-        spec.launch.env.iter().map(|(k, v)| (k.clone(), expand(v))).collect();
-    env.extend(state.env.iter().map(|(k, v)| (k.clone(), expand(v))));
-    for name in &state.secret_names {
-        if let Some(value) = secrets.get(&spec.id, name) {
-            env.insert(name.clone(), value);
-        }
-    }
-    env
-}
-
-/// The first line `<program> --version` prints, best effort within 5 s.
+/// The first line `<program> --version` prints, best effort within 5 s. The probe runs with a cleared
+/// environment plus the minimal base only: a system binary must never read the server's secrets.
 fn system_version(program: &Path) -> Option<String> {
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut child = loop {
         match std::process::Command::new(program)
             .arg("--version")
+            .env_clear()
+            .envs(crate::agent_env::minimal_os())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

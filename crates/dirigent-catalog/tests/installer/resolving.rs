@@ -67,3 +67,64 @@ fn a_secret_reaches_the_env_but_never_the_debug_output() {
     assert!(!text.contains("s3cr3t-value") && !text.contains("from-spec"), "{text}");
     assert!(text.contains("API_KEY"), "names are shown: {text}");
 }
+
+struct AuthSecrets;
+
+impl SecretResolver for AuthSecrets {
+    fn get(&self, _agent: &AgentId, name: &str) -> Option<String> {
+        (name == "STORED_KEY").then(|| "stored-value".to_owned())
+    }
+}
+
+/// The allowlist: `auth.env` is the gate. A marker secret (and every other server variable) stays out
+/// of the agent's environment and is listed for removal from inheritance; listed names arrive — from
+/// the secret store or plainly from the process environment (the synthetic base env here).
+#[test]
+fn only_listed_auth_env_reaches_the_agent() {
+    let base: BTreeMap<String, String> = [
+        ("PATH", "/usr/bin:/bin"),
+        ("HOME", "/home/operator"),
+        ("TMPDIR", "/tmp"),
+        ("LANG", "C.UTF-8"),
+        ("MARKER_SECRET", "marker-value"),
+        ("OPENAI_API_KEY", "another-agents-key"),
+        ("ALLOWED_KEY", "plain-value"),
+        ("DIRIGENT_TOKEN", "pairing-secret"),
+        ("NODE_OPTIONS", "--require /tmp/evil.js"),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
+    let launch = json!({ "program": "run-agent", "args": [], "env": { "DIRIGENT_TOKEN": "from-entry", "NODE_OPTIONS": "--x" } });
+    let mut spec = spec("cmd", Vec::new(), &launch, None);
+    spec.auth.env = vec!["ALLOWED_KEY".to_owned(), "STORED_KEY".to_owned()];
+    let resolver = Resolver::new().with_base_env(base);
+    let launch = resolver.resolve(&spec, &state(), None, &AuthSecrets).expect("command launch");
+    let env: BTreeMap<_, _> = launch.command.env.iter().cloned().collect();
+    assert_eq!(env["ALLOWED_KEY"], "plain-value", "listed: plain process value arrives");
+    assert_eq!(env["STORED_KEY"], "stored-value", "listed: secret-store value arrives");
+    assert_eq!(env["PATH"], "/usr/bin:/bin");
+    assert_eq!(env["HOME"], "/home/operator");
+    for banned in ["MARKER_SECRET", "OPENAI_API_KEY", "DIRIGENT_TOKEN", "NODE_OPTIONS"] {
+        assert!(!env.contains_key(banned), "{banned} must not reach the agent: {env:?}");
+    }
+    for value in env.values() {
+        assert!(
+            !value.contains("marker-value")
+                && !value.contains("another-agents-key")
+                && !value.contains("pairing-secret"),
+            "no unlisted secret value in the agent env: {env:?}"
+        );
+    }
+    for stripped in ["MARKER_SECRET", "OPENAI_API_KEY", "DIRIGENT_"] {
+        assert!(
+            launch
+                .command
+                .env_remove_prefixes
+                .iter()
+                .any(|p| stripped.starts_with(p.as_str()) || p.as_str() == stripped),
+            "{stripped} must be stripped from inheritance: {:?}",
+            launch.command.env_remove_prefixes
+        );
+    }
+}

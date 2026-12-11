@@ -92,6 +92,20 @@ impl Store {
         Ok(())
     }
 
+    /// Deletes every browser session. Returns how many were removed.
+    ///
+    /// Rotation revokes the credential every live session was paired with: Dirigent keeps a single operator
+    /// credential, so every stored session belongs to the credential being replaced and none may survive it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be written.
+    pub fn delete_all_auth_sessions(&self) -> Result<usize, StoreError> {
+        let conn = self.conn()?;
+        let removed = conn.prepare_cached("DELETE FROM auth_sessions")?.execute([])?;
+        Ok(removed)
+    }
+
     /// Deletes every browser session that has expired by `now_ms`. Returns how many were removed.
     ///
     /// # Errors

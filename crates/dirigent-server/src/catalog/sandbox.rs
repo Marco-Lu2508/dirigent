@@ -139,19 +139,23 @@ pub struct SandboxHub {
     factory: Arc<dyn EngineFactory>,
     data_dir: PathBuf,
     instance: String,
-    current: Mutex<Option<(SandboxConfig, Arc<dyn SandboxRuntime>)>>,
+    /// Whether a session without an explicit choice defaults to a container (`DIRIGENT_SANDBOX_DEFAULT`).
+    sandbox_default: bool,
+    current: Mutex<Vec<(SandboxConfig, Arc<dyn SandboxRuntime>)>>,
 }
 
 impl SandboxHub {
-    /// A hub for the instance `instance` whose agents and runtimes live under `data_dir`.
+    /// A hub for the instance `instance` whose agents and runtimes live under `data_dir`. `sandbox_default`
+    /// is the documented opt-out switch for the default-on behaviour (`DIRIGENT_SANDBOX_DEFAULT=0`).
     #[must_use]
     pub fn new(
         settings: Arc<SettingsService>,
         factory: Arc<dyn EngineFactory>,
         data_dir: PathBuf,
         instance: String,
+        sandbox_default: bool,
     ) -> Self {
-        Self { settings, factory, data_dir, instance, current: Mutex::new(None) }
+        Self { settings, factory, data_dir, instance, sandbox_default, current: Mutex::new(Vec::new()) }
     }
 
     /// Whether a session without an explicit choice runs in a container.
@@ -166,30 +170,85 @@ impl SandboxHub {
         choice.unwrap_or_else(|| self.enabled())
     }
 
-    /// The manager for the current settings.
+    /// Whether a session with no explicit choice and `sandbox.mode` off still defaults to a container.
+    /// `DIRIGENT_SANDBOX_DEFAULT=0` is the documented way to accompany the default off; the directory then
+    /// runs the session on the host without the fallback warning.
+    #[must_use]
+    pub fn default_wanted(&self) -> bool {
+        self.sandbox_default
+    }
+
+    /// The manager for the current settings, without any agent install roots.
     ///
     /// # Errors
     ///
     /// The settings name no endpoint, the endpoint is refused, or this build cannot reach it.
     pub fn runtime(&self) -> Result<Arc<dyn SandboxRuntime>, SandboxError> {
         let config = config_of(&self.settings.get().sandbox, &self.data_dir)?;
+        self.cached(config)
+    }
+
+    /// The manager for one agent's session: its container mounts only that agent's own home (and the
+    /// directory of its own program, when the program lives under `agents/<id>/`), never the whole
+    /// `data_dir/agents` tree, so one agent cannot read another agent's credentials.
+    ///
+    /// # Errors
+    ///
+    /// The settings name no endpoint, the endpoint is refused, or this build cannot reach it.
+    pub fn runtime_for_agent(
+        &self,
+        agent: &dirigent_types::AgentId,
+        program: Option<&Path>,
+    ) -> Result<Arc<dyn SandboxRuntime>, SandboxError> {
+        let mut config = config_of(&self.settings.get().sandbox, &self.data_dir)?;
+        config.install_roots = agent_install_roots(&self.data_dir, agent, program);
+        self.cached(config)
+    }
+
+    /// The cached manager for `config`, building it through the factory on a miss.
+    fn cached(&self, config: SandboxConfig) -> Result<Arc<dyn SandboxRuntime>, SandboxError> {
         let endpoint = validate_endpoint(&config)?;
         let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((known, runtime)) = current.as_ref()
-            && *known == config
-        {
+        if let Some((_, runtime)) = current.iter().find(|(known, _)| *known == config) {
             return Ok(Arc::clone(runtime));
         }
         let runtime = self.factory.manager(config.clone(), &endpoint, &self.instance, &self.data_dir)?;
-        *current = Some((config, Arc::clone(&runtime)));
+        current.retain(|(known, _)| known.endpoint == config.endpoint);
+        current.push((config, Arc::clone(&runtime)));
         Ok(runtime)
     }
 
     /// The manager of the last session that used one, without building a new one.
     #[must_use]
     pub fn existing(&self) -> Option<Arc<dyn SandboxRuntime>> {
-        self.current.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|(_, r)| Arc::clone(r))
+        let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        current.last().map(|(_, r)| Arc::clone(r))
     }
+}
+
+/// The read-only install roots one agent's container may see: its own `home/` and, when its program lives
+/// under `agents/<id>/`, that program's directory. Nothing else — in particular not `data_dir/agents` as a
+/// whole and not any other agent's home, where login credentials live.
+#[must_use]
+pub fn agent_install_roots(
+    data_dir: &Path,
+    agent: &dirigent_types::AgentId,
+    program: Option<&Path>,
+) -> Vec<PathBuf> {
+    let agent_dir = data_dir.join("agents").join(agent.as_str());
+    let mut roots = Vec::new();
+    let home = agent_dir.join("home");
+    if home.is_dir() {
+        roots.push(home);
+    }
+    if let Some(dir) = program.and_then(Path::parent)
+        && dir.starts_with(&agent_dir)
+        && dir.is_dir()
+        && !roots.contains(&dir.to_path_buf())
+    {
+        roots.push(dir.to_path_buf());
+    }
+    roots
 }
 
 /// The sandbox configuration the settings describe.
@@ -197,7 +256,7 @@ impl SandboxHub {
 /// # Errors
 ///
 /// [`SandboxError::Endpoint`] when no endpoint is set; [`SandboxError::Config`] for an unreadable limit.
-pub fn config_of(settings: &SandboxSettings, data_dir: &Path) -> Result<SandboxConfig, SandboxError> {
+pub fn config_of(settings: &SandboxSettings, _data_dir: &Path) -> Result<SandboxConfig, SandboxError> {
     let endpoint = settings
         .endpoint
         .clone()
@@ -224,8 +283,8 @@ pub fn config_of(settings: &SandboxSettings, data_dir: &Path) -> Result<SandboxC
     if let Some(pids) = settings.pids {
         config.pids_limit = i64::from(pids);
     }
-    config.install_roots =
-        ["agents", "runtimes"].iter().map(|d| data_dir.join(d)).filter(|path| path.is_dir()).collect();
+    // No install roots here: the generic manager (status, check, scripts) mounts none. A session's manager
+    // comes from `runtime_for_agent`, which scopes the roots to that agent alone.
     Ok(config)
 }
 
@@ -297,4 +356,54 @@ pub fn validate_settings(settings: &SandboxSettings) -> Result<(), SandboxError>
     config.allow_plain_tcp = settings.allow_plain_tcp;
     config.allow_host_socket_override = settings.allow_host_socket;
     validate_endpoint(&config).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dirigent_types::AgentId;
+
+    /// The generic configuration mounts no install tree at all: neither the whole `agents/` directory nor
+    /// `runtimes/` may ride into every container.
+    #[test]
+    fn generic_config_mounts_no_install_roots() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::create_dir_all(dir.path().join("agents")).expect("agents dir");
+        std::fs::create_dir_all(dir.path().join("runtimes")).expect("runtimes dir");
+        let settings = SandboxSettings {
+            endpoint: Some("unix:///tmp/dirigent-test.sock".to_owned()),
+            ..SandboxSettings::default()
+        };
+        let config = config_of(&settings, dir.path()).expect("config");
+        assert!(
+            config.install_roots.is_empty(),
+            "generic config must mount no install roots: {:?}",
+            config.install_roots
+        );
+    }
+
+    /// One agent's container sees only its own home (and its own program directory) — a foreign agent's home,
+    /// which holds login credentials, is never a mount root.
+    #[test]
+    fn agent_roots_are_scoped_to_the_own_agent() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let own_home = dir.path().join("agents").join("alpha").join("home");
+        let foreign_home = dir.path().join("agents").join("beta").join("home");
+        let own_bin = dir.path().join("agents").join("alpha").join("v1").join("bin");
+        let foreign_bin = dir.path().join("agents").join("beta").join("v2").join("bin");
+        for path in [&own_home, &foreign_home, &own_bin, &foreign_bin] {
+            std::fs::create_dir_all(path).expect("agent dir");
+        }
+        let program = own_bin.join("alpha");
+        let roots = agent_install_roots(dir.path(), &AgentId::new("alpha"), Some(&program));
+        assert_eq!(roots, vec![own_home.clone(), own_bin.clone()]);
+        assert!(!roots.contains(&foreign_home), "foreign credentials must not be mounted");
+        assert!(!roots.contains(&foreign_bin));
+        assert!(!roots.contains(&dir.path().join("agents")), "the whole agents tree must never be mounted");
+
+        // A system program contributes no root; the own home stays the only mount.
+        let roots =
+            agent_install_roots(dir.path(), &AgentId::new("alpha"), Some(Path::new("/usr/bin/alpha")));
+        assert_eq!(roots, vec![own_home]);
+    }
 }

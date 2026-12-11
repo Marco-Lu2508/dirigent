@@ -302,3 +302,50 @@ async fn zero_days_is_bad_request() {
     let (status, _) = post_share(&client, &session, &json!({ "expires_in_days": 0 })).await;
     assert_eq!(status, 400);
 }
+
+/// An unpatterned secret value stored for the session's agent is redacted from the shared view with the
+/// server's real secret set — pattern-only redaction would let a plain password through.
+#[tokio::test]
+async fn share_view_redacts_unpatterned_stored_secret() {
+    let server = TestServer::start().await;
+    let client = Client::pair(&server).await;
+    let session = seed(&server, "s10");
+    let secret = "correct-horse-42-battery";
+    let secrets = dirigent_store::SecretStore::open(&server.data_dir, None).expect("open secrets");
+    secrets.put("mock", "db_password", secret.as_bytes()).expect("store secret");
+    server
+        .app
+        .store
+        .append_events(
+            &session,
+            &[SessionEventKind::ItemAdded(TranscriptItem::AgentMessage {
+                id: MessageId::new("m3"),
+                text: format!("the database password is {secret} — do not share"),
+            })],
+        )
+        .expect("append secret message");
+    let (_, token) = create_share(&client, &session).await;
+    let resp = view(&server, &token).await;
+    assert_eq!(resp.status(), 200);
+    let body = resp.text().await.expect("body");
+    assert!(!body.contains(secret), "the stored secret must not reach the shared view: {body}");
+    assert!(body.contains("[redacted]"), "the secret is replaced visibly: {body}");
+    assert!(body.contains("first question"), "ordinary transcript text stays: {body}");
+}
+
+/// When the server's secret set cannot be loaded, the shared view fails closed with 503 instead of showing
+/// the transcript redacted only by pattern.
+#[tokio::test]
+async fn share_view_fails_closed_when_secret_set_unavailable() {
+    let server = TestServer::start().await;
+    let client = Client::pair(&server).await;
+    let session = seed(&server, "s11");
+    let (_, token) = create_share(&client, &session).await;
+    let secrets_dir = server.data_dir.join("secrets");
+    std::fs::create_dir_all(&secrets_dir).expect("secrets dir");
+    std::fs::write(secrets_dir.join("values.enc"), b"not the values format").expect("corrupt values");
+    let resp = view(&server, &token).await;
+    assert_eq!(resp.status(), 503, "an unloadable secret set must refuse the view");
+    let body = resp.text().await.expect("body");
+    assert!(!body.contains("first question"), "no transcript text may leak: {body}");
+}

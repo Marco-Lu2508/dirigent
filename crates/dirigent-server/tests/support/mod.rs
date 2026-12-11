@@ -129,6 +129,9 @@ impl TestServer {
         config.access_token = Some(TOKEN.to_owned());
         // Tests never read the real home: history stays off unless a test points it at synthetic stores.
         config.history_enabled = false;
+        // The harness speaks plain HTTP on loopback, where a Secure cookie would not be sent back. Tests that
+        // assert the Secure default opt in explicitly; production keeps `ServerConfig::new`'s default of `true`.
+        config.secure_cookies = false;
         if let Some(configure) = options.configure {
             configure(&mut config);
         }

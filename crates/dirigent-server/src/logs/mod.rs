@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use dirigent_types::LogEntry;
 
 pub use file::{DEFAULT_ROTATE_BYTES, FileSink, ROTATED_FILES};
-pub use format::event_to_entry;
+pub use format::{event_to_entry, scrub_token_query};
 pub use layer::{HubSlot, LogLayer, SecretsSlot};
 
 /// The stores a server state keeps its logs in: the ring the log routes read, the optional file sink that receives the

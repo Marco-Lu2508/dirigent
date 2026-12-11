@@ -51,6 +51,10 @@ pub struct PreparedAgent {
     /// The driver starts before the session exists: its sign-in and container errors answer the create request
     /// and the agent's stored picks are applied. Catalog agents are eager; fixed drivers start in the background.
     pub eager: bool,
+    /// The reason this session runs unsandboxed on the host although sandboxing is the default, when that
+    /// happened. The session manager logs it loudly and writes it into the session as a notice; `None` when
+    /// the session is sandboxed or the operator opted out of the default explicitly.
+    pub sandbox_fallback: Option<String>,
 }
 
 /// Finds agents and prepares them for a session.
@@ -124,7 +128,7 @@ impl AgentDirectory for FixedDirectory {
             // cannot containerise, but resume/fork observability and future drivers read it here).
             let mut start = StartSession::new(cwd);
             start.sandbox = sandbox;
-            Ok(PreparedAgent { driver: Arc::clone(driver), start, eager: false })
+            Ok(PreparedAgent { driver: Arc::clone(driver), start, eager: false, sandbox_fallback: None })
         })
     }
 
@@ -179,24 +183,47 @@ impl AgentDirectory for CatalogDirectory {
         Box::pin(async move {
             let (info, launch) = self.catalog.prepare_launch(id).await?;
             let client_fs = launch.client_fs;
+            let program = launch.command.program.clone();
             let config = AcpAgentConfig { info, command: launch.command };
-            let driver: Arc<dyn AgentDriver> = match &self.sandbox {
-                Some(hub) if hub.wanted(sandbox) => {
-                    let runtime =
-                        hub.runtime().map_err(|err| DirectoryError::Unavailable(err.to_string()))?;
-                    Arc::new(
-                        AcpDriver::with_attach(config, Arc::new(SandboxAttach { runtime }))
-                            .with_client_fs(client_fs),
-                    )
+            // Sandbox decision, in priority order:
+            // - an explicit per-session `true`, or `sandbox.mode=on`: required — a broken endpoint answers the
+            //   create request with the error instead of silently running on the host;
+            // - no explicit choice and the default on (`DIRIGENT_SANDBOX_DEFAULT`): attempt a container; when
+            //   no usable endpoint exists the session still starts, but on the host and marked as a fallback
+            //   the session manager warns about loudly and records in the session;
+            // - an explicit `false`, or the documented `DIRIGENT_SANDBOX_DEFAULT=0` opt-out: host, no fallback.
+            let required = sandbox == Some(true)
+                || (sandbox.is_none() && self.sandbox.as_ref().is_some_and(|hub| hub.enabled()));
+            let default_attempt = sandbox.is_none()
+                && !required
+                && self.sandbox.as_ref().is_some_and(|hub| hub.default_wanted());
+            let (driver, sandbox_fallback): (Arc<dyn AgentDriver>, Option<String>) = match &self.sandbox {
+                Some(hub) if required || default_attempt => {
+                    match hub.runtime_for_agent(id, Some(Path::new(&program))) {
+                        Ok(runtime) => (
+                            Arc::new(
+                                AcpDriver::with_attach(config, Arc::new(SandboxAttach { runtime }))
+                                    .with_client_fs(client_fs),
+                            ),
+                            None,
+                        ),
+                        Err(err) if required => {
+                            return Err(DirectoryError::Unavailable(err.to_string()));
+                        }
+                        Err(err) => (
+                            Arc::new(AcpDriver::new(config).with_client_fs(client_fs)),
+                            Some(err.to_string()),
+                        ),
+                    }
                 }
                 None if sandbox == Some(true) => {
                     return Err(DirectoryError::Unavailable("sandboxing is not available here".to_owned()));
                 }
-                _ => Arc::new(AcpDriver::new(config).with_client_fs(client_fs)),
+                _ => (Arc::new(AcpDriver::new(config).with_client_fs(client_fs)), None),
             };
             let mut start = StartSession::new(cwd);
             start.sandbox = sandbox;
-            Ok(PreparedAgent { driver, start, eager: true })
+            Ok(PreparedAgent { driver, start, eager: true, sandbox_fallback })
         })
     }
 

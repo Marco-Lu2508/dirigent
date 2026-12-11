@@ -83,7 +83,13 @@ async fn t03_pairing_rate_limit() {
 #[tokio::test]
 async fn t03b_pair_sets_cookie_and_bootstrap_works() {
     tokio::time::timeout(LIMIT, async {
-        let server = TestServer::start().await;
+        // The harness defaults cookies to insecure for plain-HTTP loopback; this test pins the production
+        // default (Secure on) explicitly.
+        let server = TestServer::start_with(support::TestOptions {
+            configure: Some(Box::new(|config| config.secure_cookies = true)),
+            ..support::TestOptions::default()
+        })
+        .await;
         let http = reqwest::Client::new();
         let resp = http
             .post(server.url(routes::PAIR))
@@ -103,9 +109,23 @@ async fn t03b_pair_sets_cookie_and_bootstrap_works() {
         assert!(cookie.contains("HttpOnly"), "cookie must be HttpOnly: {cookie}");
         assert!(cookie.contains("SameSite=Strict"), "cookie must be SameSite=Strict: {cookie}");
         assert!(cookie.contains("Path=/"), "{cookie}");
-        assert!(!cookie.contains("Secure"), "Secure is off by default: {cookie}");
-        let client = Client::pair(&server).await;
-        assert_ne!(client.csrf, "");
+        assert!(cookie.contains("Secure"), "Secure is on by default: {cookie}");
+        // Bootstrap with the raw cookie: a cookie jar would (correctly) refuse to send a Secure cookie over
+        // plain HTTP, which is exactly the production behaviour being pinned here.
+        let cookie_pair = cookie.split(';').next().expect("cookie pair").trim();
+        let boot = http
+            .post(server.url(routes::BOOTSTRAP))
+            .header("cookie", cookie_pair)
+            .json(&serde_json::json!({}))
+            .send()
+            .await
+            .expect("bootstrap");
+        assert_eq!(boot.status(), 200);
+        let body: serde_json::Value = boot.json().await.expect("bootstrap body");
+        assert!(
+            !body["csrf_token"].as_str().unwrap_or_default().is_empty(),
+            "bootstrap hands out the CSRF token"
+        );
     })
     .await
     .expect("timeout");
@@ -158,6 +178,46 @@ async fn t05_foreign_origin_rejected() {
             .await
             .expect("post");
         assert_eq!(resp.status(), 403, "foreign Origin must be refused");
+    })
+    .await
+    .expect("timeout");
+}
+
+/// Test 6: rotating the access token revokes every browser session paired with the old credential at once —
+/// the session is valid before the rotation and answers 401 right after, while the new token pairs again.
+#[tokio::test]
+async fn t06_token_rotation_revokes_browser_sessions() {
+    tokio::time::timeout(LIMIT, async {
+        let server = TestServer::start().await;
+        let client = Client::pair(&server).await;
+        let before = client
+            .http
+            .post(client.base.clone() + routes::BOOTSTRAP)
+            .json(&serde_json::json!({}))
+            .send()
+            .await
+            .expect("bootstrap before rotation");
+        assert_eq!(before.status(), 200, "the paired session is valid before the rotation");
+
+        let new_token = dirigent_server::cli::rotate_token(&server.app.store).expect("rotate");
+
+        let after = client
+            .http
+            .post(client.base.clone() + routes::BOOTSTRAP)
+            .json(&serde_json::json!({}))
+            .send()
+            .await
+            .expect("bootstrap after rotation");
+        assert_eq!(after.status(), 401, "the old browser session must be dead after the rotation");
+
+        let fresh = reqwest::Client::new();
+        let repaire = fresh
+            .post(server.url(routes::PAIR))
+            .json(&serde_json::json!({ "token": new_token }))
+            .send()
+            .await
+            .expect("pair with the new token");
+        assert_eq!(repaire.status(), 200, "the rotated token pairs again");
     })
     .await
     .expect("timeout");

@@ -72,7 +72,8 @@ async fn backup_round_trip_restores_the_database() {
 
     // After a restart the restored database is the live one.
     let dir = server.shutdown();
-    let store = Store::open(dir.path().join("dirigent.sqlite3")).unwrap();
+    let db = dir.path().join("dirigent.sqlite3");
+    let store = Store::open(&db).unwrap();
     assert_eq!(store.get_setting("app").unwrap().unwrap(), json!({ "general": { "theme": "dark" } }));
 }
 
@@ -104,7 +105,7 @@ async fn restore_dry_run_changes_nothing() {
     let (status, body) = client.post_json(routes::BACKUP_RESTORE, &dry).await;
     assert_eq!(status, 200, "a dry run answers the plan: {body}");
     assert_eq!(body["applied"], false);
-    let store = Store::open(db_path(&server)).unwrap();
+    let store = Store::open(&db_path(&server)).unwrap();
     assert_eq!(
         store.get_setting("app").unwrap().unwrap(),
         json!({ "general": { "theme": "light" } }),

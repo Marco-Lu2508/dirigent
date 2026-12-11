@@ -292,7 +292,7 @@ impl SessionManager {
         let prepared = self.directory.prepare(&agent_id, &cwd, sandbox).await?;
         // An agent that can need a sign-in or a container starts before the session exists, so that failure is the
         // answer of this request and leaves nothing behind.
-        let crate::catalog::PreparedAgent { driver, mut start, eager } = prepared;
+        let crate::catalog::PreparedAgent { driver, mut start, eager, sandbox_fallback } = prepared;
         let started = if eager {
             start.resume.clone_from(&resume);
             start.profile.clone_from(&profile);
@@ -334,7 +334,28 @@ impl SessionManager {
                 Ok(())
             })
             .await?;
-            self.persist_and_publish(&info.id, vec![SessionEventKind::Created(info.clone())]).await?;
+            let mut kinds = vec![SessionEventKind::Created(info.clone())];
+            if let Some(why) = &sandbox_fallback {
+                // No silent host fallback: the warning names the session, and the same fact is recorded in the
+                // session itself as a notice, so anyone opening the transcript sees the agent runs unsandboxed.
+                tracing::warn!(
+                    target: "sandbox",
+                    session = %info.id,
+                    agent = %info.agent_id,
+                    cwd = %info.cwd,
+                    reason = %why,
+                    "SANDBOX UNAVAILABLE: session runs UNSANDBOXED on the host filesystem (configure a sandbox endpoint or set DIRIGENT_SANDBOX_DEFAULT=0 to silence this default)"
+                );
+                kinds.push(SessionEventKind::ItemAdded(TranscriptItem::Notice {
+                    level: NoticeLevel::Warning,
+                    text: format!(
+                        "Sandbox unavailable ({why}): this session runs unsandboxed on the host filesystem. \
+                         Configure a sandbox endpoint, or set DIRIGENT_SANDBOX_DEFAULT=0 to turn the sandbox \
+                         default off explicitly."
+                    ),
+                }));
+            }
+            self.persist_and_publish(&info.id, kinds).await?;
         }
         let generation = self.next_generation();
         self.live_map().insert(

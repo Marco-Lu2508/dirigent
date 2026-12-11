@@ -8,7 +8,7 @@ mod state;
 mod task_prompt;
 
 pub use poll::{PollHandle, restart, stop_poll};
-pub use state::{ForgeState, SystemResolver};
+pub use state::{ForgeState, SystemResolver, scope_of};
 
 pub(crate) use poll::spawn_startup;
 pub(crate) use routes::router;

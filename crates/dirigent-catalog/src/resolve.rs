@@ -207,12 +207,15 @@ impl Resolver {
             _ => {}
         }
         if !dirs.is_empty() {
-            let inherited = self
-                .search_path
-                .clone()
-                .or_else(|| self.lookup("PATH").map(OsString::from))
-                .unwrap_or_default();
-            dirs.extend(std::env::split_paths(&inherited));
+            // Search path and inherited PATH both belong in the launch
+            // PATH (search path first): replacing PATH outright would
+            // strand the agent without system tools such as `sh`.
+            if let Some(search) = &self.search_path {
+                dirs.extend(std::env::split_paths(search));
+            }
+            if let Some(inherited) = self.lookup("PATH") {
+                dirs.extend(std::env::split_paths(&inherited));
+            }
             if let Ok(path) = std::env::join_paths(dirs) {
                 env.insert("PATH".to_owned(), path.to_string_lossy().into_owned());
             }
@@ -261,7 +264,15 @@ impl Resolver {
         };
         let mut env = crate::agent_env::minimal_from(&|name| self.lookup(name));
         if let Some(path) = &self.search_path {
-            env.insert("PATH".to_owned(), path.to_string_lossy().into_owned());
+            // Prepend, never replace: the agent still needs the system
+            // PATH (sh, git, …) next to the search directory.
+            let merged = match self.lookup("PATH") {
+                Some(inherited) if !inherited.is_empty() => {
+                    format!("{}:{}", path.to_string_lossy(), inherited)
+                }
+                _ => path.to_string_lossy().into_owned(),
+            };
+            env.insert("PATH".to_owned(), merged);
         }
         env.extend(spec.launch.env.iter().map(|(k, v)| (k.clone(), expand(v))));
         env.extend(state.env.iter().map(|(k, v)| (k.clone(), expand(v))));

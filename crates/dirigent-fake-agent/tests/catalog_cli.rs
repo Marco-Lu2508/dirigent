@@ -29,7 +29,10 @@ fn check(all: bool, install: bool, ids: &[&str]) -> AgentsCommand {
         all,
         install,
         level: 2,
-        confirm: Vec::new(),
+        // Installing through `check` confirms every entry (the CLI
+        // `--yes` equivalent): entries whose method demands a
+        // confirmation (zcode) must not fail a diagnostic install.
+        confirm: if install { all_ids() } else { Vec::new() },
         ids: ids.iter().map(|s| (*s).to_owned()).collect(),
     })
 }

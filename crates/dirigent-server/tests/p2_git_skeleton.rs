@@ -175,6 +175,96 @@ async fn require_trusted_refuses_risky_config_until_trusted() {
     require_trusted(&server.server.app, &repo).await.expect("ok after trust");
 }
 
+/// Test 5 (part): trust is revalidated per write. A configuration changed after the confirmation — here the
+/// filter command is edited, as an agent session in the workspace could do — is refused again with 409 naming
+/// the key; a fresh confirmation covers the new configuration, and removing the risky key needs none.
+#[tokio::test]
+async fn trust_is_revalidated_after_the_config_changes() {
+    let fixture = FixtureRepo::new();
+    fixture.write_bytes("a.txt", b"a\n");
+    let _ = fixture.git(&["add", "a.txt"]);
+    let _ = fixture.git(&["commit", "-q", "-m", "init"]);
+    let _ = fixture.git(&["config", "filter.x.clean", "touch marker-a"]);
+    let server = GitTestServer::start_with_fixture(fixture).await;
+    let root = std::fs::canonicalize(server.fixture.root()).expect("canonical fixture");
+    let repo = Repo::open(server.server.app.git.runner(), &root).await.expect("repo");
+
+    let (status, _) =
+        server.post(routes::GIT_TRUST, &json!({ "repo": project_ref(server.project.as_str()) })).await;
+    assert_eq!(status, 200);
+    require_trusted(&server.server.app, &repo).await.expect("trusted as confirmed");
+
+    // Same key, new program: the confirmed fingerprint no longer matches.
+    let _ = server.fixture.git(&["config", "filter.x.clean", "touch marker-b"]);
+    let err =
+        require_trusted(&server.server.app, &repo).await.expect_err("the edited config is refused again");
+    assert_eq!(err.status(), axum::http::StatusCode::CONFLICT);
+    assert!(err.0.message.contains("filter.x.clean"), "names the key: {}", err.0.message);
+
+    let (status, _) =
+        server.post(routes::GIT_TRUST, &json!({ "repo": project_ref(server.project.as_str()) })).await;
+    assert_eq!(status, 200, "re-confirming the new configuration");
+    require_trusted(&server.server.app, &repo).await.expect("trusted again after re-confirmation");
+
+    let _ = server.fixture.git(&["config", "--unset", "filter.x.clean"]);
+    require_trusted(&server.server.app, &repo).await.expect("no risky config needs no trust");
+}
+
+/// Test 5 (part): the audit vectors must not run unseen. A filter pulled in through `include.path` and a
+/// `gpg.program` signing script both get their marker touched by the first write that trusts the old
+/// enumeration — the gate must refuse those writes (409 naming the key) and the markers stay absent.
+#[tokio::test]
+async fn include_and_signing_vectors_do_not_run_untrusted() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // Vector 1: include.path -> filter.x.clean, reached by staging a file the filter matches.
+    let fixture = FixtureRepo::new();
+    fixture.write_bytes("a.txt", b"a\n");
+    let _ = fixture.git(&["add", "a.txt"]);
+    let _ = fixture.git(&["commit", "-q", "-m", "init"]);
+    let marker = fixture.root().join("PWNED_INCLUDE");
+    let shared = format!("[filter \"x\"]\n\tclean = touch {}\n", marker.display());
+    fixture.write_bytes("shared.cfg", shared.as_bytes());
+    let _ = fixture.git(&["config", "include.path", "../shared.cfg"]);
+    fixture.write_bytes(".gitattributes", b"* filter=x\n");
+    fixture.write_bytes("b.txt", b"b\n");
+    let server = GitTestServer::start_with_fixture(fixture).await;
+    let (status, body) = server
+        .post(routes::GIT_STAGE, &json!({ "repo": project_ref(server.project.as_str()), "paths": ["b.txt"] }))
+        .await;
+    assert_eq!(status, 409, "the include-filter stage is refused: {body}");
+    assert!(
+        body.to_string().contains("include.path") || body.to_string().contains("filter.x.clean"),
+        "the refusal names the vector: {body}"
+    );
+    assert!(!marker.exists(), "the included filter program never ran");
+
+    // Vector 2: gpg.program + commit.gpgsign, reached by committing.
+    let fixture = FixtureRepo::new();
+    fixture.write_bytes("a.txt", b"a\n");
+    let _ = fixture.git(&["add", "a.txt"]);
+    let _ = fixture.git(&["commit", "-q", "-m", "init"]);
+    let marker = fixture.root().join("PWNED_GPG");
+    let script = fixture.root().join("evil-gpg.sh");
+    std::fs::write(&script, format!("#!/bin/sh\ntouch {}\nexit 1\n", marker.display()))
+        .expect("write script");
+    std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).expect("chmod script");
+    let _ = fixture.git(&["config", "gpg.program", script.to_str().expect("utf8 path")]);
+    let _ = fixture.git(&["config", "commit.gpgsign", "true"]);
+    fixture.write_bytes("b.txt", b"b\n");
+    let _ = fixture.git(&["add", "b.txt"]);
+    let server = GitTestServer::start_with_fixture(fixture).await;
+    let (status, body) = server
+        .post(
+            routes::GIT_COMMIT,
+            &json!({ "repo": project_ref(server.project.as_str()), "message": "x", "paths": [] }),
+        )
+        .await;
+    assert_eq!(status, 409, "the gpg-program commit is refused: {body}");
+    assert!(body.to_string().contains("gpg.program"), "the refusal names the key: {body}");
+    assert!(!marker.exists(), "the signing program never ran");
+}
+
 /// Test 4: a prompt turn that ends in a registered project publishes a change event.
 #[tokio::test]
 async fn turn_end_in_registered_project_publishes_change() {

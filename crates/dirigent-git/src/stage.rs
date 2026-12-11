@@ -4,6 +4,10 @@
 //! Every path passes [`check_rel_path`] first, and every git call puts `--` before the paths.
 //! Hunk operations send the patch built by `dirigent_diff` to `git apply` on stdin.
 
+use std::io::Write as _;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use dirigent_diff::patch::{PatchError, hunk_patch};
 use dirigent_types::diff::FileDiff;
 
@@ -216,8 +220,26 @@ fn as_strs(items: &[String]) -> Vec<&str> {
     items.iter().map(String::as_str).collect()
 }
 
-/// Name of the temporary file `ignore_paths` writes before renaming it over `.gitignore`.
-const IGNORE_TMP: &str = ".gitignore.dirigent-tmp";
+/// Creates the temporary file `ignore_paths` writes before renaming it over `.gitignore`, exclusively
+/// (`O_EXCL` via `create_new`): a pre-planted symlink or regular file at a candidate name is never
+/// followed or truncated, the next candidate is tried instead. The counter (with the process id) makes
+/// each candidate unique to this process.
+fn create_ignore_tmp(root: &std::path::Path) -> Result<(PathBuf, std::fs::File), GitError> {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    for _ in 0..100 {
+        let tmp = root.join(format!(
+            ".gitignore.dirigent-tmp-{}-{}",
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::SeqCst)
+        ));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(file) => return Ok((tmp, file)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(GitError::Io(e)),
+        }
+    }
+    Err(GitError::InvalidInput("could not create a temporary .gitignore".into()))
+}
 
 /// The `.gitignore` line for one repository-relative path: anchored at the root, with glob and comment
 /// characters, a leading `!` and a trailing space escaped.
@@ -275,8 +297,13 @@ impl Repo {
         if !added {
             return Ok(());
         }
-        let tmp = self.root().join(IGNORE_TMP);
-        std::fs::write(&tmp, &out)?;
+        let (tmp, mut file) = create_ignore_tmp(self.root())?;
+        let written = file.write_all(&out).and_then(|()| file.flush());
+        drop(file);
+        if let Err(e) = written {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(GitError::Io(e));
+        }
         if let Err(e) = std::fs::rename(&tmp, &target) {
             let _ = std::fs::remove_file(&tmp);
             return Err(GitError::Io(e));

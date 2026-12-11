@@ -200,6 +200,38 @@ async fn test5_symlink_target_is_refused_and_not_followed() {
     assert!(std::fs::symlink_metadata(&f).unwrap().file_type().is_symlink());
 }
 
+/// An intermediate directory symlink pointing outside the repository must not let the conflict model read
+/// the outside file as the work-tree version: the canonical target leaves the root and is refused.
+#[tokio::test]
+async fn test5b_conflict_model_refuses_intermediate_symlink_escape() {
+    let fx = FixtureRepo::new();
+    ident(&fx);
+    fx.write_bytes("dir/f.txt", b"base\n");
+    let _ = fx.git(&["add", "-A"]);
+    let _ = fx.git(&["commit", "-q", "-m", "base"]);
+    let _ = fx.git(&["checkout", "-q", "-b", "other"]);
+    fx.write_bytes("dir/f.txt", b"other\n");
+    let _ = fx.git(&["commit", "-q", "-a", "-m", "other"]);
+    let _ = fx.git(&["checkout", "-q", "main"]);
+    fx.write_bytes("dir/f.txt", b"main\n");
+    let _ = fx.git(&["commit", "-q", "-a", "-m", "main"]);
+    let (code, _) = run(fx.root(), &["merge", "--no-edit", "other"], None);
+    assert_eq!(code, Some(1), "the merge stops on a conflict");
+
+    let repo = open(&fx).await;
+    let control = repo.conflict_model("dir/f.txt").await.unwrap();
+    assert_eq!(control.kind, ConflictKind::BothModified);
+
+    let outside = TempDir::new().unwrap();
+    std::fs::create_dir(outside.path().join("dir")).unwrap();
+    std::fs::write(outside.path().join("dir/f.txt"), b"outside\n").unwrap();
+    std::fs::remove_dir_all(fx.root().join("dir")).unwrap();
+    std::os::unix::fs::symlink(outside.path().join("dir"), fx.root().join("dir")).unwrap();
+
+    let err = repo.conflict_model("dir/f.txt").await.unwrap_err();
+    assert!(matches!(err, GitError::InvalidInput(_)), "got {err:?}");
+}
+
 #[tokio::test]
 async fn test6_continue_after_resolving_matches_cli_twin() {
     let fx = conflicted();

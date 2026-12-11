@@ -68,8 +68,14 @@ fn failed(command: &str, raw: &RawOutput) -> GitError {
 }
 
 /// The operation whose marker file or directory exists in the git directory `dir`.
+///
+/// A squash merge never writes `MERGE_HEAD`: git stages the merged changes and leaves `SQUASH_MSG`
+/// (plus `MERGE_MSG`, and `AUTO_MERGE` while conflicts are open) behind, waiting for the commit — with
+/// or without conflicts. It is the same guided flow as a merge (resolve, then continue with a commit),
+/// so it is reported as [`OperationKind::Merge`]; without this marker a squash conflict was invisible
+/// (`operation_state() == None`, no banner, no continue).
 fn state_in(dir: &Path) -> Option<OperationKind> {
-    if dir.join("MERGE_HEAD").exists() {
+    if dir.join("MERGE_HEAD").exists() || dir.join("SQUASH_MSG").exists() {
         Some(OperationKind::Merge)
     } else if dir.join("rebase-merge").is_dir() || dir.join("rebase-apply").is_dir() {
         Some(OperationKind::Rebase)
@@ -79,8 +85,9 @@ fn state_in(dir: &Path) -> Option<OperationKind> {
 }
 
 impl Repo {
-    /// The operation in progress, read from the git directory: `Merge` when `MERGE_HEAD` exists, `Rebase`
-    /// when `rebase-merge/` or `rebase-apply/` exists, otherwise `None`.
+    /// The operation in progress, read from the git directory: `Merge` when `MERGE_HEAD` exists or a
+    /// squash merge waits staged (`SQUASH_MSG`, with or without conflicts — a squash writes no
+    /// `MERGE_HEAD`), `Rebase` when `rebase-merge/` or `rebase-apply/` exists, otherwise `None`.
     ///
     /// # Errors
     /// Process errors from `git rev-parse --absolute-git-dir`.
@@ -168,12 +175,18 @@ impl Repo {
         self.outcome(command, raw).await
     }
 
-    /// Aborts operation `op`: `git merge --abort` or `git rebase --abort`.
+    /// Aborts operation `op`: `git merge --abort` or `git rebase --abort`. A squash merge has no
+    /// `MERGE_HEAD`, so `merge --abort` refuses ("no merge to abort"); its abort is a hard reset to
+    /// `HEAD`, which also clears `SQUASH_MSG`/`AUTO_MERGE` and the staged squash changes.
     ///
     /// # Errors
     /// [`GitError::InvalidInput`] when `op` is not in progress; process errors otherwise.
     pub async fn abort(&self, op: OperationKind) -> Result<(), GitError> {
         self.require_state(op).await?;
+        if op == OperationKind::Merge && self.is_squash_only().await {
+            self.out(&["reset", "-q", "--hard", "HEAD"], write_spec(&self.runner)).await?;
+            return Ok(());
+        }
         let items: &[&str] = match op {
             OperationKind::Merge => &["merge", "--abort"],
             OperationKind::Rebase => &["rebase", "--abort"],
@@ -197,6 +210,17 @@ impl Repo {
         let mut argv = identity;
         argv.extend(args(items));
         self.runner.run(self.root(), &argv, spec).await
+    }
+
+    /// True when a squash merge is staged: `SQUASH_MSG` present but no `MERGE_HEAD`.
+    async fn is_squash_only(&self) -> bool {
+        let raw = self.run_raw(&["rev-parse", "--absolute-git-dir"], read_spec(&self.runner)).await;
+        let Ok(raw) = raw else { return false };
+        if raw.code != Some(0) {
+            return false;
+        }
+        let dir = PathBuf::from(text(&raw.stdout));
+        dir.join("SQUASH_MSG").exists() && !dir.join("MERGE_HEAD").exists()
     }
 
     /// Refuses with [`GitError::Conflict`] when any operation is in progress.

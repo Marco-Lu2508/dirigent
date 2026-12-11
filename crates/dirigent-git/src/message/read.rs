@@ -2,7 +2,9 @@
 //! plus the recent subjects. The real index is never written.
 
 use std::ffi::OsString;
+use std::io::Write as _;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dirigent_diff::patch::{PatchLimits, parse_patch};
@@ -121,19 +123,44 @@ struct TempIndex {
 
 impl TempIndex {
     /// Copies `.git/index` of `repo` (or nothing when the repository has no index yet).
+    ///
+    /// The copy is created exclusively (`create_new`): a symlink pre-planted at the candidate name in the
+    /// shared temporary directory is never followed, the next candidate is tried instead.
     async fn copy_from(repo: &Repo) -> Result<TempIndex, GitError> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        let path = std::env::temp_dir().join(format!("dirigent-msg-index-{}-{nanos}", std::process::id()));
-        let temp = TempIndex { path };
-        let raw = repo
-            .run_with(args(&["rev-parse", "--git-path", "index"]), Vec::new(), read_spec(&repo.runner))
-            .await?;
-        let rel = String::from_utf8_lossy(&raw.stdout).trim_end().to_string();
+        let rel = {
+            let raw = repo
+                .run_with(args(&["rev-parse", "--git-path", "index"]), Vec::new(), read_spec(&repo.runner))
+                .await?;
+            String::from_utf8_lossy(&raw.stdout).trim_end().to_string()
+        };
         let source = repo.root().join(rel);
-        if source.exists() {
-            std::fs::copy(&source, &temp.path)?;
+        if !source.exists() {
+            let path =
+                std::env::temp_dir().join(format!("dirigent-msg-index-{}-{nanos}", std::process::id()));
+            return Ok(TempIndex { path });
         }
-        Ok(temp)
+        let bytes = std::fs::read(&source)?;
+        for _ in 0..100 {
+            let path = std::env::temp_dir().join(format!(
+                "dirigent-msg-index-{}-{nanos}-{}",
+                std::process::id(),
+                COUNTER.fetch_add(1, Ordering::SeqCst)
+            ));
+            match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(mut file) => {
+                    if let Err(e) = file.write_all(&bytes) {
+                        let _ = std::fs::remove_file(&path);
+                        return Err(GitError::Io(e));
+                    }
+                    return Ok(TempIndex { path });
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(GitError::Io(e)),
+            }
+        }
+        Err(GitError::InvalidInput("could not create a temporary index".into()))
     }
 }
 

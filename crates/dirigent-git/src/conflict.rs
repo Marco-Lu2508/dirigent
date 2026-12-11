@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 
 use crate::error::GitError;
 use crate::paths::{check_rel_path, check_rev};
-use crate::repo::{Repo, args, read_spec, write_spec};
+use crate::repo::{Repo, args, confined_regular_file, read_spec, write_spec};
 
 /// Largest stage or resolved text, in bytes.
 const MAX_BLOB_BYTES: usize = 20 * 1024 * 1024;
@@ -193,17 +193,16 @@ async fn load_blob(repo: &Repo, oid: &str) -> Result<Loaded, GitError> {
     Ok(Loaded::Bytes(raw.stdout))
 }
 
-/// Reads the work-tree file `path`. A symlink or other non-regular file is `InvalidInput`; a missing file is `Missing`.
+/// Reads the work-tree file `path`. A symlink or other non-regular file is `InvalidInput`; a missing file is
+/// `Missing`. A path whose canonical target leaves the root (an intermediate symlink planted in the
+/// repository) is refused by [`confined_regular_file`] instead of being read through.
 fn load_work_tree(root: &Path, path: &str) -> Result<Loaded, GitError> {
-    let full = root.join(path);
-    let meta = match std::fs::symlink_metadata(&full) {
-        Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Loaded::Missing),
-        Err(e) => return Err(GitError::Io(e)),
+    let full = match confined_regular_file(root, path) {
+        Ok(full) => full,
+        Err(GitError::Io(io)) if io.kind() == std::io::ErrorKind::NotFound => return Ok(Loaded::Missing),
+        Err(err) => return Err(err),
     };
-    if !meta.file_type().is_file() {
-        return Err(invalid("path is not a regular file"));
-    }
+    let meta = std::fs::metadata(&full)?;
     if meta.len() > MAX_BLOB_BYTES as u64 {
         return Ok(Loaded::TooLarge);
     }

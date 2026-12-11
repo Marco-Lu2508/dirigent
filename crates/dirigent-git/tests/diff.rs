@@ -340,6 +340,25 @@ async fn test7_blob_text_image_binary_size_and_symlink() {
 }
 
 #[tokio::test]
+async fn test7c_blob_worktree_refuses_intermediate_symlink_escape() {
+    let fixture = FixtureRepo::new();
+    commit(&fixture, "sub/real.txt", "inside\n", "inside");
+    let repo = open(&fixture).await;
+    let max = 8 * 1024 * 1024;
+    // Control: a regular file below a real directory inside the root reads fine.
+    let inside = repo.blob(&BlobRev::WorkTree, "sub/real.txt", max).await.unwrap();
+    assert_eq!(inside.text.as_deref(), Some("inside\n"));
+
+    // A directory symlink inside the repository pointing outside it must not make the outside file
+    // readable through a work-tree blob path: the canonical target leaves the root.
+    let outside = TempDir::new().unwrap();
+    std::fs::write(outside.path().join("secret.txt"), b"secret\n").unwrap();
+    std::os::unix::fs::symlink(outside.path(), fixture.root().join("linkdir")).unwrap();
+    let err = repo.blob(&BlobRev::WorkTree, "linkdir/secret.txt", max).await.unwrap_err();
+    assert!(matches!(err, GitError::InvalidInput(_)), "got {err:?}");
+}
+
+#[tokio::test]
 async fn test8_injection_values_do_not_create_files_or_change_output() {
     let fixture = FixtureRepo::new();
     commit(&fixture, "a.txt", "1\n", "one");

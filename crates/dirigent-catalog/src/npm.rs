@@ -184,6 +184,9 @@ fn write_rc_files(data_dir: &Path) -> Result<(), InstallError> {
 }
 
 /// Runs npm in `prefix` with the runtime first on `PATH`. On failure returns the last lines of stderr.
+///
+/// The environment is cleared and rebuilt from the minimal base only: lifecycle scripts (`rebuild`) run
+/// package code, so they must never see `DIRIGENT_*`, provider keys or `NODE_OPTIONS` from the server.
 async fn run_npm(
     env: &InstallEnv,
     node: &RuntimeHandle,
@@ -191,21 +194,51 @@ async fn run_npm(
     args: Vec<String>,
 ) -> Result<(), String> {
     let npm = env.npm_program.clone().unwrap_or_else(|| node.npm.clone());
-    let rc = rc_dir(&env.data_dir);
     let mut command = Command::new(&npm);
     command
         .args(&args)
         .current_dir(prefix)
-        .env("PATH", prepend_path(&node.bin_dir))
-        .env("NPM_CONFIG_USERCONFIG", rc.join("user.npmrc"))
-        .env("NPM_CONFIG_GLOBALCONFIG", rc.join("global.npmrc"))
+        .env_clear()
+        .envs(npm_command_env(&node.bin_dir, &env.data_dir, env.home.as_deref(), &|name| {
+            std::env::var_os(name)
+        }))
         .stdin(Stdio::null())
         .kill_on_drop(true);
-    if let Some(home) = &env.home {
-        command.env("HOME", home);
-    }
     let output = output_retrying(&mut command).await.map_err(|e| e.to_string())?;
     if output.status.success() { Ok(()) } else { Err(tail(&String::from_utf8_lossy(&output.stderr))) }
+}
+
+/// The whole environment of an npm run: the runtime first on `PATH`, `HOME`, the minimal base
+/// (`TMPDIR`, locale) through `lookup`, and the two isolated npmrc files. Nothing else is inherited —
+/// in particular no `NODE_OPTIONS`, no `DIRIGENT_*` and no provider keys, for `install` or `rebuild`.
+fn npm_command_env(
+    node_bin: &Path,
+    data_dir: &Path,
+    home: Option<&Path>,
+    lookup: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+) -> Vec<(String, std::ffi::OsString)> {
+    let rc = rc_dir(data_dir);
+    let mut vars: Vec<(String, std::ffi::OsString)> = vec![
+        ("PATH".to_owned(), prepend_path(node_bin, lookup("PATH"))),
+        ("NPM_CONFIG_USERCONFIG".to_owned(), rc.join("user.npmrc").into_os_string()),
+        ("NPM_CONFIG_GLOBALCONFIG".to_owned(), rc.join("global.npmrc").into_os_string()),
+    ];
+    let home_os = match home {
+        Some(home) => Some(home.to_path_buf().into_os_string()),
+        None => lookup("HOME"),
+    };
+    if let Some(home) = home_os {
+        vars.push(("HOME".to_owned(), home));
+    }
+    for name in crate::agent_env::MINIMAL_NAMES {
+        if name == "PATH" || name == "HOME" {
+            continue;
+        }
+        if let Some(value) = lookup(name) {
+            vars.push((name.to_owned(), value));
+        }
+    }
+    vars
 }
 
 /// Runs the command, trying again a few times when the kernel reports the program as busy (`ETXTBSY`): the npm
@@ -289,8 +322,8 @@ fn bin_name(prefix: &Path, spec: &NpmSpec) -> String {
 }
 
 /// `bin_dir` first, then the inherited `PATH`: agents still find `git` and friends.
-fn prepend_path(bin_dir: &Path) -> std::ffi::OsString {
-    let inherited = std::env::var_os("PATH").unwrap_or_default();
+fn prepend_path(bin_dir: &Path, inherited: Option<std::ffi::OsString>) -> std::ffi::OsString {
+    let inherited = inherited.unwrap_or_default();
     let mut paths = vec![bin_dir.to_path_buf()];
     paths.extend(std::env::split_paths(&inherited));
     std::env::join_paths(paths).unwrap_or(inherited)
@@ -301,4 +334,45 @@ fn tail(stderr: &str) -> String {
     let lines: Vec<&str> = stderr.lines().collect();
     let start = lines.len().saturating_sub(20);
     lines[start..].join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `NODE_OPTIONS`, `DIRIGENT_*` and provider keys of the server never reach an npm run — the
+    /// synthetic lookup stands in for the process environment, exactly as the ACP env tests do it.
+    #[test]
+    fn npm_env_is_the_minimal_allowlist_without_server_secrets() {
+        let server: Vec<(&str, &str)> = vec![
+            ("PATH", "/usr/bin:/bin"),
+            ("HOME", "/home/operator"),
+            ("TMPDIR", "/tmp"),
+            ("LANG", "en_US.UTF-8"),
+            ("NODE_OPTIONS", "--require /tmp/evil.js"),
+            ("DIRIGENT_TOKEN", "pairing-secret"),
+            ("DIRIGENT_SECRET_KEY", "store-key"),
+            ("ANTHROPIC_API_KEY", "provider-key"),
+        ];
+        let lookup = |name: &str| {
+            server.iter().find(|(key, _)| *key == name).map(|(_, value)| std::ffi::OsString::from(value))
+        };
+        let vars = npm_command_env(Path::new("/data/runtimes/node/bin"), Path::new("/data"), None, &lookup);
+        let names: Vec<&str> = vars.iter().map(|(key, _)| key.as_str()).collect();
+        assert_eq!(
+            names,
+            ["PATH", "NPM_CONFIG_USERCONFIG", "NPM_CONFIG_GLOBALCONFIG", "HOME", "TMPDIR", "LANG"]
+        );
+        for blocked in ["NODE_OPTIONS", "DIRIGENT_TOKEN", "DIRIGENT_SECRET_KEY", "ANTHROPIC_API_KEY"] {
+            assert!(!names.contains(&blocked), "{blocked} must not reach npm");
+        }
+        assert!(
+            vars.iter().all(|(_, value)| !value.to_string_lossy().contains("evil")
+                && !value.to_string_lossy().contains("pairing-secret")
+                && !value.to_string_lossy().contains("provider-key")),
+            "no server secret value in the npm environment: {vars:?}"
+        );
+        let path = vars.iter().find(|(key, _)| key == "PATH").map(|(_, value)| value.clone()).expect("PATH");
+        assert!(path.to_string_lossy().starts_with("/data/runtimes/node/bin:"), "{path:?}");
+    }
 }

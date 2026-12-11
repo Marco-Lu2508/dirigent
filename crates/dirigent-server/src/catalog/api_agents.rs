@@ -98,33 +98,66 @@ pub async fn remove(
     Ok(Json(Ack::OK))
 }
 
-/// Refuses an install whose method has confirmation text unless the request echoes it back.
+/// Refuses an install whose method has confirmation text unless the request confirms it.
+///
+/// Two confirmations are accepted, for every confirmation kind — npm, script, and a binary without a
+/// published checksum alike: the executable text of a candidate method, or the agent's id itself (the UI
+/// echoes the id today). The installer re-checks the text of the method it actually runs and translates
+/// the id alias, so this gate is the early, readable refusal and never the only one.
 fn check_confirm(
     entry: &CatalogEntry,
     method: Option<dirigent_types::InstallMethod>,
     given: Option<&str>,
 ) -> Result<(), HttpError> {
-    let wanted = entry.spec.install.iter().find_map(|spec| {
-        let (kind, text) = match spec {
-            InstallSpec::Npm(npm) => (dirigent_types::InstallMethod::Npm, npm.confirm.as_deref()),
-            InstallSpec::Script(script) => (dirigent_types::InstallMethod::Script, script.confirm.as_deref()),
-            _ => return None,
-        };
-        (method.is_none() || method == Some(kind)).then_some(text).flatten()
-    });
-    match wanted {
-        Some(text) if given != Some(text) => Err(HttpError::new(
-            ErrorCode::BadRequest,
-            format!("this install needs confirmation; send confirm equal to: {text}"),
-        )),
-        _ => Ok(()),
+    let id = entry.spec.id.as_str();
+    let wanted: Vec<String> = entry
+        .spec
+        .install
+        .iter()
+        .filter_map(|spec| {
+            let (kind, text) = match spec {
+                InstallSpec::Npm(npm) => (dirigent_types::InstallMethod::Npm, npm.confirm.clone()),
+                InstallSpec::Script(script) => {
+                    let text = if script.sha256.is_some() && script.confirm.is_none() {
+                        None
+                    } else {
+                        Some(dirigent_catalog::confirm::script_text(script))
+                    };
+                    (dirigent_types::InstallMethod::Script, text)
+                }
+                InstallSpec::Binary(binary) => {
+                    let host = dirigent_catalog::PlatformKey::host()?;
+                    let target = binary.targets.get(host.as_str())?;
+                    (
+                        dirigent_types::InstallMethod::Binary,
+                        target.sha256.is_none().then(|| dirigent_catalog::confirm::binary_text(&target.url)),
+                    )
+                }
+                InstallSpec::Uv(_) => return None,
+            };
+            (method.is_none() || method == Some(kind)).then_some(text).flatten()
+        })
+        .collect();
+    if wanted.is_empty() {
+        return Ok(());
     }
+    if given == Some(id) || wanted.iter().any(|text| Some(text.as_str()) == given) {
+        return Ok(());
+    }
+    Err(HttpError::new(
+        ErrorCode::BadRequest,
+        format!(
+            "this install needs confirmation; send confirm equal to the agent id ({id}) or to: {}",
+            wanted.join(" / ")
+        ),
+    ))
 }
 
 /// `POST /api/v1/agents/install`: starts an install job and answers with its id.
 ///
-/// Latest-only: the installer takes the version from the agent's spec, so `InstallRequest.version` is not applied
-/// yet (known gap from CAT-13). A client cannot pick an older version through this route.
+/// `version` and `accept_unreviewed` are forwarded to the installer: an unreviewed target installs
+/// honestly (npm/uv) or fails (binary) instead of quietly reinstalling the pin, and the job succeeds only
+/// for the version that was actually built and verified.
 ///
 /// # Errors
 ///

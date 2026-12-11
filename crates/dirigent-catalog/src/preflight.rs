@@ -181,9 +181,11 @@ impl Preflight {
     }
 
     /// Level 1: runs the resolved program with `--version`. Only a line of output is an answer; a hang warns.
+    /// The probe runs with a cleared environment plus the launch's allowlisted variables only.
     async fn version(&self, launch: &ResolvedLaunch) -> (CheckItem, Option<String>) {
         let mut cmd = Command::new(&launch.command.program);
         cmd.arg("--version")
+            .env_clear()
             .envs(launch.command.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .stdin(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())

@@ -46,11 +46,15 @@ for a in "$@"; do
   if [ -n "$args" ]; then args="$args,"; fi
   args="$args\"$(esc "$a")\""
 done
-printf '{{"argv":[%s],"env":{{"PATH":"%s","NPM_CONFIG_USERCONFIG":"%s","NPM_CONFIG_GLOBALCONFIG":"%s"}},"cwd":"%s"}}\n' \
-  "$args" "$(esc "$PATH")" "$(esc "$NPM_CONFIG_USERCONFIG")" "$(esc "$NPM_CONFIG_GLOBALCONFIG")" "$(esc "$(pwd)")" >> "$LOG"
+printf '{{"argv":[%s],"env":{{"PATH":"%s","NPM_CONFIG_USERCONFIG":"%s","NPM_CONFIG_GLOBALCONFIG":"%s","NODE_OPTIONS":"%s","DIRIGENT_TOKEN":"%s"}},"cwd":"%s"}}\n' \
+  "$args" "$(esc "$PATH")" "$(esc "$NPM_CONFIG_USERCONFIG")" "$(esc "$NPM_CONFIG_GLOBALCONFIG")" "$(esc "${{NODE_OPTIONS-unset}}")" "$(esc "${{DIRIGENT_TOKEN-unset}}")" "$(esc "$(pwd)")" >> "$LOG"
 if [ "$1" = "install" ]; then
   mkdir -p 'node_modules/{pkg}' 'node_modules/.bin'
   printf '%s' '{{"lockfileVersion":3,"packages":{{"node_modules/{pkg}":{{"version":"{ver}","integrity":"{int}"}}}}}}' > package-lock.json
+  req=$(sed -n 's/.*"{pkg}": *"\([^"]*\)".*/\1/p' package.json | head -n 1)
+  if [ -n "$req" ] && [ "$req" != "{ver}" ]; then
+    sed "s/\"version\":\"{ver}\"/\"version\":\"$req\"/" package-lock.json > package-lock.json.tmp && mv package-lock.json.tmp package-lock.json
+  fi
   if [ "{create}" = "1" ]; then
     printf '#!/bin/sh\necho fake\n' > 'node_modules/.bin/{bin}'
     chmod 755 'node_modules/.bin/{bin}'

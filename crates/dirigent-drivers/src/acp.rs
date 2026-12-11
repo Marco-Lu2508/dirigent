@@ -129,6 +129,11 @@ impl AgentDriver for AcpDriver {
 }
 
 /// Starts the agent process, sends the session's initial state and spawns its actor.
+///
+/// The command is sanitized first ([`sanitize_command`]): the agent receives the minimal base environment
+/// plus exactly the variables its command carries. Server secrets that are merely inherited — provider
+/// keys of other agents, `DIRIGENT_*`, loader variables, `NODE_OPTIONS` — are stripped at this spawn,
+/// the last point before the process exists, for the stdio path and for attach (ssh/docker) alike.
 async fn start(
     config: &AcpAgentConfig,
     attach: Option<&dyn Attach>,
@@ -141,8 +146,12 @@ async fn start(
             params.cwd.display()
         )));
     }
-    let mut command = config.command.clone();
-    command.env.extend(params.env);
+    let mut command = sanitize_command(
+        config.command.clone(),
+        &params.env,
+        std::env::vars_os().map(|(key, _)| key.to_string_lossy().into_owned()),
+    );
+    command.env.extend(params.env.iter().filter(|(name, _)| !is_blocked_env(name)).cloned());
     let mut session_config = AcpSessionConfig::new(command, params.cwd);
     let started = if let Some(attach) = attach {
         let stream = attach.attach(&session_config.command, &session_config.cwd).await?;
@@ -182,6 +191,51 @@ async fn start(
     Ok(SessionHandle { capabilities, agent_session_id, commands: command_tx, events })
 }
 
+/// The variables of the minimal base every agent may inherit: `PATH`, `HOME`, `TMPDIR`, system locale.
+const MINIMAL_ENV: [&str; 7] = ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "LANGUAGE"];
+
+/// Whether `name` must never reach an agent, whatever layer set it.
+fn is_blocked_env(name: &str) -> bool {
+    name.starts_with("DIRIGENT_")
+        || name.starts_with("LD_")
+        || name.starts_with("DYLD_")
+        || name == "NODE_OPTIONS"
+}
+
+/// Strips a command down to its allowlist before spawn: blocked names are dropped from its own
+/// environment, and every inherited variable that is neither minimal nor explicitly carried (by the
+/// command or the session's extra environment) is listed for removal. The ACP spawn inherits the server
+/// process minus `DIRIGENT_*` and the removal prefixes, so this makes the effective environment exactly
+/// the minimal base plus the carried variables — for stdio and for ssh/docker wrappers alike, as far as
+/// the wrapper's own local process is concerned.
+fn sanitize_command(
+    mut command: AgentCommand,
+    extra_env: &[(String, String)],
+    inherited: impl IntoIterator<Item = String>,
+) -> AgentCommand {
+    command.env.retain(|(name, _)| !is_blocked_env(name));
+    let mut keep: std::collections::BTreeSet<String> =
+        MINIMAL_ENV.iter().map(|name| (*name).to_owned()).collect();
+    keep.extend(command.env.iter().map(|(name, _)| name.clone()));
+    keep.extend(extra_env.iter().map(|(name, _)| name.clone()).filter(|name| !is_blocked_env(name)));
+    let mut remove: Vec<String> =
+        vec!["DIRIGENT_".to_owned(), "LD_".to_owned(), "DYLD_".to_owned(), "NODE_OPTIONS".to_owned()];
+    if !command.env_remove_prefixes.is_empty() {
+        for prefix in &command.env_remove_prefixes {
+            if !remove.contains(prefix) {
+                remove.push(prefix.clone());
+            }
+        }
+    }
+    for name in inherited {
+        if !keep.contains(&name) && !remove.iter().any(|prefix| name.starts_with(prefix.as_str())) {
+            remove.push(name);
+        }
+    }
+    command.env_remove_prefixes = remove;
+    command
+}
+
 /// The notice that tells the user how a resumed start went.
 fn resume_notice(outcome: &ResumeOutcome) -> TranscriptItem {
     match outcome {
@@ -201,5 +255,53 @@ fn start_error(program: &str, error: AcpError) -> DriverError {
         AcpError::Spawn(io) if io.kind() == ErrorKind::NotFound => DriverError::NotFound(program.to_owned()),
         AcpError::AuthRequired(methods) => DriverError::AuthRequired { methods, provider: None },
         other => DriverError::Spawn(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A marker secret in the server environment is stripped from inheritance, a variable the command
+    /// carries (its `auth.env` allowlist) stays, and blocked names are dropped even when carried.
+    #[test]
+    fn sanitize_keeps_only_the_allowlist() {
+        let command = AgentCommand {
+            program: "agent".to_owned(),
+            args: Vec::new(),
+            env: vec![
+                ("ANTHROPIC_API_KEY".to_owned(), "listed".to_owned()),
+                ("NODE_OPTIONS".to_owned(), "--require /tmp/evil.js".to_owned()),
+                ("DIRIGENT_TOKEN".to_owned(), "pairing-secret".to_owned()),
+            ],
+            env_remove_prefixes: Vec::new(),
+        };
+        let inherited = [
+            "PATH",
+            "HOME",
+            "MARKER_SECRET",
+            "ANTHROPIC_API_KEY",
+            "OPENAI_API_KEY",
+            "DIRIGENT_TOKEN",
+            "NODE_OPTIONS",
+        ]
+        .iter()
+        .map(|name| (*name).to_owned());
+        let clean = sanitize_command(command, &[("SESSION_FLAG".to_owned(), "1".to_owned())], inherited);
+        let carried: Vec<&str> = clean.env.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(carried, ["ANTHROPIC_API_KEY"], "only the listed variable is carried: {carried:?}");
+        for stripped in ["MARKER_SECRET", "OPENAI_API_KEY", "NODE_OPTIONS"] {
+            assert!(
+                clean.env_remove_prefixes.iter().any(|prefix| stripped.starts_with(prefix.as_str())),
+                "{stripped} must be removed from inheritance: {:?}",
+                clean.env_remove_prefixes
+            );
+        }
+        for prefix_free in ["PATH", "HOME", "ANTHROPIC_API_KEY", "SESSION_FLAG"] {
+            assert!(
+                !clean.env_remove_prefixes.contains(&prefix_free.to_owned()),
+                "{prefix_free} is allowlisted and must stay inherited/carried"
+            );
+        }
     }
 }

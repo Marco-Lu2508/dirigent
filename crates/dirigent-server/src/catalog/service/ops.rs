@@ -173,7 +173,8 @@ impl CatalogService {
         self.store_state(&req.agent_id, spec, state, editable)
     }
 
-    /// Starts an install job for the entry's pinned version. The installer checks `confirm` and the checksums.
+    /// Starts an install job for the requested version (the entry's pin by default). The installer checks
+    /// `confirm`, the checksums and the built version, and verifies before activating.
     ///
     /// # Errors
     ///
@@ -186,6 +187,8 @@ impl CatalogService {
         crate::catalog::pin::check_install(state.pinned_version.as_deref(), req.version.as_deref())?;
         let opts = InstallOptions {
             method: req.method.or(state.method),
+            version: req.version.clone(),
+            accept_unreviewed: req.accept_unreviewed,
             offline: false,
             confirm: req.confirm,
             accept_unverified: req.accept_unverified,

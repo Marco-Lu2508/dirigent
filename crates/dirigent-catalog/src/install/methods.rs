@@ -66,7 +66,7 @@ pub(super) async fn binary(
         return Err(InstallError::Unsupported("`cmd` is not a plain relative path"));
     }
     if target.sha256.is_none() && !opts.accept_unverified {
-        let text = format!("Install {} without a published checksum", file_name(&target.url));
+        let text = crate::confirm::binary_text(&target.url);
         if opts.confirm.as_deref() != Some(text.as_str()) {
             return Err(InstallError::ConfirmationRequired { text });
         }
@@ -144,6 +144,15 @@ pub(super) async fn npm(
     dest: &Path,
     ev: &dyn InstallEvents,
 ) -> Result<Built, InstallError> {
+    // The entry's confirmation is enforced here, in the installer — not only in the HTTP layer — so no
+    // caller (CLI included) can run the rebuild scripts without echoing the text (or the agent-id alias
+    // the installer already translated).
+    if let Some(text) = &spec.confirm
+        && !opts.accept_unverified
+        && opts.confirm.as_deref() != Some(text.as_str())
+    {
+        return Err(InstallError::ConfirmationRequired { text: text.clone() });
+    }
     if opts.offline {
         let mut missing = Vec::new();
         if inst.env.runtimes.find(RuntimeId::Node, spec.node.as_deref()).await.is_none() {

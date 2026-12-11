@@ -21,7 +21,7 @@ pub struct CheckArgs {
     #[arg(long)]
     pub install: bool,
     /// Accept the confirmation of this entry's install (repeatable). Confirmation is per entry; its text is echoed
-    /// to stderr as `confirmed <id>: <text>`.
+    /// to stderr as `confirmed <id>: <text>`. `--yes` on the `agents` command accepts it for this invocation instead.
     #[arg(long = "confirm", value_name = "ID")]
     pub confirm: Vec<String>,
     /// How deep to check: 0 files and runtimes, 1 `--version`, 2 ACP handshake, 3 sign-in state.
@@ -49,13 +49,18 @@ fn word<T: Serialize>(value: &T) -> String {
 /// Checks the selected entries and prints one row per entry. Returns 1 when any entry is not ready or has a
 /// failed check, else 0. A signed-out agent at level 3 is reported, not failed: sign-in is the user's step.
 /// With `--install`, a system-only entry that is not named on the command line is a skip row, not a failure.
-pub(super) async fn check(args: &CheckArgs, env: &AgentsEnv, term: &mut Terminal<'_>) -> anyhow::Result<u8> {
+pub(super) async fn check(
+    args: &CheckArgs,
+    env: &AgentsEnv,
+    term: &mut Terminal<'_>,
+    yes: bool,
+) -> anyhow::Result<u8> {
     let selected = env.select(args.all, &args.ids)?;
     let level = level_of(args.level);
     let mut rows = Vec::new();
     let (mut failed, mut skipped) = (0_usize, 0_usize);
     for (spec, state) in &selected {
-        let (status, install_error) = checked(env, spec, state, level, args, term.err).await;
+        let (status, install_error) = checked(env, spec, state, level, args, yes, term.err).await;
         let named = args.ids.iter().any(|id| id == spec.id.as_str());
         if args.install && spec.install.is_empty() && !named && missing(&status) {
             skipped += 1;
@@ -123,13 +128,14 @@ async fn checked(
     state: &AgentState,
     level: PreflightLevel,
     args: &CheckArgs,
+    yes: bool,
     err: &mut dyn Write,
 ) -> (AgentStatus, Option<String>) {
     let mut status = env.preflight.run(spec, state, level).await;
     if !(args.install && missing(&status) && !spec.install.is_empty()) {
         return (status, None);
     }
-    match install_confirmed(env, spec, false, &args.confirm, err).await {
+    match install_confirmed(env, spec, false, &args.confirm, yes, None, err).await {
         Ok(_) => {
             status = env.preflight.run(spec, state, level).await;
             (status, None)

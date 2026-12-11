@@ -22,7 +22,9 @@ pub(super) fn methods(spec: &AgentSpec, platform: &str) -> Vec<MethodView> {
                     version: Some(b.version.clone()),
                     size_bytes: None,
                     checksum,
-                    confirm: None,
+                    // A binary without a published checksum demands the same confirmation as npm/script:
+                    // the executable text (clients may also echo the agent id, which the server accepts).
+                    confirm: target.sha256.is_none().then(|| crate::confirm::binary_text(&target.url)),
                 })
             }
             InstallSpec::Npm(npm) => Some(MethodView {
@@ -52,7 +54,8 @@ pub(super) fn methods(spec: &AgentSpec, platform: &str) -> Vec<MethodView> {
                 } else {
                     ChecksumState::None
                 },
-                confirm: script.confirm.clone(),
+                confirm: (script.sha256.is_none() || script.confirm.is_some())
+                    .then(|| crate::confirm::script_text(script)),
             }),
         })
         .collect()

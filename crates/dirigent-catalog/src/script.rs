@@ -115,7 +115,7 @@ pub async fn install_script(
 
 /// The text the user must echo: the entry's `confirm`, else a sentence naming the script's URL.
 fn confirm_text(spec: &ScriptSpec) -> String {
-    spec.confirm.clone().unwrap_or_else(|| format!("Run the unverified install script from {}", spec.url))
+    crate::confirm::script_text(spec)
 }
 
 /// The proxy variables set in this process, to pass on unchanged.
@@ -214,10 +214,17 @@ async fn kill_group(child: &mut Child) {
     let _ = child.kill().await;
 }
 
-/// `<bin> --version`, first line, best effort within 5 s.
+/// `<bin> --version`, first line, best effort within 5 s. Cleared environment: the sandboxed `HOME` plus
+/// the minimal base, nothing the server holds.
 async fn version_of(bin: &Path, home: &Path) -> Option<String> {
     let mut command = Command::new(bin);
-    command.arg("--version").env_clear().env("HOME", home).stdin(Stdio::null()).kill_on_drop(true);
+    command
+        .arg("--version")
+        .env_clear()
+        .envs(crate::agent_env::minimal_os())
+        .env("HOME", home)
+        .stdin(Stdio::null())
+        .kill_on_drop(true);
     let run = async {
         loop {
             match command.output().await {

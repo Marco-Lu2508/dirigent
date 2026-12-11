@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use dirigent_catalog::testkit::Route;
+use dirigent_catalog::testkit::{Entry, Route, build_tar_gz};
 use dirigent_catalog::{
     InstallError, InstallOptions, InstalledRecord, NoEvents, NoSecrets, ResolvedLaunch, Resolver, Verifier,
 };
@@ -219,5 +219,115 @@ async fn offline_names_missing_files_and_works_from_a_seed_dir_with_the_server_s
     drop(seeded.server); // the server is stopped: any request would fail
     let record: InstalledRecord =
         seeded.installer.install(&spec_seeded, offline, None, &NoEvents).await.expect("seeded install");
+    assert_eq!(record.version, "1.0.0");
+}
+
+/// A program that only exits 3: passes the magic-bytes check, must fail the mandatory verification
+/// probe (`--version` and the handshake fallback) and never become active — even with no verifier passed.
+#[tokio::test]
+async fn a_broken_program_is_never_activated() {
+    let bytes = build_tar_gz(&[
+        Entry::Dir { name: "agent-1.0.0".into() },
+        Entry::Dir { name: "agent-1.0.0/bin".into() },
+        Entry::File {
+            name: "agent-1.0.0/bin/agent".into(),
+            data: b"#!/bin/sh\nexit 3\n".to_vec(),
+            mode: 0o755,
+        },
+    ]);
+    let rig = rig(
+        vec![("/agent-1.0.0.tar.gz".to_owned(), Route::Body(bytes.clone()))],
+        Vec::new(),
+        Resolver::new(),
+    )
+    .await;
+    let method = json!({ "method": "binary", "version": "1.0.0", "targets": { host_key(): {
+        "url": format!("{}/agent-1.0.0.tar.gz", rig.server.base()), "sha256": sha256_hex(&bytes),
+        "format": "tar.gz", "cmd": "agent-1.0.0/bin/agent", "args": ["--acp"] } } });
+    let spec = spec("alpha", vec![method], &json!({}), None);
+    let err = rig.installer.install(&spec, InstallOptions::default(), None, &NoEvents).await.unwrap_err();
+    assert!(matches!(&err, InstallError::VerifyFailed(_)), "{err}");
+    assert!(rig.installer.installed(&AgentId::new("alpha")).is_none(), "nothing may be installed");
+    assert_eq!(active_version(&rig.data, "alpha"), None, "nothing may be activated");
+    assert!(!agent_dir(&rig, "alpha").join("1.0.0").exists(), "the broken version is removed");
+}
+
+/// Unreviewed update, honestly: without acceptance the target version is refused; with it, the target
+/// version is what gets built, verified and activated (the fake npm installs the manifest's version).
+#[tokio::test]
+async fn unreviewed_npm_update_installs_the_requested_version_or_fails_honestly() {
+    let rig = rig(Vec::new(), Vec::new(), Resolver::new()).await;
+    let spec = spec("alpha", vec![npm_method("1.2.3")], &json!({}), None);
+    let refused = InstallOptions { version: Some("1.2.4".to_owned()), ..InstallOptions::default() };
+    let err = rig.installer.install(&spec, refused, None, &NoEvents).await.unwrap_err();
+    assert!(
+        matches!(&err, InstallError::UnreviewedVersion { requested, pinned } if requested == "1.2.4" && pinned == "1.2.3"),
+        "{err}"
+    );
+    assert!(rig.installer.installed(&AgentId::new("alpha")).is_none());
+    let accepted = InstallOptions {
+        version: Some("1.2.4".to_owned()),
+        accept_unreviewed: true,
+        ..InstallOptions::default()
+    };
+    let record = rig.installer.install(&spec, accepted, None, &NoEvents).await.expect("unreviewed update");
+    assert_eq!(record.version, "1.2.4", "success names the version that was actually built");
+    assert_eq!(active_version(&rig.data, "alpha").as_deref(), Some("1.2.4"));
+}
+
+/// A binary entry carries exactly one artifact: an unreviewed target version cannot be installed from
+/// it, so the update fails instead of reinstalling the pin and reporting success.
+#[tokio::test]
+async fn unreviewed_binary_update_fails_instead_of_reinstalling_the_pin() {
+    let rig = rig(routes(&["1.0.0"]), Vec::new(), Resolver::new()).await;
+    let spec = spec("alpha", vec![binary_method(&rig.server.base(), "1.0.0")], &json!({}), None);
+    let opts = InstallOptions {
+        version: Some("2.0.0".to_owned()),
+        accept_unreviewed: true,
+        ..InstallOptions::default()
+    };
+    let err = rig.installer.install(&spec, opts, None, &NoEvents).await.unwrap_err();
+    assert!(
+        matches!(&err, InstallError::VersionUnavailable { requested, pinned } if requested == "2.0.0" && pinned == "1.0.0"),
+        "{err}"
+    );
+    assert!(rig.installer.installed(&AgentId::new("alpha")).is_none(), "the pin was not quietly installed");
+    assert_eq!(rig.server.hits("/agent-1.0.0.tar.gz"), 0, "nothing was downloaded for a refused target");
+}
+
+/// The npm confirmation lives in the installer now, not only in the HTTP layer: no caller runs the
+/// rebuild path without it, and the agent-id alias confirms (translated to the method's text).
+#[tokio::test]
+async fn npm_confirm_is_enforced_by_the_installer_and_accepts_the_agent_id() {
+    let rig = rig(Vec::new(), Vec::new(), Resolver::new()).await;
+    let mut method = npm_method("1.2.3");
+    method["confirm"] = json!("Run the rebuild scripts of fake-agent");
+    let spec = spec("alpha", vec![method], &json!({}), None);
+    let err = rig.installer.install(&spec, InstallOptions::default(), None, &NoEvents).await.unwrap_err();
+    assert!(
+        matches!(&err, InstallError::ConfirmationRequired { text } if text == "Run the rebuild scripts of fake-agent"),
+        "{err}"
+    );
+    let by_id = InstallOptions { confirm: Some("alpha".to_owned()), ..InstallOptions::default() };
+    let record = rig.installer.install(&spec, by_id, None, &NoEvents).await.expect("id confirms");
+    assert_eq!(record.version, "1.2.3");
+}
+
+/// A binary without a published checksum takes the same confirmation path as npm: refused without it
+/// (naming the generated text), accepted with the agent id or the text.
+#[tokio::test]
+async fn binary_without_checksum_needs_the_same_confirmation_as_npm() {
+    let rig = rig(routes(&["1.0.0"]), Vec::new(), Resolver::new()).await;
+    let method = json!({ "method": "binary", "version": "1.0.0", "targets": { host_key(): {
+        "url": format!("{}/agent-1.0.0.tar.gz", rig.server.base()),
+        "format": "tar.gz", "cmd": "agent-1.0.0/bin/agent", "args": ["--acp"] } } });
+    let spec = spec("alpha", vec![method], &json!({}), None);
+    let err = rig.installer.install(&spec, InstallOptions::default(), None, &NoEvents).await.unwrap_err();
+    assert!(
+        matches!(&err, InstallError::ConfirmationRequired { text } if text == "Install agent-1.0.0.tar.gz without a published checksum"),
+        "{err}"
+    );
+    let by_id = InstallOptions { confirm: Some("alpha".to_owned()), ..InstallOptions::default() };
+    let record = rig.installer.install(&spec, by_id, None, &NoEvents).await.expect("id confirms binary");
     assert_eq!(record.version, "1.0.0");
 }

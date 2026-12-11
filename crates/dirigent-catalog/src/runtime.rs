@@ -277,9 +277,15 @@ fn check_range(id: RuntimeId, required: Option<&str>, version: &str) -> Result<(
     Ok(())
 }
 
-/// Runs `node --version` and returns the version without its leading `v`.
+/// Runs `node --version` and returns the version without its leading `v`. The probe runs with a cleared
+/// environment plus the minimal base only, so a system `node` never reads the server's secrets.
 async fn system_version(program: &Path) -> Result<String, InstallError> {
-    let output = tokio::process::Command::new(program).arg("--version").output().await?;
+    let output = tokio::process::Command::new(program)
+        .arg("--version")
+        .env_clear()
+        .envs(crate::agent_env::minimal_os())
+        .output()
+        .await?;
     if !output.status.success() {
         return Err(InstallError::RuntimeInvalid { id: "node", reason: "`node --version` failed" });
     }

@@ -229,8 +229,11 @@ async fn without_a_dialog_the_permission_request_is_unchanged() {
     let awaiting = until(&mut handle, |e| is_state(e, &SessionState::AwaitingPermission)).await;
     assert!(!awaiting.iter().any(|e| is_state(e, &SessionState::AwaitingInput)));
     assert!(matches!(answer(&handle, "main").await, Err(DriverError::Unsupported(_))));
-    let command =
-        SessionCommand::AnswerPermission { request_id: request.id.clone(), option_id: Some("main".into()) };
+    let command = SessionCommand::AnswerPermission {
+        request_id: request.id.clone(),
+        option_id: Some("main".into()),
+        reply: tokio::sync::oneshot::channel().0,
+    };
     handle.commands.send(command).await.unwrap();
     let after = until(&mut handle, is_turn_end).await;
     assert!(after.iter().any(|e| matches!(e, SessionEventKind::PermissionResolved { .. })));

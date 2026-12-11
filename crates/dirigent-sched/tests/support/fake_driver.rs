@@ -140,8 +140,9 @@ async fn serve(
                     Script::Hang => {}
                 }
             }
-            SessionCommand::Cancel => {
+            SessionCommand::Cancel { reply } => {
                 cancels.fetch_add(1, Ordering::SeqCst);
+                let _ = reply.send(Ok(()));
             }
             SessionCommand::Close => {
                 closes.fetch_add(1, Ordering::SeqCst);

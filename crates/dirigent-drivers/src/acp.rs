@@ -93,6 +93,11 @@ pub trait Attach: Send + Sync {
 pub struct AcpDriver {
     config: AcpAgentConfig,
     attach: Option<Arc<dyn Attach>>,
+    /// Whether sessions offer host file access. `false` for a remotely wrapped agent (ssh/docker exec
+    /// from the catalog quirks): sessions then run with a remote working directory and no advertised
+    /// client file system — file calls are answered as unsupported instead of being served from the
+    /// local disk under a far-side path. Set from the resolved launch, see [`AcpDriver::with_client_fs`].
+    client_fs: bool,
 }
 
 impl std::fmt::Debug for AcpDriver {
@@ -100,6 +105,7 @@ impl std::fmt::Debug for AcpDriver {
         f.debug_struct("AcpDriver")
             .field("config", &self.config)
             .field("attached", &self.attach.is_some())
+            .field("client_fs", &self.client_fs)
             .finish()
     }
 }
@@ -108,13 +114,22 @@ impl AcpDriver {
     /// A driver for the agent described by `config`. Creating it starts no process.
     #[must_use]
     pub fn new(config: AcpAgentConfig) -> Self {
-        Self { config, attach: None }
+        Self { config, attach: None, client_fs: true }
     }
 
     /// A driver whose agents are started by `attach` instead of as child processes. Creating it starts nothing.
     #[must_use]
     pub fn with_attach(config: AcpAgentConfig, attach: Arc<dyn Attach>) -> Self {
-        Self { config, attach: Some(attach) }
+        Self { config, attach: Some(attach), client_fs: true }
+    }
+
+    /// Sets whether sessions offer host file access, see the `client_fs` field. The catalog directory
+    /// passes the resolved launch's `client_fs` here so a wrapper's quirk is honoured at start instead
+    /// of being resolved and dropped.
+    #[must_use]
+    pub fn with_client_fs(mut self, client_fs: bool) -> Self {
+        self.client_fs = client_fs;
+        self
     }
 }
 
@@ -124,7 +139,7 @@ impl AgentDriver for AcpDriver {
     }
 
     fn start_session(&self, params: StartSession) -> BoxFuture<'_, Result<SessionHandle, DriverError>> {
-        Box::pin(start(&self.config, self.attach.as_deref(), params))
+        Box::pin(start(&self.config, self.attach.as_deref(), self.client_fs, params))
     }
 }
 
@@ -134,17 +149,25 @@ impl AgentDriver for AcpDriver {
 /// plus exactly the variables its command carries. Server secrets that are merely inherited — provider
 /// keys of other agents, `DIRIGENT_*`, loader variables, `NODE_OPTIONS` — are stripped at this spawn,
 /// the last point before the process exists, for the stdio path and for attach (ssh/docker) alike.
+/// `client_fs = false` marks the agent as remotely wrapped: the working directory is a far-side path (no
+/// local existence check, which would fail — or worse, pass by coincidence — against the wrong disk), the
+/// ACP session starts with `remote_cwd`, and no host file system is advertised. With an attach stream
+/// (sandbox container) the workspace is mounted, so local paths and host file access stay as they are.
 async fn start(
     config: &AcpAgentConfig,
     attach: Option<&dyn Attach>,
+    client_fs: bool,
     params: StartSession,
 ) -> Result<SessionHandle, DriverError> {
-    let cwd_is_dir = tokio::fs::metadata(&params.cwd).await.is_ok_and(|meta| meta.is_dir());
-    if !cwd_is_dir {
-        return Err(DriverError::Spawn(format!(
-            "working directory does not exist: {}",
-            params.cwd.display()
-        )));
+    let remote = !client_fs && attach.is_none();
+    if !remote {
+        let cwd_is_dir = tokio::fs::metadata(&params.cwd).await.is_ok_and(|meta| meta.is_dir());
+        if !cwd_is_dir {
+            return Err(DriverError::Spawn(format!(
+                "working directory does not exist: {}",
+                params.cwd.display()
+            )));
+        }
     }
     let mut command = sanitize_command(
         config.command.clone(),
@@ -152,7 +175,7 @@ async fn start(
         std::env::vars_os().map(|(key, _)| key.to_string_lossy().into_owned()),
     );
     command.env.extend(params.env.iter().filter(|(name, _)| !is_blocked_env(name)).cloned());
-    let mut session_config = AcpSessionConfig::new(command, params.cwd);
+    let mut session_config = AcpSessionConfig::new(command, params.cwd).with_client_fs(!remote);
     let started = if let Some(attach) = attach {
         let stream = attach.attach(&session_config.command, &session_config.cwd).await?;
         session_config.resume_session = params.resume.map(|binding| binding.agent_session_id);

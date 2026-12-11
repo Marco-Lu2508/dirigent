@@ -123,6 +123,7 @@ async fn w6_write_allowed_lands_in_workspace() {
         SessionCommand::AnswerPermission {
             request_id: request_id.clone(),
             option_id: Some("allow".to_owned()),
+            reply: tokio::sync::oneshot::channel().0,
         },
     )
     .await;
@@ -143,8 +144,15 @@ async fn w6_write_rejected_leaves_no_file() {
     send_prompt(&handle, "write-reject please").await;
     let before = until(&mut handle, is_awaiting).await;
     let request_id = permission_id(&before).expect("host write approval is announced");
-    send(&handle, SessionCommand::AnswerPermission { request_id, option_id: Some("reject".to_owned()) })
-        .await;
+    send(
+        &handle,
+        SessionCommand::AnswerPermission {
+            request_id,
+            option_id: Some("reject".to_owned()),
+            reply: tokio::sync::oneshot::channel().0,
+        },
+    )
+    .await;
     let after = until(&mut handle, is_idle).await;
     assert!(agent_text(&after).contains("write error"), "agent saw the rejection: {after:?}");
     assert!(!dir.path().join("out.txt").exists(), "rejected write must not create the file");
@@ -161,7 +169,11 @@ async fn w6_write_allow_always_skips_second_approval() {
     let request_id = permission_id(&before).expect("first write approval is announced");
     send(
         &handle,
-        SessionCommand::AnswerPermission { request_id, option_id: Some("allow_always".to_owned()) },
+        SessionCommand::AnswerPermission {
+            request_id,
+            option_id: Some("allow_always".to_owned()),
+            reply: tokio::sync::oneshot::channel().0,
+        },
     )
     .await;
     // No second AwaitingPermission: the turn must reach Idle without another answer.
@@ -244,7 +256,7 @@ async fn w6_steer_running_turn_and_idle_rejection() {
     send(&handle, SessionCommand::Steer { input: PromptInput::text("look left"), reply }).await;
     let mode = outcome.await.expect("steer answered").expect("steer accepted");
     assert_eq!(mode, SteerMode::Steered);
-    send(&handle, SessionCommand::Cancel).await;
+    send(&handle, SessionCommand::Cancel { reply: tokio::sync::oneshot::channel().0 }).await;
     until(&mut handle, is_idle).await;
 }
 

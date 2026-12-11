@@ -28,7 +28,7 @@ use crate::event::AcpEvent;
 use crate::permissions;
 use crate::prompt::build_blocks;
 use crate::resume::ResumeOutcome;
-use crate::shared::{Shared, lock};
+use crate::shared::{InternalEvent, Shared, lock};
 use crate::stderr::{self, StderrTail};
 use crate::supervisor::{self, Wiring};
 use crate::transport::AttachedStream;
@@ -71,7 +71,10 @@ impl AcpSession {
             let cwd = tokio::fs::canonicalize(&config.cwd).await.map_err(AcpError::Spawn)?;
             (cwd.clone(), cwd)
         };
-        let child = spawn_agent(&config.command, &spawn_dir, false).await?;
+        // The agent leads its own process group (Unix), so stopping the session kills everything it started
+        // that stayed in the group — MCP servers, `npx` children — not only the direct child. On Windows
+        // there are no POSIX process groups; only the direct child is killed (see transport.rs).
+        let child = spawn_agent(&config.command, &spawn_dir, true).await?;
         Self::start_over(&config, cwd, AttachedStream::from_child(child)?).await
     }
 
@@ -136,7 +139,7 @@ impl AcpSession {
         let (out_tx, out_rx) = mpsc::channel(EVENT_BUFFER);
         tokio::spawn(forward(internal_rx, out_tx));
 
-        let shared = Arc::new(Shared::new(internal_tx, cwd));
+        let shared = Arc::new(Shared::new(internal_tx, cwd, config.client_fs && !config.remote_cwd));
         let (command_tx, command_rx) = mpsc::unbounded_channel();
         let (ready_tx, ready_rx) = oneshot::channel();
         let (ended_tx, ended_rx) = oneshot::channel();
@@ -461,11 +464,20 @@ where
 #[path = "session_env_tests.rs"]
 mod env_tests;
 
-/// Copies events from the internal unbounded channel to the bounded consumer channel, in order.
-async fn forward(mut from: mpsc::UnboundedReceiver<AcpEvent>, to: mpsc::Sender<AcpEvent>) {
-    while let Some(event) = from.recv().await {
-        if to.send(event).await.is_err() {
-            break;
+/// Copies events from the internal unbounded channel to the bounded consumer channel, in order. A flush
+/// marker is acknowledged once every event queued before it has been handed to the bounded channel — by
+/// then the consumer's drain sees the complete tail in order (the turn-end barrier, see `Shared::flush_ack`).
+async fn forward(mut from: mpsc::UnboundedReceiver<InternalEvent>, to: mpsc::Sender<AcpEvent>) {
+    while let Some(item) = from.recv().await {
+        match item {
+            InternalEvent::Event(event) => {
+                if to.send(*event).await.is_err() {
+                    break;
+                }
+            }
+            InternalEvent::Flush(ack) => {
+                let _ = ack.send(());
+            }
         }
     }
 }

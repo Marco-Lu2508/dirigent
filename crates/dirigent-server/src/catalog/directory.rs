@@ -74,6 +74,15 @@ pub trait AgentDirectory: Send + Sync {
     /// The driver of `id` for paths that need it outside a new session (resume, fork, admin, history).
     fn driver(&self, id: &AgentId) -> Option<Arc<dyn AgentDriver>>;
 
+    /// The driver of `id` for starting a stored session again (resume, fork, re-attach), honouring the
+    /// sandbox choice the session was created with: a catalog agent that ran in the workspace's container
+    /// comes back attached to a container, never as a plain host process. The default ignores `sandbox`
+    /// (a fixed driver has no container mode); the catalog directory overrides it. `None` when the agent
+    /// is unknown or the sandbox it asks for cannot be provided — never a silently unsandboxed driver.
+    fn driver_for(&self, id: &AgentId, _sandbox: Option<bool>) -> Option<Arc<dyn AgentDriver>> {
+        self.driver(id)
+    }
+
     /// The drivers that exist independently of sessions (long-lived services, events). Catalog entries have none.
     fn fixed_drivers(&self) -> Vec<Arc<dyn AgentDriver>>;
 }
@@ -104,14 +113,18 @@ impl AgentDirectory for FixedDirectory {
         &'a self,
         id: &'a AgentId,
         cwd: &'a Path,
-        _sandbox: Option<bool>,
+        sandbox: Option<bool>,
     ) -> BoxFuture<'a, Result<PreparedAgent, DirectoryError>> {
         Box::pin(async move {
             let driver = self.find(id).ok_or_else(|| DirectoryError::NotFound(id.clone()))?;
             if !driver.info().available {
                 return Err(DirectoryError::Unavailable("agent is not available".to_owned()));
             }
-            Ok(PreparedAgent { driver: Arc::clone(driver), start: StartSession::new(cwd), eager: false })
+            // Stamp the sandbox choice the session carries so the driver start records it (a fixed driver
+            // cannot containerise, but resume/fork observability and future drivers read it here).
+            let mut start = StartSession::new(cwd);
+            start.sandbox = sandbox;
+            Ok(PreparedAgent { driver: Arc::clone(driver), start, eager: false })
         })
     }
 
@@ -165,24 +178,48 @@ impl AgentDirectory for CatalogDirectory {
         }
         Box::pin(async move {
             let (info, launch) = self.catalog.prepare_launch(id).await?;
+            let client_fs = launch.client_fs;
             let config = AcpAgentConfig { info, command: launch.command };
             let driver: Arc<dyn AgentDriver> = match &self.sandbox {
                 Some(hub) if hub.wanted(sandbox) => {
                     let runtime =
                         hub.runtime().map_err(|err| DirectoryError::Unavailable(err.to_string()))?;
-                    Arc::new(AcpDriver::with_attach(config, Arc::new(SandboxAttach { runtime })))
+                    Arc::new(
+                        AcpDriver::with_attach(config, Arc::new(SandboxAttach { runtime }))
+                            .with_client_fs(client_fs),
+                    )
                 }
                 None if sandbox == Some(true) => {
                     return Err(DirectoryError::Unavailable("sandboxing is not available here".to_owned()));
                 }
-                _ => Arc::new(AcpDriver::new(config)),
+                _ => Arc::new(AcpDriver::new(config).with_client_fs(client_fs)),
             };
-            Ok(PreparedAgent { driver, start: StartSession::new(cwd), eager: true })
+            let mut start = StartSession::new(cwd);
+            start.sandbox = sandbox;
+            Ok(PreparedAgent { driver, start, eager: true })
         })
     }
 
     fn driver(&self, id: &AgentId) -> Option<Arc<dyn AgentDriver>> {
-        self.fixed.driver(id).or_else(|| self.catalog.driver_for(id).ok())
+        self.fixed.driver(id).or_else(|| self.catalog.driver_for(id, None).ok())
+    }
+
+    fn driver_for(&self, id: &AgentId, sandbox: Option<bool>) -> Option<Arc<dyn AgentDriver>> {
+        if let Some(driver) = self.fixed.driver(id) {
+            return Some(driver);
+        }
+        // The attach parameter is the sandbox choice the stored session was created with: wanted means
+        // the agent runs in the workspace's container again — and when no container can be provided the
+        // answer is no driver at all, never a plain host process under a sandboxed session's name.
+        let attach = match &self.sandbox {
+            Some(hub) if hub.wanted(sandbox) => {
+                let runtime = hub.runtime().ok()?;
+                Some(Arc::new(SandboxAttach { runtime }) as Arc<dyn dirigent_drivers::acp::Attach>)
+            }
+            None if sandbox == Some(true) => return None,
+            _ => None,
+        };
+        self.catalog.driver_for(id, attach).ok()
     }
 
     fn fixed_drivers(&self) -> Vec<Arc<dyn AgentDriver>> {

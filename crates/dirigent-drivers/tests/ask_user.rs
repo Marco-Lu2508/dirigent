@@ -260,9 +260,14 @@ async fn acp_session_keeps_the_permission_request_for_a_clarify_question() {
     let command = SessionCommand::AnswerQuestion { request_id: QuestionId::new("q"), answer, reply };
     handle.commands.send(command).await.expect("send");
     assert!(matches!(outcome.await.expect("outcome"), Err(DriverError::Unsupported(_))));
+    let (perm_reply, _perm_answer) = tokio::sync::oneshot::channel();
     handle
         .commands
-        .send(SessionCommand::AnswerPermission { request_id: request.id, option_id: Some("dev".to_owned()) })
+        .send(SessionCommand::AnswerPermission {
+            request_id: request.id,
+            option_id: Some("dev".to_owned()),
+            reply: perm_reply,
+        })
         .await
         .expect("answer");
     loop {

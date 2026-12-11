@@ -23,7 +23,12 @@ pub async fn install_and_turn(id: &str) {
     // Entries without an install method (system programs such as hermes) are not installed; they are checked on PATH.
     if !rig.spec.install.is_empty() {
         rig.installer
-            .install(&rig.spec, InstallOptions::default(), None, &NoEvents)
+            .install(
+                &rig.spec,
+                InstallOptions { confirm: Some(id.to_owned()), ..Default::default() },
+                None,
+                &NoEvents,
+            )
             .await
             .unwrap_or_else(|e| panic!("{id}: install failed: {e}"));
     }
@@ -90,7 +95,12 @@ pub async fn shows_login(id: &str) {
     let state: AgentState = serde_json::from_value(json!({ "enabled": true })).expect("state");
     if !rig.spec.install.is_empty() {
         rig.installer
-            .install(&rig.spec, InstallOptions::default(), None, &NoEvents)
+            .install(
+                &rig.spec,
+                InstallOptions { confirm: Some(id.to_owned()), ..Default::default() },
+                None,
+                &NoEvents,
+            )
             .await
             .unwrap_or_else(|e| panic!("{id}: install failed: {e}"));
     }

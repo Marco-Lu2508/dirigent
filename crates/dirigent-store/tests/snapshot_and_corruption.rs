@@ -66,26 +66,28 @@ fn upgrade_takes_a_timestamped_pre_migration_snapshot_with_manifest() {
 
     // Roll the file back to schema 11 the way an older build would have left it.
     let conn = raw(&path);
-    conn.execute("DELETE FROM schema_version WHERE version = 12", []).expect("downgrade record");
+    conn.execute("DELETE FROM schema_version WHERE version >= 12", []).expect("downgrade record");
     conn.execute("ALTER TABLE tasks DROP COLUMN prompt", []).expect("downgrade schema");
+    conn.execute("ALTER TABLE sched_runs DROP COLUMN session_id", []).expect("downgrade schema");
+    conn.execute("ALTER TABLE sessions DROP COLUMN sandbox", []).expect("downgrade schema");
     drop(conn);
 
     let store = Store::open(&path).expect("reopen upgrades to latest");
-    assert_eq!(store.schema_version().expect("version"), 12);
+    assert_eq!(store.schema_version().expect("version"), 14);
     drop(store);
 
     let snapshots = pre_migration_files(dir.path());
     assert_eq!(snapshots.len(), 1, "exactly one pre-migration snapshot: {snapshots:?}");
     let snapshot = &snapshots[0];
     let name = snapshot.file_name().expect("name").to_string_lossy().into_owned();
-    assert!(name.contains("pre-migration-v11-to-v12-"), "snapshot name carries from/to versions: {name}");
+    assert!(name.contains("pre-migration-v11-to-v14-"), "snapshot name carries from/to versions: {name}");
 
     let sidecar = PathBuf::from(format!("{}.manifest.json", snapshot.display()));
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(&sidecar).expect("sidecar")).expect("sidecar json");
     assert_eq!(manifest["kind"], "pre-migration-snapshot");
     assert_eq!(manifest["schema_version_from"], 11);
-    assert_eq!(manifest["schema_version_to"], 12);
+    assert_eq!(manifest["schema_version_to"], 14);
     assert_eq!(manifest["file"], name);
     assert_eq!(manifest["sha256"].as_str().expect("hash").len(), 64);
 
@@ -113,23 +115,23 @@ fn verify_database_really_opens_the_file() {
     let path = db_path(&dir);
     {
         let store = Store::open(&path).expect("open");
-        assert_eq!(store.schema_version().expect("version"), 12);
+        assert_eq!(store.schema_version().expect("version"), 14);
     }
-    assert_eq!(verify_database(&path).expect("healthy"), 12);
+    assert_eq!(verify_database(&path).expect("healthy"), 14);
 
     let garbage = dir.path().join("garbage.sqlite3");
     fs::write(&garbage, b"this is not a sqlite database at all").expect("garbage");
     assert!(verify_database(&garbage).is_err(), "garbage must fail verification");
 
     let conn = raw(&path);
-    conn.execute("INSERT INTO schema_version (version) VALUES (13)", []).expect("simulate v13");
+    conn.execute("INSERT INTO schema_version (version) VALUES (15)", []).expect("simulate v13");
     drop(conn);
     match verify_database(&path) {
-        Err(StoreError::SchemaTooNew { found: 13, supported: 12 }) => {}
+        Err(StoreError::SchemaTooNew { found: 15, supported: 14 }) => {}
         other => panic!("expected SchemaTooNew, got {other:?}"),
     }
     // The refusal carries the recovery instruction, not a cryptic code.
-    let message = StoreError::SchemaTooNew { found: 13, supported: 12 }.to_string();
+    let message = StoreError::SchemaTooNew { found: 15, supported: 14 }.to_string();
     assert!(message.contains("pre-migration"), "recovery hint missing: {message}");
     assert!(message.contains("newer Dirigent build"), "recovery hint missing: {message}");
 }
@@ -143,7 +145,7 @@ fn snapshot_database_copies_rows_consistently() {
         let store = Store::open(&path).expect("open");
         store.insert_session(&session("s1", 5)).expect("session");
         let info = store.snapshot_to(&dest).expect("snapshot via store");
-        assert_eq!(info.schema_version, 12);
+        assert_eq!(info.schema_version, 14);
         assert_eq!(info.sha256.len(), 64);
         assert!(info.bytes > 0);
     }

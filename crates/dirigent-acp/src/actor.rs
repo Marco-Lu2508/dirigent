@@ -122,7 +122,6 @@ fn start_prompt(
         for event in flushed {
             shared_task.emit(event);
         }
-        shared_task.busy.store(false, Ordering::SeqCst);
         let mapped = match outcome {
             Ok(response) => Ok(stop_reason(response.stop_reason)),
             Err(_) if shared_task.closed.load(Ordering::SeqCst) => Err(AcpError::Closed),
@@ -131,6 +130,12 @@ fn start_prompt(
                 Err(AcpError::Protocol(error.to_string()))
             }
         };
+        // Turn-end barrier: every event emitted above (final chunks, `PermissionResolved` from
+        // `cancel_all`, the mapper flush, a recovery notice) must sit in the bounded consumer channel
+        // before the caller is answered, so the consumer's drain at turn end cannot miss the tail and
+        // emit `Idle` ahead of it. The flush is acknowledged by the forwarder; if it is gone, it returns.
+        shared_task.flush_ack().await;
+        shared_task.busy.store(false, Ordering::SeqCst);
         // The caller may have dropped its future; the turn has ended either way.
         let _ = reply.send(mapped);
         Ok(())

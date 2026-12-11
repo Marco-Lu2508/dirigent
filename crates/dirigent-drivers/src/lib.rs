@@ -66,6 +66,11 @@ pub struct StartSession {
     pub resume: Option<AgentBinding>,
     /// Agent profile to run under; `None` is the agent's default profile. Drivers without profiles ignore it.
     pub profile: Option<String>,
+    /// The sandbox choice the session was created (or resumed/forked) with: `Some(true)` container,
+    /// `Some(false)` host, `None` follows the server settings. The directory resolves it when it builds the
+    /// driver (attach wrapper or plain); drivers that start their own process may read it to know where the
+    /// agent runs. Recorded by test doubles so resume/fork can be checked to re-apply the stored choice.
+    pub sandbox: Option<bool>,
 }
 
 impl StartSession {

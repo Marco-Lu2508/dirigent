@@ -502,6 +502,36 @@ impl Store {
         Ok(value)
     }
 
+    /// Stores the sandbox choice a session was created with: `Some(true)` runs it in the workspace's container,
+    /// `Some(false)` on the host, `None` follows `sandbox.mode` at every start. Resume and fork hand this stored
+    /// choice back to the directory so a sandboxed session is never silently restarted on the host.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::SessionNotFound`] if the session does not exist.
+    pub fn set_session_sandbox(&self, id: &SessionId, sandbox: Option<bool>) -> Result<(), StoreError> {
+        let conn = self.conn()?;
+        let changed = conn
+            .prepare_cached("UPDATE sessions SET sandbox = ?1 WHERE id = ?2")?
+            .execute(params![sandbox.map(i64::from), id.as_str()])?;
+        require_found(changed, id)
+    }
+
+    /// Returns the stored sandbox choice: the outer `None` means no such session, the inner `None` means the
+    /// session follows `sandbox.mode` at start.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the database cannot be read.
+    pub fn session_sandbox(&self, id: &SessionId) -> Result<Option<Option<bool>>, StoreError> {
+        let conn = self.conn()?;
+        let value: Option<Option<i64>> = conn
+            .prepare_cached("SELECT sandbox FROM sessions WHERE id = ?1")?
+            .query_row([id.as_str()], |row| row.get::<_, Option<i64>>(0))
+            .optional()?;
+        Ok(value.map(|column| column.map(|flag| flag != 0)))
+    }
+
     /// Archives (`Some(time)`) or restores (`None`) a session. `updated_at_ms` is left unchanged.
     ///
     /// # Errors

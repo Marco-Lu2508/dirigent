@@ -164,9 +164,11 @@ async fn exchange(handle: &mut SessionHandle, text: String) -> Result<String, Ht
         match event {
             SessionEventKind::AgentMessageChunk { text, .. } => answer.push_str(&text),
             SessionEventKind::ItemAdded(TranscriptItem::PermissionRequest(request)) => {
+                // The reply just confirms the answer landed; the resolution itself arrives as an event.
+                let (reply, _answer) = oneshot::channel();
                 handle
                     .commands
-                    .send(SessionCommand::AnswerPermission { request_id: request.id, option_id: None })
+                    .send(SessionCommand::AnswerPermission { request_id: request.id, option_id: None, reply })
                     .await
                     .map_err(|_| unavailable("the agent session ended"))?;
             }

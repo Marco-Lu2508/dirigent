@@ -152,7 +152,7 @@ fn second_open_is_a_no_op() {
     let version: i64 = raw(&path)
         .query_row("SELECT MAX(version) FROM schema_version", [], |row| row.get(0))
         .expect("version");
-    assert_eq!(version, 13);
+    assert_eq!(version, 14);
 }
 
 /// The halt row round-trips, and a later save replaces the earlier one.

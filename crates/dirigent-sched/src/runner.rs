@@ -350,7 +350,8 @@ async fn drive(
         Ok(Ok(Err(err))) => return RunOutcome::failed(session_id, err.to_string()),
         Ok(Err(_)) => return RunOutcome::failed(session_id, "session closed before the prompt"),
         Err(_) => {
-            let _ = session.commands.send(SessionCommand::Cancel).await;
+            let (reply, _answer) = oneshot::channel();
+            let _ = session.commands.send(SessionCommand::Cancel { reply }).await;
             let _ = session.commands.send(SessionCommand::Close).await;
             return RunOutcome::interrupted(session_id, "timeout before the prompt was accepted");
         }
@@ -380,12 +381,14 @@ async fn drive(
             Ok(None) => break RunOutcome::failed(session_id, "session ended before the turn finished"),
             Err(_) => {
                 if halt.is_some_and(HaltCheck::is_engaged) {
-                    let _ = session.commands.send(SessionCommand::Cancel).await;
+                    let (reply, _answer) = oneshot::channel();
+                    let _ = session.commands.send(SessionCommand::Cancel { reply }).await;
                     let _ = session.commands.send(SessionCommand::Close).await;
                     break RunOutcome::interrupted(session_id, "halted");
                 }
                 if tokio::time::Instant::now() >= deadline {
-                    let _ = session.commands.send(SessionCommand::Cancel).await;
+                    let (reply, _answer) = oneshot::channel();
+                    let _ = session.commands.send(SessionCommand::Cancel { reply }).await;
                     let _ = session.commands.send(SessionCommand::Close).await;
                     break RunOutcome::interrupted(
                         session_id,

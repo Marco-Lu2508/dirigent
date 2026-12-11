@@ -7,8 +7,9 @@ mod support;
 use std::fs;
 
 use dirigent_protocol::routes;
+use dirigent_store::Store;
 use serde_json::{Value, json};
-use support::{Client, TestServer};
+use support::{Client, TestOptions, TestServer};
 
 /// Passphrase of the synthetic test backups. Not a secret.
 const PASS: &str = "synthetic passphrase for tests";
@@ -31,25 +32,48 @@ async fn create_backup(client: &Client) -> String {
     std::path::Path::new(path).file_name().unwrap().to_string_lossy().into_owned()
 }
 
+/// The real database file of a test server.
+fn db_path(server: &TestServer) -> std::path::PathBuf {
+    server.data_dir.join("dirigent.sqlite3")
+}
+
+/// Rewrites the `app` settings document directly in the store (simulates a later change).
+fn set_theme(db: &std::path::Path, theme: &str) {
+    let store = Store::open(db).unwrap();
+    store.set_setting("app", &json!({ "general": { "theme": theme } })).unwrap();
+}
+
 #[tokio::test]
-async fn backup_round_trip_restores_the_settings_file() {
-    let server = TestServer::start().await;
+async fn backup_round_trip_restores_the_database() {
+    let server = TestServer::start_with(TestOptions {
+        settings: Some(json!({ "general": { "theme": "dark" } })),
+        ..TestOptions::default()
+    })
+    .await;
     let client = Client::pair(&server).await;
-    let settings = seed_settings(&server);
     let file = create_backup(&client).await;
 
-    fs::remove_file(&settings).unwrap();
+    // A later change must be undone by the restore (the backup is a
+    // consistent snapshot of the real database, not of JSON files).
+    set_theme(&db_path(&server), "light");
     let plan_body = json!({ "file": file, "passphrase": PASS });
     let (status, plan) = client.post_json(routes::BACKUP_RESTORE_PLAN, &plan_body).await;
     assert_eq!(status, 200, "planning the restore: {plan}");
-    assert_eq!(plan["files"][0]["exists"], false);
+    assert_eq!(plan["schema_version"], 14);
 
     let (status, applied) = client
         .post_json(routes::BACKUP_RESTORE, &json!({ "file": file, "passphrase": PASS, "confirm": true }))
         .await;
     assert_eq!(status, 200, "applying the restore: {applied}");
     assert_eq!(applied["applied"], true);
-    assert_eq!(fs::read_to_string(&settings).unwrap(), SETTINGS);
+    assert_eq!(applied["restart_required"], true, "the swap takes effect at restart: {applied}");
+    assert!(!applied["pre_snapshot"].is_null(), "a pre-restore snapshot is taken: {applied}");
+    drop(client);
+
+    // After a restart the restored database is the live one.
+    let dir = server.shutdown();
+    let store = Store::open(dir.path().join("dirigent.sqlite3")).unwrap();
+    assert_eq!(store.get_setting("app").unwrap().unwrap(), json!({ "general": { "theme": "dark" } }));
 }
 
 #[tokio::test]
@@ -67,17 +91,25 @@ async fn wrong_passphrase_is_refused() {
 
 #[tokio::test]
 async fn restore_dry_run_changes_nothing() {
-    let server = TestServer::start().await;
+    let server = TestServer::start_with(TestOptions {
+        settings: Some(json!({ "general": { "theme": "dark" } })),
+        ..TestOptions::default()
+    })
+    .await;
     let client = Client::pair(&server).await;
-    let settings = seed_settings(&server);
     let file = create_backup(&client).await;
-    fs::remove_file(&settings).unwrap();
+    set_theme(&db_path(&server), "light");
 
     let dry = json!({ "file": file, "passphrase": PASS });
     let (status, body) = client.post_json(routes::BACKUP_RESTORE, &dry).await;
     assert_eq!(status, 200, "a dry run answers the plan: {body}");
     assert_eq!(body["applied"], false);
-    assert!(!settings.exists(), "a dry run must not write any file");
+    let store = Store::open(db_path(&server)).unwrap();
+    assert_eq!(
+        store.get_setting("app").unwrap().unwrap(),
+        json!({ "general": { "theme": "light" } }),
+        "a dry run must not change the database"
+    );
 }
 
 #[tokio::test]

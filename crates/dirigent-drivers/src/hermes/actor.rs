@@ -197,18 +197,22 @@ impl Actor {
                     true
                 }
             }
-            SessionCommand::Cancel => {
-                if (self.turn.is_some() || self.steer.as_ref().is_some_and(|s| s.as_turn))
-                    && let Err(error) = self.session.cancel().await
-                {
-                    tracing::warn!(%error, "cancel was not delivered");
-                }
+            SessionCommand::Cancel { reply } => {
+                // Honest ack as in the generic ACP driver: success only with a turn (or steer) to cancel.
+                let result = if self.turn.is_some() || self.steer.as_ref().is_some_and(|s| s.as_turn) {
+                    self.session.cancel().await.map_err(crate::acp::actor::cancel_error)
+                } else {
+                    Err(DriverError::NoActiveTurn)
+                };
+                let _ = reply.send(result);
                 true
             }
-            SessionCommand::AnswerPermission { request_id, option_id } => {
-                if let Err(error) = self.session.answer_permission(&request_id, option_id) {
-                    tracing::warn!(%error, "permission answer was rejected");
-                }
+            SessionCommand::AnswerPermission { request_id, option_id, reply } => {
+                let result = self
+                    .session
+                    .answer_permission(&request_id, option_id)
+                    .map_err(crate::acp::actor::permission_error);
+                let _ = reply.send(result);
                 true
             }
             SessionCommand::Close => {

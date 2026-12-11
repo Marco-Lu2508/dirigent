@@ -9,7 +9,11 @@ use std::path::Path;
 use age::secrecy::SecretString;
 use dirigent_backup::BackupError;
 use dirigent_backup::archive::seal;
+use dirigent_backup::manifest::{DATABASE_FILE, MANIFEST_FILE, Manifest, ManifestFile};
 use dirigent_backup::restore::{Limits, plan, restore, stage};
+use dirigent_store::Store;
+use dirigent_types::platform::BackupScope;
+use sha2::{Digest, Sha256};
 
 fn pass() -> SecretString {
     SecretString::from("safety-passphrase-33".to_owned())
@@ -38,6 +42,33 @@ fn open(path: &Path) -> BufReader<File> {
     BufReader::new(File::open(path).expect("open"))
 }
 
+/// Seals a well-formed backup (manifest + database snapshot) from a snapshot of the database at `db_path`.
+fn valid_backup(path: &Path, db_path: &Path) {
+    let snapshot = path.with_extension("snap.sqlite3");
+    let info = dirigent_store::snapshot_database(db_path, &snapshot).expect("snapshot");
+    let db_bytes = fs::read(&snapshot).expect("snapshot bytes");
+    let db_hash = dirigent_backup::crypto::hex(&Sha256::digest(&db_bytes));
+    let manifest = Manifest {
+        format: "dirigent-backup".to_owned(),
+        manifest_version: 1,
+        created_unix_ms: 42,
+        schema_version: info.schema_version,
+        scopes: vec![BackupScope::Settings],
+        files: vec![ManifestFile { name: DATABASE_FILE.to_owned(), bytes: info.bytes, sha256: db_hash }],
+    };
+    let manifest_bytes = serde_json::to_vec(&manifest).expect("manifest");
+    seal(path, &pass(), |builder| {
+        for (name, body) in [(MANIFEST_FILE, &manifest_bytes[..]), (DATABASE_FILE, &db_bytes[..])] {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(body.len() as u64);
+            header.set_mode(0o600);
+            builder.append_data(&mut header, name, body)?;
+        }
+        Ok(())
+    })
+    .expect("seal");
+}
+
 #[test]
 fn parent_traversal_entry_is_refused_and_nothing_written() {
     let work = tempfile::tempdir().expect("work");
@@ -62,7 +93,7 @@ fn absolute_path_entry_is_refused() {
 fn symlink_entry_is_refused() {
     let work = tempfile::tempdir().expect("work");
     let out = work.path().join("link.dgb");
-    raw_backup(&out, "settings.json", tar::EntryType::Symlink, b"");
+    raw_backup(&out, DATABASE_FILE, tar::EntryType::Symlink, b"");
     let err = stage(open(&out), &pass(), Limits::default()).expect_err("must refuse");
     assert!(matches!(err, BackupError::UnsafeEntry(_)), "got {err:?}");
 }
@@ -71,57 +102,64 @@ fn symlink_entry_is_refused() {
 fn oversized_entry_is_refused_by_the_limit() {
     let work = tempfile::tempdir().expect("work");
     let out = work.path().join("big.dgb");
-    raw_backup(&out, "settings.json", tar::EntryType::Regular, &[b'x'; 100]);
+    raw_backup(&out, DATABASE_FILE, tar::EntryType::Regular, &[b'x'; 100]);
     let limits = Limits { max_entry_bytes: 10, max_total_bytes: 1000 };
     let err = stage(open(&out), &pass(), limits).expect_err("must refuse");
     assert!(matches!(err, BackupError::TooLarge(_)), "got {err:?}");
 }
 
 #[test]
-fn dry_run_lists_plan_and_settings_diff_and_writes_nothing() {
+fn dry_run_lists_the_plan_and_writes_nothing() {
     let work = tempfile::tempdir().expect("work");
+    let src = tempfile::tempdir().expect("src");
     let dst = tempfile::tempdir().expect("dst");
-    fs::write(dst.path().join("settings.json"), "{\"theme\":\"dark\"}").expect("seed");
+    {
+        let store = Store::open(&src.path().join(DATABASE_FILE)).expect("src store");
+        store.set_setting("theme", &serde_json::json!("dark")).expect("src setting");
+    }
+    {
+        let store = Store::open(&dst.path().join(DATABASE_FILE)).expect("dst store");
+        store.set_setting("theme", &serde_json::json!("light")).expect("dst setting");
+    }
     let out = work.path().join("ok.dgb");
-    seal(&out, &pass(), |builder| {
-        let body = b"{\"theme\":\"light\"}";
-        let mut header = tar::Header::new_gnu();
-        header.set_size(body.len() as u64);
-        header.set_mode(0o600);
-        header.set_cksum();
-        builder.append_data(&mut header, "settings.json", &body[..])
-    })
-    .expect("seal");
+    valid_backup(&out, &src.path().join(DATABASE_FILE));
+
     let staged = stage(open(&out), &pass(), Limits::default()).expect("stage");
-    let planned = plan(&staged, dst.path()).expect("plan");
+    let planned = plan(&staged, dst.path());
     assert_eq!(planned.files.len(), 1);
+    assert_eq!(planned.files[0].name, DATABASE_FILE);
     assert!(planned.files[0].exists);
-    assert_eq!(planned.settings_diff.len(), 1);
-    assert_eq!(planned.settings_diff[0].key, "theme");
+    assert_eq!(planned.schema_version, staged.manifest.schema_version);
+    assert_eq!(planned.scopes, vec![BackupScope::Settings]);
+
     let outcome = restore(&staged, dst.path(), false, false).expect("dry run");
     assert_eq!(outcome.written.len(), 0);
-    let kept = fs::read_to_string(dst.path().join("settings.json")).expect("read");
-    assert_eq!(kept, "{\"theme\":\"dark\"}", "dry run changed the target");
+    assert!(outcome.pre_snapshot.is_none());
+    assert!(!dst.path().join("pre-restore").exists(), "a dry run must not snapshot anything");
+    let kept = Store::open(&dst.path().join(DATABASE_FILE)).expect("dst reopen");
+    assert_eq!(kept.get_setting("theme").expect("read"), Some(serde_json::json!("light")));
 }
 
 #[test]
-fn existing_file_is_not_overwritten_without_the_flag() {
+fn existing_database_is_not_replaced_without_the_overwrite_flag() {
     let work = tempfile::tempdir().expect("work");
+    let src = tempfile::tempdir().expect("src");
     let dst = tempfile::tempdir().expect("dst");
-    fs::write(dst.path().join("settings.json"), "{\"keep\":true}").expect("seed");
+    {
+        let store = Store::open(&src.path().join(DATABASE_FILE)).expect("src store");
+        store.set_setting("theme", &serde_json::json!("dark")).expect("src setting");
+    }
+    {
+        let store = Store::open(&dst.path().join(DATABASE_FILE)).expect("dst store");
+        store.set_setting("theme", &serde_json::json!("light")).expect("dst setting");
+    }
     let out = work.path().join("ow.dgb");
-    seal(&out, &pass(), |builder| {
-        let body = b"{\"keep\":false}";
-        let mut header = tar::Header::new_gnu();
-        header.set_size(body.len() as u64);
-        header.set_mode(0o600);
-        header.set_cksum();
-        builder.append_data(&mut header, "settings.json", &body[..])
-    })
-    .expect("seal");
+    valid_backup(&out, &src.path().join(DATABASE_FILE));
+
     let staged = stage(open(&out), &pass(), Limits::default()).expect("stage");
     let err = restore(&staged, dst.path(), true, false).expect_err("must refuse");
     assert!(matches!(err, BackupError::Overwrite(_)), "got {err:?}");
-    let kept = fs::read_to_string(dst.path().join("settings.json")).expect("read");
-    assert_eq!(kept, "{\"keep\":true}");
+    assert!(!dst.path().join("pre-restore").exists(), "a refused restore must not snapshot");
+    let kept = Store::open(&dst.path().join(DATABASE_FILE)).expect("dst reopen");
+    assert_eq!(kept.get_setting("theme").expect("read"), Some(serde_json::json!("light")));
 }

@@ -4,10 +4,11 @@
 mod support;
 
 use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use dirigent_update::apply::previous_path;
-use dirigent_update::rollback::{ApplyStatus, apply_binary, restore_previous};
+use dirigent_update::rollback::{ApplyStatus, apply_binary, health_check, restore_previous};
 
 const OLD: &[u8] = b"old binary\n";
 const NEW: &[u8] = b"new binary\n";
@@ -65,4 +66,45 @@ fn manual_restore_copies_previous_back() {
 fn restore_without_previous_is_an_error() {
     let (_dir, current, _staged) = layout();
     assert!(restore_previous(&current).is_err());
+}
+
+/// A tiny shell script standing in for the installed binary: `--version` succeeds exactly when `exit_code` is 0.
+#[cfg(unix)]
+fn fake_binary(dir: &Path, exit_code: i32) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let binary = dir.join("fake-dirigent");
+    fs::write(&binary, format!("#!/bin/sh\nexit {exit_code}\n")).expect("write fake binary");
+    fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).expect("chmod fake binary");
+    binary
+}
+
+/// Creates a real store database at `path` and returns it.
+#[cfg(unix)]
+fn real_database(path: &Path) -> std::path::PathBuf {
+    let store = dirigent_store::Store::open(path).expect("open store");
+    store.set_setting("marker", &serde_json::json!("healthy")).expect("setting");
+    drop(store);
+    path.to_path_buf()
+}
+
+#[cfg(unix)]
+#[test]
+fn health_check_opens_the_database_for_real() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let database = real_database(&dir.path().join("dirigent.sqlite3"));
+    assert!(
+        health_check(&fake_binary(dir.path(), 0), &database),
+        "starting binary + real database must pass"
+    );
+    assert!(!health_check(&fake_binary(dir.path(), 3), &database), "a binary that fails --version must fail");
+}
+
+#[cfg(unix)]
+#[test]
+fn health_check_refuses_a_corrupt_database_even_when_the_binary_starts() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let database = dir.path().join("dirigent.sqlite3");
+    fs::write(&database, b"not a database").expect("write garbage");
+    assert!(!health_check(&fake_binary(dir.path(), 0), &database));
+    assert!(!health_check(&fake_binary(dir.path(), 0), &dir.path().join("missing.sqlite3")));
 }

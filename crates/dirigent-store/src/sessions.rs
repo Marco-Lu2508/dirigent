@@ -308,28 +308,62 @@ impl Store {
 
     /// Returns the active (not archived) sessions, most recently updated first.
     ///
+    /// A row whose stored JSON cannot be decoded (corrupt or written by a newer build) is skipped instead of
+    /// failing the whole list; use [`Store::list_sessions_tolerant`] to learn how many rows were skipped. Use
+    /// [`Store::get_session`] for the strict single-row read.
+    ///
     /// # Errors
     ///
-    /// Fails if the database cannot be read or a stored JSON column is invalid.
+    /// Fails only when the database itself cannot be read.
     pub fn list_sessions(&self) -> Result<Vec<SessionInfo>, StoreError> {
         self.list_sessions_by(false)
     }
 
-    /// Returns the archived sessions (`archived = true`) or the active ones (`false`), most recently updated first.
+    /// Returns the archived sessions (`archived = true`) or the active ones (`false`), most recently updated
+    /// first. Corrupt rows are skipped and counted; see [`Store::list_sessions`].
     ///
     /// # Errors
     ///
-    /// Fails if the database cannot be read or a stored JSON column is invalid.
+    /// Fails only when the database itself cannot be read.
     pub fn list_sessions_by(&self, archived: bool) -> Result<Vec<SessionInfo>, StoreError> {
+        Ok(self.list_sessions_tolerant_by(archived)?.0)
+    }
+
+    /// Like [`Store::list_sessions`], but also returns how many rows were skipped because their stored JSON could
+    /// not be decoded. Callers that surface a status (counts, health views) should report this number instead of
+    /// silently dropping the sessions.
+    ///
+    /// # Errors
+    ///
+    /// Fails only when the database itself cannot be read.
+    pub fn list_sessions_tolerant(&self) -> Result<(Vec<SessionInfo>, usize), StoreError> {
+        self.list_sessions_tolerant_by(false)
+    }
+
+    /// The tolerant form of [`Store::list_sessions_by`]: `(sessions, corrupt_rows_skipped)`.
+    ///
+    /// # Errors
+    ///
+    /// Fails only when the database itself cannot be read.
+    pub fn list_sessions_tolerant_by(&self, archived: bool) -> Result<(Vec<SessionInfo>, usize), StoreError> {
         let filter = if archived { "archived_at_ms IS NOT NULL" } else { "archived_at_ms IS NULL" };
         let conn = self.conn()?;
-        let rows = conn
-            .prepare_cached(&format!(
-                "SELECT {SESSION_COLUMNS} FROM sessions WHERE {filter} ORDER BY updated_at_ms DESC, id ASC"
-            ))?
-            .query_map([], RawSession::from_row)?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter().map(RawSession::into_info).collect()
+        let mut stmt = conn.prepare_cached(&format!(
+            "SELECT {SESSION_COLUMNS} FROM sessions WHERE {filter} ORDER BY updated_at_ms DESC, id ASC"
+        ))?;
+        let rows = stmt.query_map([], RawSession::from_row)?;
+        let mut sessions = Vec::new();
+        let mut corrupt = 0usize;
+        for row in rows {
+            match row {
+                Ok(raw) => match raw.into_info() {
+                    Ok(info) => sessions.push(info),
+                    Err(_) => corrupt += 1,
+                },
+                Err(_) => corrupt += 1,
+            }
+        }
+        Ok((sessions, corrupt))
     }
 
     /// Deletes a session and, through the foreign keys, its events, queue and attachment links. Deleting a

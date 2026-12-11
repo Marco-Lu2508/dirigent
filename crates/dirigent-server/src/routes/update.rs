@@ -2,14 +2,24 @@
 //! `POST /api/v1/update/apply`. The manifest URL comes from `DIRIGENT_UPDATE_URL`; without it the routes answer
 //! `Unsupported`. Downloads are HTTPS only, bounded in size, and never follow redirects. Nothing is installed before
 //! the signature, the artifact digest and the version all pass, and an apply needs an explicit `confirm`.
+//!
+//! Before anything is installed, the apply route snapshots the live database into `<data_dir>/backups/` (with a
+//! JSON manifest sidecar) and refuses to continue when that snapshot fails. The health probe after the install
+//! runs the new binary's `--version` *and* opens a copy of the database for real (integrity check, schema check,
+//! one read query, store open); a failed probe rolls the binary back. The store additionally snapshots the
+//! database before the first post-update migration, so rolling the binary back never strands newer data:
+//! point the old binary at the pre-update/pre-migration snapshot (the apply response names it) or start a newer
+//! build — an old binary meeting a newer schema refuses to start with that recovery instruction instead of a
+//! cryptic error. `restart_required: true` in the responses says the same thing about the running process: the
+//! new binary only takes over at the next restart.
 
 use std::path::Path;
-use std::process::Command;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::Json;
 use axum::Router;
+use axum::extract::State;
 use axum::routing::{get, post};
 use dirigent_protocol::api::ErrorCode;
 use dirigent_protocol::routes;
@@ -20,7 +30,7 @@ use dirigent_update::manifest::{
 };
 use dirigent_update::rollback::{HEALTH_DEADLINE, restore_previous};
 use dirigent_update::verify::{RELEASE_PUBLIC_KEY, verify_artifact, verify_manifest};
-use dirigent_update::{ApplyStatus, UpdateError, apply_binary, check_version};
+use dirigent_update::{ApplyStatus, UpdateError, apply_binary, check_version, health_check};
 use ed25519_compact::PublicKey;
 use serde::Deserialize;
 use serde_json::json;
@@ -68,7 +78,7 @@ async fn rollback(Json(req): Json<ApplyRequest>) -> Result<Json<serde_json::Valu
     }
     let current = std::env::current_exe().map_err(|_| HttpError::internal())?;
     blocking(move || rollback_at(&current)).await??;
-    Ok(Json(json!({ "status": "rolled_back" })))
+    Ok(Json(json!({ "status": "rolled_back", "restart_required": true })))
 }
 
 /// Restores the previous binary of `current`. Refuses with 409 when none is kept; the messages carry no path.
@@ -97,12 +107,17 @@ async fn check() -> Result<Json<UpdateStatus>, HttpError> {
 }
 
 /// `POST /api/v1/update/apply`: installs a verified artifact when `confirm` is true, then runs a health check.
+/// The live database is snapshotted (with a manifest sidecar) before anything is installed; a failed snapshot
+/// aborts the update. The health probe starts the new binary and opens a database copy for real.
 ///
 /// # Errors
 ///
-/// 400 without `confirm`, for a failed verification, or when the artifact is not newer; 409 when the version does not
-/// move past the running one.
-async fn apply(Json(req): Json<ApplyRequest>) -> Result<Json<serde_json::Value>, HttpError> {
+/// 400 without `confirm`, for a failed verification, or when the artifact is not newer; 409 when the version does
+/// not move past the running one; 500 when the pre-update database snapshot cannot be taken.
+async fn apply(
+    State(state): State<AppState>,
+    Json(req): Json<ApplyRequest>,
+) -> Result<Json<serde_json::Value>, HttpError> {
     if !req.confirm {
         return Err(HttpError::new(ErrorCode::BadRequest, "applying an update needs confirm: true"));
     }
@@ -112,18 +127,63 @@ async fn apply(Json(req): Json<ApplyRequest>) -> Result<Json<serde_json::Value>,
     let artifact = fetch(&manifest.artifact_url, MAX_ARTIFACT_BYTES).await.map_err(update_error)?;
     verify_artifact(&manifest, &artifact).map_err(update_error)?;
     let current = std::env::current_exe().map_err(|_| HttpError::internal())?;
-    let outcome = blocking(move || -> Result<ApplyStatus, UpdateError> {
+    let database = state.config.database_path();
+    let data_dir = state.config.data_dir.clone();
+    let (outcome, pre_snapshot) = blocking(move || -> Result<(ApplyStatus, Option<String>), UpdateError> {
+        let snapshot = pre_update_snapshot(&database, &data_dir)?;
         let staged = stage(&current, &artifact)?;
-        // The health probe runs the installed binary with `--version`; a failure rolls back to the previous one.
-        let mut health = || Command::new(&current).arg("--version").status().is_ok_and(|s| s.success());
-        apply_binary(&current, &staged, &mut health, HEALTH_DEADLINE)
+        // The health probe runs the installed binary with `--version` and opens a copy of the database for real
+        // (integrity, schema, one read query, store open); a failure rolls back to the previous binary.
+        let health_binary = current.clone();
+        let health_database = database.clone();
+        let mut health = move || health_check(&health_binary, &health_database);
+        let status = apply_binary(&current, &staged, &mut health, HEALTH_DEADLINE)?;
+        Ok((status, snapshot))
     })
     .await?
     .map_err(update_error)?;
     Ok(Json(match outcome {
-        ApplyStatus::Applied => json!({ "status": "applied", "version": manifest.version }),
-        ApplyStatus::RolledBack { reason } => json!({ "status": "rolled_back", "reason": reason }),
+        ApplyStatus::Applied => json!({
+            "status": "applied",
+            "version": manifest.version,
+            "database_snapshot": pre_snapshot,
+            "restart_required": true,
+        }),
+        ApplyStatus::RolledBack { reason } => json!({
+            "status": "rolled_back",
+            "reason": reason,
+            "database_snapshot": pre_snapshot,
+            "restart_required": true,
+        }),
     }))
+}
+
+/// Snapshots the live database into `<data_dir>/backups/` before an update installs anything, with a JSON
+/// manifest sidecar. Returns the snapshot path, or `None` when no database file exists yet. A failed snapshot
+/// aborts the update: installing against a database that cannot be protected is how rollbacks strand data.
+fn pre_update_snapshot(database: &Path, data_dir: &Path) -> Result<Option<String>, UpdateError> {
+    if !database.is_file() {
+        return Ok(None);
+    }
+    let dir = data_dir.join("backups");
+    std::fs::create_dir_all(&dir)?;
+    let stamp = dirigent_store::now_unix_ms();
+    let dest = dir.join(format!("pre-update-{stamp}.sqlite3"));
+    let info = dirigent_store::snapshot_database(database, &dest)
+        .map_err(|err| UpdateError::Io(format!("pre-update database snapshot failed: {err}")))?;
+    let sidecar = dir.join(format!("pre-update-{stamp}.sqlite3.manifest.json"));
+    let body = serde_json::json!({
+        "kind": "pre-update-snapshot",
+        "created_unix_ms": stamp,
+        "schema_version": info.schema_version,
+        "file": dest.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        "bytes": info.bytes,
+        "sha256": info.sha256,
+    });
+    let body = serde_json::to_vec_pretty(&body)
+        .map_err(|err| UpdateError::Io(format!("cannot serialise pre-update snapshot manifest: {err}")))?;
+    std::fs::write(&sidecar, body)?;
+    Ok(Some(dest.display().to_string()))
 }
 
 /// The configured manifest URL, or `Unsupported` when none is set.

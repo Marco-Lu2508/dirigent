@@ -2,6 +2,13 @@
 //! describes a restore and `.../restore` applies it. The passphrase arrives in the request body, is turned into a
 //! secret at once and is never logged, stored or echoed. Restore writes nothing unless `confirm` is true, so the
 //! default is a dry run. Backup files live in `<data_dir>/backups` under generated names only.
+//!
+//! A backup holds a consistent snapshot of the real database (`<data_dir>/dirigent.sqlite3`) plus its manifest —
+//! settings, projects and tasks are rows in that database, not JSON files. A confirmed restore snapshots the
+//! current database into `<data_dir>/pre-restore/`, verifies the staged snapshot, and swaps it in by one atomic
+//! rename. This server process keeps its open database file across the swap, so the apply response carries
+//! `restart_required: true`: stop and restart the server (or stop it before restoring) for the restored data to
+//! take effect. The pre-restore snapshot path is returned in the response.
 
 use std::fs::File;
 use std::io::BufReader;
@@ -98,7 +105,7 @@ async fn restore_plan(
     let root = state.config.data_dir.clone();
     let planned = blocking(move || -> Result<Plan, BackupError> {
         let staged = stage(BufReader::new(File::open(&file)?), &secret, Limits::default())?;
-        plan(&staged, &root)
+        Ok(plan(&staged, &root))
     })
     .await?
     .map_err(backup_error)?;
@@ -119,18 +126,26 @@ async fn restore_apply(
     let secret = passphrase(req.passphrase)?;
     let root = state.config.data_dir.clone();
     let confirm = req.confirm;
-    let (planned, written) = blocking(move || -> Result<(Plan, Vec<String>), BackupError> {
-        let staged = stage(BufReader::new(File::open(&file)?), &secret, Limits::default())?;
-        let planned = plan(&staged, &root)?;
-        // `overwrite` follows `confirm`: a dry run never reaches the write path, and an apply replaces the files
-        // the plan listed as existing.
-        let outcome = restore(&staged, &root, confirm, confirm)?;
-        let written = outcome.written.iter().map(|path| path.display().to_string()).collect();
-        Ok((planned, written))
-    })
-    .await?
-    .map_err(backup_error)?;
-    Ok(Json(json!({ "applied": confirm, "written": written, "plan": planned })))
+    let (planned, written, pre_snapshot) =
+        blocking(move || -> Result<(Plan, Vec<String>, Option<String>), BackupError> {
+            let staged = stage(BufReader::new(File::open(&file)?), &secret, Limits::default())?;
+            let planned = plan(&staged, &root);
+            // `overwrite` follows `confirm`: a dry run never reaches the write path, and an apply replaces the
+            // database file the plan listed (after the pre-restore snapshot `restore` takes first).
+            let outcome = restore(&staged, &root, confirm, confirm)?;
+            let written = outcome.written.iter().map(|path| path.display().to_string()).collect();
+            let pre_snapshot = outcome.pre_snapshot.map(|path| path.display().to_string());
+            Ok((planned, written, pre_snapshot))
+        })
+        .await?
+        .map_err(backup_error)?;
+    Ok(Json(json!({
+        "applied": confirm,
+        "written": written,
+        "plan": planned,
+        "pre_snapshot": pre_snapshot,
+        "restart_required": confirm,
+    })))
 }
 
 /// Turns a passphrase from the request into a secret. The plain `String` is consumed here and not kept.
@@ -176,6 +191,7 @@ fn backup_error(err: BackupError) -> HttpError {
     match err {
         BackupError::Overwrite(_) => HttpError::new(ErrorCode::Conflict, err.to_string()),
         BackupError::Io(_) | BackupError::Encrypt => HttpError::internal(),
+        BackupError::Snapshot(_) => HttpError::new(ErrorCode::Internal, err.to_string()),
         other => HttpError::new(ErrorCode::BadRequest, other.to_string()),
     }
 }

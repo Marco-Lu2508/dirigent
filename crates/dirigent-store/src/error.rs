@@ -24,8 +24,15 @@ pub enum StoreError {
     /// The request is refused by a rule of the store, such as a forbidden key in an audit payload.
     #[error("rejected: {0}")]
     Rejected(String),
+    /// A database snapshot could not be created or verified (pre-migration snapshot, backup snapshot, health check).
+    #[error("database snapshot failed: {0}")]
+    Snapshot(String),
     /// The database was migrated by a newer build than this one.
-    #[error("database schema version {found} is newer than this build supports ({supported})")]
+    #[error(
+        "database schema version {found} is newer than this build supports ({supported}); recovery: put back the \
+         newest '<database>.pre-migration-*.sqlite3' snapshot next to the database (or restore a backup), or start a \
+         newer Dirigent build. Do not edit the schema_version table by hand."
+    )]
     SchemaTooNew {
         /// Version recorded in the database.
         found: i64,

@@ -102,6 +102,48 @@ fn apply(attrs: &ThemeAttrs, motion: &str) {
     }
 }
 
+/// Applies one appearance to `<html>`: theme, text size and reduced motion. This is the single apply path —
+/// the global [`GlobalTheme`] effect calls it from the first bootstrap onwards, so a stored theme is in
+/// effect on every load instead of only after a visit to Settings → Appearance (audit 05 F01).
+pub(crate) fn apply_appearance(appearance: &AppearanceSettings, prefers_dark: bool, prefers_reduced: bool) {
+    let reduced = motion::effective_reduced(appearance.reduced_motion, prefers_reduced);
+    let motion_value = motion::motion_for(&appearance.theme, reduced);
+    apply(&attrs(appearance, prefers_dark), motion_value);
+}
+
+/// Follows one `matchMedia` query for the app's lifetime: `target` is set now and on every OS change.
+/// The callback is leaked on purpose — the app root never unmounts, and a dropped closure would make the
+/// browser call into freed Rust.
+fn watch_media(query: &'static str, target: RwSignal<bool>) {
+    use wasm_bindgen::JsCast as _;
+
+    let evaluate = move || window().match_media(query).ok().flatten().is_some_and(|query| query.matches());
+    target.set(evaluate());
+    let Ok(Some(list)) = window().match_media(query) else { return };
+    let listener =
+        wasm_bindgen::closure::Closure::wrap(Box::new(move || target.set(evaluate())) as Box<dyn Fn()>);
+    let _ = list
+        .add_listener_with_opt_callback(Some(listener.as_ref().unchecked_ref::<web_sys::js_sys::Function>()));
+    listener.forget();
+}
+
+/// Applies the stored theme, text size and reduced motion from the first render on, and keeps following
+/// `SettingsChanged` broadcasts and OS colour-scheme / reduced-motion changes. Renders nothing.
+#[component]
+pub fn GlobalTheme(ctx: Ctx) -> impl IntoView {
+    inject_theme_css();
+    let prefers_dark = RwSignal::new(system_prefers_dark());
+    let prefers_reduced = RwSignal::new(system_prefers_reduced_motion());
+    watch_media("(prefers-color-scheme: dark)", prefers_dark);
+    watch_media("(prefers-reduced-motion: reduce)", prefers_reduced);
+    // A memo on the appearance alone (like `AppearanceLinks`): applying on every state change would rewrite
+    // the `<html>` attributes per streamed chunk.
+    let appearance = Memo::new(move |_| ctx.state.with(|s| s.settings.appearance.clone()));
+    Effect::new(move |_| {
+        apply_appearance(&appearance.get(), prefers_dark.get(), prefers_reduced.get());
+    });
+}
+
 /// Writes the generated theme CSS into `<head>` as `<style id="dirigent-theme">`, once. The text comes from
 /// `css::style_text`, which only writes values that passed the grammar checks, and the native tests prove it succeeds.
 pub(crate) fn inject_theme_css() {
@@ -117,18 +159,12 @@ pub(crate) fn inject_theme_css() {
     }
 }
 
-/// Colour theme and text size. Each change sends its own patch; `<html>` follows the stored settings.
+/// Colour theme and text size. Each change sends its own patch; `<html>` follows the stored settings
+/// through the global [`GlobalTheme`] effect (the same [`apply_appearance`] path), so this picker only
+/// sends patches and never applies anything itself.
 #[component]
 pub fn ThemePicker(ctx: Ctx, errors: SettingErrors) -> impl IntoView {
     inject_theme_css();
-    let prefers_dark = RwSignal::new(system_prefers_dark());
-    let prefers_reduced = RwSignal::new(system_prefers_reduced_motion());
-    Effect::new(move |_| {
-        let appearance = ctx.state.with(|s| s.settings.appearance.clone());
-        let reduced = motion::effective_reduced(appearance.reduced_motion, prefers_reduced.get());
-        let motion_value = motion::motion_for(&appearance.theme, reduced);
-        apply(&attrs(&appearance, prefers_dark.get()), motion_value);
-    });
     // The stored value when it is not one of the three radio choices (a catalogue theme): the radios then
     // show no selection and the note below names the active palette, so the picker never silently disagrees
     // with the applied theme.

@@ -127,13 +127,20 @@ pub async fn install(csrf: &str, request: &InstallRequest) -> Result<JobRef, Com
     post(AGENTS_INSTALL, Some(csrf), request).await
 }
 
-/// Starts an uninstall job.
+/// Starts an uninstall. The answer is read tolerantly ([`crate::agents::uninstall_logic`]): the server
+/// sends an `Ack`, the protocol documents a `JobRef`, and a 204 or empty body counts as success too —
+/// decoding strictly as `JobRef` used to report a successful uninstall as a failure (audit 06 F01).
 ///
 /// # Errors
 ///
-/// Returns [`CommandError`] for transport failures and non-2xx responses.
-pub async fn uninstall(csrf: &str, request: &UninstallRequest) -> Result<JobRef, CommandError> {
-    post(AGENTS_UNINSTALL, Some(csrf), request).await
+/// Returns [`CommandError`] for transport failures, non-2xx responses, and answers that deny success.
+pub async fn uninstall(csrf: &str, request: &UninstallRequest) -> Result<(), CommandError> {
+    let body = crate::api::post_lenient(AGENTS_UNINSTALL, Some(csrf), request).await?;
+    if crate::agents::uninstall_logic::uninstall_succeeded(body.as_ref()) {
+        Ok(())
+    } else {
+        Err(CommandError { status: 0, message: "The server did not confirm the uninstall.".to_owned() })
+    }
 }
 
 /// Pins or holds a version and returns the refreshed entry.

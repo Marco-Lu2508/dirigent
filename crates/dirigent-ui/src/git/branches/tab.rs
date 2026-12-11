@@ -11,8 +11,9 @@ use leptos::task::spawn_local;
 use super::{request_delete, request_list, request_merge, request_rebase, vm};
 use crate::api::post;
 use crate::app::Ctx;
-use crate::git::api::{request_branch_create, request_checkout};
+use crate::git::api::{capture_trust, pending_op, request_branch_create, request_checkout};
 use crate::git::state::Load;
+use crate::git::trust_logic::is_trust_error;
 
 /// A merge or rebase waiting for the user's confirmation (`merge` picks the route).
 #[derive(Clone, PartialEq, Eq)]
@@ -136,7 +137,11 @@ impl TabState {
                     self.name.set(String::new());
                     self.reload();
                 }
-                Err(err) => self.form_error.set(Some(err.message)),
+                Err(err) => {
+                    if !capture_trust(ctx, &err, Some(pending_op(routes::GIT_BRANCH_CREATE, &body))) {
+                        self.form_error.set(Some(err.message));
+                    }
+                }
             }
         });
     }
@@ -158,8 +163,16 @@ impl TabState {
                     self.checked_out_in.set(answer.worktree_path);
                     self.reload();
                 }
-                Err(err) if err.status == 409 && !stash_first => self.dirty.set(Some((target, err.message))),
-                Err(err) => ctx.error.set(Some(err.message)),
+                Err(err)
+                    if err.status == 409 && !stash_first && !is_trust_error(err.status, &err.message) =>
+                {
+                    self.dirty.set(Some((target, err.message)));
+                }
+                Err(err) => {
+                    if !capture_trust(ctx, &err, Some(pending_op(routes::GIT_CHECKOUT, &body))) {
+                        ctx.error.set(Some(err.message));
+                    }
+                }
             }
         });
     }
@@ -185,7 +198,9 @@ impl TabState {
                 ),
                 Err(err) => {
                     self.deleting.set(None);
-                    ctx.error.set(Some(err.message));
+                    if !capture_trust(ctx, &err, None) {
+                        ctx.error.set(Some(err.message));
+                    }
                 }
             }
         });
@@ -209,10 +224,12 @@ impl TabState {
                 }
                 Ok(_) => ctx.error.set(Some("The branch was not deleted.".to_owned())),
                 Err(err) => {
-                    if err.status == 409 {
-                        self.needs_force.set(true);
+                    if !capture_trust(ctx, &err, Some(pending_op(routes::GIT_BRANCH_DELETE, &body))) {
+                        if err.status == 409 {
+                            self.needs_force.set(true);
+                        }
+                        ctx.error.set(Some(err.message));
                     }
-                    ctx.error.set(Some(err.message));
                 }
             }
         });
@@ -241,6 +258,11 @@ impl TabState {
         let ctx = self.ctx;
         spawn_local(async move {
             let token = ctx.csrf.get_untracked();
+            let pending = if op.merge {
+                pending_op(routes::GIT_MERGE, &request_merge(repo.clone(), op.name.clone()))
+            } else {
+                pending_op(routes::GIT_REBASE, &request_rebase(repo.clone(), op.name.clone()))
+            };
             let result = if op.merge {
                 post::<_, GitOperationResponse>(
                     routes::GIT_MERGE,
@@ -265,7 +287,11 @@ impl TabState {
                     }
                     self.reload();
                 }
-                Err(err) => ctx.error.set(Some(err.message)),
+                Err(err) => {
+                    if !capture_trust(ctx, &err, Some(pending)) {
+                        ctx.error.set(Some(err.message));
+                    }
+                }
             }
         });
     }

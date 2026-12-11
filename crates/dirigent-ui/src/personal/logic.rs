@@ -6,8 +6,8 @@
 use std::fmt::Write;
 
 use dirigent_protocol::api::{
-    BrainRefBody, HandOffTarget, PersonalHandOffRequest, PersonalTimelineResponse, PersonalUpdateRequest,
-    PushSubscribeRequest, TimelineEntryBody,
+    BrainRefBody, HandOffTarget, PersonalCreateRequest, PersonalHandOffRequest, PersonalTimelineResponse,
+    PersonalUpdateRequest, PushSubscribeRequest, TimelineEntryBody,
 };
 
 /// Longest persona the server accepts, in characters (`MAX_PERSONA_CHARS`).
@@ -102,6 +102,19 @@ fn brain(draft: &PersonaDraft) -> BrainRefBody {
 pub fn update_body(id: &str, draft: &PersonaDraft) -> PersonalUpdateRequest {
     PersonalUpdateRequest {
         id: id.to_owned(),
+        persona: draft.persona.clone(),
+        rules: draft.rules.clone(),
+        brain: brain(draft),
+    }
+}
+
+/// Builds the `POST personal/create` body for a new agent. The name is trimmed (a name of only spaces is
+/// refused by [`validate_persona`] with `check_name` before this is sent); persona, rules and brain come
+/// from the same draft the form edits.
+#[must_use]
+pub fn create_body(draft: &PersonaDraft) -> PersonalCreateRequest {
+    PersonalCreateRequest {
+        name: draft.name.trim().to_owned(),
         persona: draft.persona.clone(),
         rules: draft.rules.clone(),
         brain: brain(draft),

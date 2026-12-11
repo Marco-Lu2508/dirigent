@@ -12,7 +12,8 @@ pub mod timeline;
 
 use dirigent_protocol::CSRF_HEADER;
 use dirigent_protocol::api::{
-    PersonalAgentBody, PersonalCompactRequest, PersonalListResponse, PersonalUpdateRequest,
+    PersonalAgentBody, PersonalCompactRequest, PersonalCreateRequest, PersonalListResponse,
+    PersonalUpdateRequest,
 };
 use dirigent_protocol::routes;
 use leptos::prelude::*;
@@ -23,8 +24,8 @@ use crate::api::{post, post_empty};
 use crate::app::Ctx;
 use assistants::AssistantsSection;
 use logic::{
-    HANDOFF_OPTIONS, PersonaDraft, TimelineState, brain_choices, encode_query, handoff_request, update_body,
-    validate_persona,
+    HANDOFF_OPTIONS, PersonaDraft, TimelineState, brain_choices, create_body, encode_query, handoff_request,
+    update_body, validate_persona,
 };
 use push::PushToggle;
 use timeline::TimelineList;
@@ -74,12 +75,59 @@ async fn put_json(path: &str, csrf: &str, body: &PersonalUpdateRequest) -> Resul
     if response.ok() { Ok(()) } else { Err(()) }
 }
 
+/// Creates a personal agent from the create form's draft (`POST personal/create`): validates locally
+/// (name included), sends, and on success clears the form, selects the new agent and reloads the list.
+#[allow(clippy::too_many_arguments)] // The pane's signals, passed through once per click.
+fn create_agent(
+    ctx: Ctx,
+    create_draft: RwSignal<PersonaDraft>,
+    create_error: RwSignal<Option<&'static str>>,
+    creating: RwSignal<bool>,
+    agents: RwSignal<Vec<String>>,
+    selected: RwSignal<Option<String>>,
+    draft: RwSignal<PersonaDraft>,
+    timeline: RwSignal<TimelineState>,
+    status: RwSignal<String>,
+) {
+    if creating.get_untracked() {
+        return;
+    }
+    let current = create_draft.get_untracked();
+    if let Err(e) = validate_persona(&current, true) {
+        create_error.set(Some(e.message()));
+        return;
+    }
+    create_error.set(None);
+    let body: PersonalCreateRequest = create_body(&current);
+    let csrf = ctx.csrf.get_untracked();
+    creating.set(true);
+    spawn_local(async move {
+        match post::<_, PersonalAgentBody>(routes::PERSONAL_CREATE, Some(csrf.as_str()), &body).await {
+            Ok(agent) => {
+                let id = agent.id.clone();
+                create_draft.set(PersonaDraft::default());
+                selected.set(Some(id.clone()));
+                timeline.update(TimelineState::reset);
+                status.set("Personal agent created.".to_owned());
+                load_agents(agents, selected, draft);
+                load_one(id, draft);
+            }
+            Err(_) => status.set("Could not create the personal agent.".to_owned()),
+        }
+        creating.set(false);
+    });
+}
+
 /// The personal agent pane. The persona and rules are text fields; saving checks the server limits first.
 #[component]
 pub fn PersonalPane(ctx: Ctx) -> impl IntoView {
     let agents = RwSignal::new(Vec::<String>::new());
     let selected = RwSignal::new(None::<String>);
     let draft = RwSignal::new(PersonaDraft::default());
+    // The create form has its own draft, so filling it in never clobbers the edit form of the selected agent.
+    let create_draft = RwSignal::new(PersonaDraft::default());
+    let create_error = RwSignal::new(None::<&'static str>);
+    let creating = RwSignal::new(false);
     let error = RwSignal::new(None::<&'static str>);
     let timeline = RwSignal::new(TimelineState::default());
     let handoff_open = RwSignal::new(false);
@@ -105,6 +153,10 @@ pub fn PersonalPane(ctx: Ctx) -> impl IntoView {
             let res = put_json(routes::PERSONAL, csrf.as_str(), &body).await;
             status.set(if res.is_ok() { "Saved.".to_owned() } else { "Could not save.".to_owned() });
         });
+    };
+
+    let create = move |()| {
+        create_agent(ctx, create_draft, create_error, creating, agents, selected, draft, timeline, status);
     };
 
     let compact = move |_| {
@@ -195,10 +247,60 @@ pub fn PersonalPane(ctx: Ctx) -> impl IntoView {
                     <button type="button" on:click=hand_off>"Start conversation"</button>
                 </div>
             </Show>
+            <CreateForm
+                create_draft=create_draft
+                create_error=create_error
+                creating=creating
+                brains=brains
+                on_create=Callback::new(create)
+            />
             <p role="status">{move || status.get()}</p>
             <AssistantsSection ctx=ctx />
             <PushToggle ctx=ctx />
             <TimelineList agent=Signal::derive(move || selected.get()) state=timeline />
+        </section>
+    }
+}
+
+/// The create form for a new personal agent (`POST personal/create`, audit 06 F04): name, persona, rules
+/// and brain in its own draft, so it never clobbers the edit form above. Extracted from [`PersonalPane`]
+/// to keep that component readable.
+#[component]
+fn CreateForm(
+    create_draft: RwSignal<PersonaDraft>,
+    create_error: RwSignal<Option<&'static str>>,
+    creating: RwSignal<bool>,
+    brains: Memo<Vec<String>>,
+    on_create: Callback<()>,
+) -> impl IntoView {
+    view! {
+        <section class="personal-create" aria-labelledby="personal-create-title">
+            <h3 id="personal-create-title">"New personal agent"</h3>
+            <label for="personal-create-name">"Name"</label>
+            <input id="personal-create-name" type="text" prop:value=move || create_draft.with(|d| d.name.clone())
+                on:input=move |ev| create_draft.update(|d| d.name = event_target_value(&ev)) />
+            <label for="personal-create-persona">"Persona"</label>
+            <textarea id="personal-create-persona" maxlength="4000" prop:value=move || create_draft.with(|d| d.persona.clone())
+                on:input=move |ev| create_draft.update(|d| d.persona = event_target_value(&ev))></textarea>
+            <label for="personal-create-rules">"Rules, one per line"</label>
+            <textarea id="personal-create-rules" prop:value=move || create_draft.with(|d| d.rules.clone())
+                on:input=move |ev| create_draft.update(|d| d.rules = event_target_value(&ev))></textarea>
+            <label for="personal-create-brain">"Brain agent"</label>
+            <select id="personal-create-brain" on:change=move |ev| {
+                let value = event_target_value(&ev);
+                create_draft.update(|d| d.brain_agent_id = value);
+            }>
+                {move || brains.get().into_iter().map(|id| {
+                    let value = id.clone();
+                    let selected_now = move || create_draft.with(|d| d.brain_agent_id == value);
+                    let label = id.clone();
+                    view! { <option value=id selected=selected_now>{label}</option> }
+                }).collect_view()}
+            </select>
+            <p role="alert">{move || create_error.get().unwrap_or("")}</p>
+            <button type="button" disabled=move || creating.get() on:click=move |_| on_create.run(())>
+                {move || if creating.get() { "Creating…" } else { "Create personal agent" }}
+            </button>
         </section>
     }
 }

@@ -253,7 +253,10 @@ pub fn attach_selection(ctx: Ctx) -> Result<(), String> {
     let csrf = ctx.csrf.get_untracked();
     spawn_local(async move {
         match upload_text(&csrf, "terminal-output.txt", &text, AttachmentKind::TerminalOutput).await {
-            Ok(meta) => ctx.state.update(|s| s.composer.attachments.push(meta)),
+            Ok(meta) => ctx.state.update(|s| {
+                let open = s.open.clone();
+                s.drafts.add_attachment(open.as_ref(), meta);
+            }),
             Err(message) => ctx.error.set(Some(message)),
         }
     });

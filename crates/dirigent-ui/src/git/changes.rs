@@ -12,6 +12,7 @@ mod vm;
 pub use tab::ChangesTab;
 
 use dirigent_protocol::api::RepoRef;
+use dirigent_protocol::routes;
 use dirigent_types::{DiffScope, FileDiff};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -112,12 +113,31 @@ pub fn discard_confirm(ctx: Ctx, pending: PendingDiscard) {
     });
 }
 
+/// A hunk discard waiting for the user's confirmation: the diff it was seen in and the hunk number.
+/// The server refuses a discard without `confirm: true` (409), so the button only opens this dialog;
+/// confirming sends the confirmed request (audit 06 F05).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingHunkDiscard {
+    /// The diff the hunk was shown in (its token guards against a moved-on diff).
+    pub file: FileDiff,
+    /// The scope the diff was shown with.
+    pub scope: DiffScope,
+    /// The hunk to discard.
+    pub hunk: u32,
+}
+
 /// Stages, unstages or discards one hunk of `file`, shown in `scope`, then reloads the selected diff.
-/// `path` is the route of the action (`git/stage-hunks`, `git/unstage-hunks` or `git/discard-hunks`).
-pub fn hunk_action(ctx: Ctx, path: &'static str, file: FileDiff, scope: DiffScope, hunk: u32) {
+/// `path` is the route of the action (`git/stage-hunks`, `git/unstage-hunks` or `git/discard-hunks`);
+/// `confirm` is true only for a discard the user confirmed in the dialog.
+pub fn hunk_action(ctx: Ctx, path: &'static str, file: FileDiff, scope: DiffScope, hunk: u32, confirm: bool) {
     let Some(repo) = repo(ctx) else { return };
     spawn_local(async move {
-        let _ = api::hunks(ctx, path, repo.clone(), scope, &file, vec![hunk]).await;
+        let _ = api::hunks(ctx, path, repo.clone(), scope, &file, vec![hunk], confirm).await;
         reload_selection(ctx, repo).await;
     });
+}
+
+/// Performs a hunk discard the user confirmed, then reloads the selected diff.
+pub fn discard_hunk_confirmed(ctx: Ctx, pending: PendingHunkDiscard) {
+    hunk_action(ctx, routes::GIT_DISCARD_HUNKS, pending.file, pending.scope, pending.hunk, true);
 }

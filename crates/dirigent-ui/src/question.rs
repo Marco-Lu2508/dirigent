@@ -1,14 +1,10 @@
 //! Agent questions: a prompt that waits for the user's answer. The dialog controls (HM-H8b) build on this view model.
 
-use dirigent_protocol::api::{Ack, QuestionAnswerRequest};
-use dirigent_protocol::routes;
 use std::collections::HashMap;
 
 use dirigent_types::{QuestionId, QuestionKind, QuestionRequest, QuestionResolution, SessionId};
 use leptos::prelude::*;
-use leptos::task::spawn_local;
 
-use crate::api::post;
 use crate::app::Ctx;
 use crate::ask_state::{DialogView, RequestView};
 
@@ -83,18 +79,14 @@ pub fn build_request_answer(kind: &QuestionKind, draft: &Draft) -> Result<Questi
     Ok(answer)
 }
 
-/// Sends a resolution for the open session's question. Failures go to the error banner.
+/// Sends a resolution for the open session's question through the ask-state routing (`orch_ui::submit`):
+/// a session linked to a task is answered via `TASK_ANSWER`, so the task transition and audit happen;
+/// every other answer goes to the session route. Failures go to the error banner.
 fn send(ctx: Ctx, request_id: QuestionId, answer: QuestionResolution) {
     let Some(session_id) = ctx.state.with_untracked(|s| s.open.clone()) else {
         return;
     };
-    spawn_local(async move {
-        let token = ctx.csrf.get_untracked();
-        let body = QuestionAnswerRequest { session_id, request_id, answer };
-        if let Err(err) = post::<_, Ack>(routes::ANSWER_QUESTION, Some(token.as_str()), &body).await {
-            ctx.error.set(Some(err.message.clone()));
-        }
-    });
+    crate::orch_ui::submit(ctx, &session_id, request_id, answer);
 }
 
 /// What a question row shows, computed without the DOM so it can be tested natively.

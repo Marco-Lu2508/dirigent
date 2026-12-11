@@ -26,7 +26,9 @@ fn open_session(ctx: Ctx) -> Option<SessionId> {
     ctx.state.with_untracked(|s| s.open.clone())
 }
 
-/// Loads bootstrap state. Moves the gate to ready, or to pairing when the server answers 401.
+/// Loads bootstrap state. Moves the gate to ready, to pairing on 401, or — while the first bootstrap is
+/// still running — to the failed gate with a retry instead of spinning on "Connecting…" forever (F03). A
+/// failed reload while the workspace is up only reports to the banner.
 ///
 /// # Errors
 ///
@@ -36,22 +38,39 @@ pub async fn bootstrap(ctx: Ctx) -> Result<(), CommandError> {
         Ok(boot) => {
             ctx.csrf.set(boot.csrf_token.clone());
             ctx.state.update(|s| s.load_bootstrap(&boot));
+            ctx.boot_error.set(None);
             ctx.gate.set(Gate::Ready);
             Ok(())
         }
         Err(err) => {
-            if err.is_unauthorized() {
-                ctx.gate.set(Gate::Pairing);
-            } else {
-                report(ctx, &err);
+            let loading = ctx.gate.get_untracked() == Gate::Loading;
+            match crate::bootstrap_logic::boot_action(loading, err.status) {
+                crate::bootstrap_logic::BootAction::Pairing => ctx.gate.set(Gate::Pairing),
+                crate::bootstrap_logic::BootAction::Failed => {
+                    ctx.boot_error.set(Some(err.message.clone()));
+                    ctx.gate.set(Gate::Failed);
+                }
+                crate::bootstrap_logic::BootAction::BannerOnly => report(ctx, &err),
             }
             Err(err)
         }
     }
 }
 
-/// Reloads bootstrap state and the open transcript after a gap or a server resync.
+/// Reloads bootstrap state and the open transcript after a gap or a server resync. While one reload is in
+/// flight, further resync requests are dropped instead of spawning a storm of parallel reloads (F04); the
+/// next gapped event after it finishes starts a fresh one.
 pub async fn reload(ctx: Ctx) {
+    let mut in_flight = ctx.resync_in_flight.get_untracked();
+    if !crate::bootstrap_logic::begin_resync(&mut in_flight) {
+        return;
+    }
+    ctx.resync_in_flight.set(true);
+    reload_inner(ctx).await;
+    ctx.resync_in_flight.set(false);
+}
+
+async fn reload_inner(ctx: Ctx) {
     if bootstrap(ctx).await.is_err() {
         return;
     }

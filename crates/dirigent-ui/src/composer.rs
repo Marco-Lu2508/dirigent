@@ -205,12 +205,43 @@ fn mention_candidates_for(ctx: Ctx, text: RwSignal<String>) -> RwSignal<Vec<Sess
     candidates
 }
 
+/// Mirrors the composer's text and tray signals into the per-session draft store (audit 05 F06). On a
+/// session switch the current view is saved under the previous session (or the welcome draft) and the new
+/// session's own draft is restored — a text typed for one session can never be sent to another. Uploads
+/// that finish later land in the draft of the session they were picked in (see `attach::add_candidates`),
+/// never in whichever session is open by then.
+fn sync_session_draft(
+    ctx: Ctx,
+    text: RwSignal<String>,
+    attachments: RwSignal<Vec<crate::act_attach::Entry>>,
+) {
+    let last_open = StoredValue::new(None::<Option<SessionId>>);
+    Effect::new(move |_| {
+        let open = ctx.state.with(|s| s.open.clone());
+        if last_open.get_value() != Some(open.clone()) {
+            let previous = last_open.get_value().flatten();
+            let current = open.clone();
+            let tray_now = attachments.get_untracked();
+            let text_now = text.get_untracked();
+            ctx.state.update(|s| {
+                let draft = s.drafts.draft_mut(previous.as_ref());
+                draft.text = text_now;
+                draft.tray = tray_now;
+            });
+            let restored = ctx.state.with(|s| s.drafts.draft(current.as_ref()).clone());
+            text.set(restored.text);
+            attachments.set(restored.tray);
+            last_open.set_value(Some(open));
+        }
+    });
+}
+
 /// Prompt input at the bottom of the main pane: queue, attachments, input, and a footer with the controls.
 #[component]
 pub fn Composer(ctx: Ctx) -> impl IntoView {
     let text = RwSignal::new(String::new());
     let error = RwSignal::new(None::<String>);
-    // The attachment tray's rows (upload progress); the uploaded ones also sit in `composer.attachments`.
+    // The attachment tray's rows (upload progress); the uploaded ones also sit in the session's draft.
     let attachments = RwSignal::new(Vec::<crate::act_attach::Entry>::new());
 
     let wb = use_context::<RwSignal<WorkbenchState>>();
@@ -232,16 +263,20 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
         ctx.state
             .with(|s| s.open.as_ref().and_then(|id| s.details.get(id)).is_some_and(|d| d.capabilities.steer))
     };
-    let attachment_ids = move || {
-        ctx.state.with_untracked(|s| s.composer.attachments.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
-    };
+    let attachment_ids = move || ctx.state.with_untracked(|s| s.drafts.attachment_ids(s.open.as_ref()));
 
-    // Prefill fills the draft once, when the server asks for it (for example after a fork).
+    // Per-session drafts (F06): the text and tray signals mirror the draft of the open session.
+    sync_session_draft(ctx, text, attachments);
+
+    // Prefill fills the draft once, when the server asks for it (for example after a fork) — and only into
+    // an empty draft, so it can never overwrite text the user already typed for this session.
     Effect::new(move |_| {
         let prefill = ctx.state.with(|s| s.prefill.clone());
         if let Some(prefill) = prefill {
             ctx.state.update(|s| s.prefill = None);
-            text.set(prefill);
+            if text.get_untracked().trim().is_empty() {
+                text.set(prefill);
+            }
         }
     });
 
@@ -256,20 +291,24 @@ pub fn Composer(ctx: Ctx) -> impl IntoView {
         mac: is_mac(),
     };
 
-    // Runs an action. The draft is cleared only after the server accepts it.
+    // Runs an action. The draft is cleared only after the server accepts it — and only the draft of the
+    // session it was sent from (captured now), never the draft of a session opened in the meantime.
     let run = move |action: ComposerAction| {
         let body = text.get_untracked().trim().to_owned();
         let sent = body.clone();
-        let ids = attachment_ids();
+        let sent_session = ctx.state.with_untracked(|s| s.open.clone());
+        let ids = ctx.state.with_untracked(|s| s.drafts.attachment_ids(sent_session.as_ref()));
         let done = Callback::new(move |result: Result<(), String>| match result {
             Ok(()) => {
-                text.update(|draft| {
-                    if draft.trim() == sent {
-                        draft.clear();
-                    }
-                });
-                ctx.state.update(|s| s.composer.attachments.clear());
-                attachments.set(Vec::new());
+                ctx.state.update(|s| s.drafts.clear(sent_session.as_ref()));
+                if ctx.state.with_untracked(|s| s.open.clone()) == sent_session {
+                    text.update(|draft| {
+                        if draft.trim() == sent {
+                            draft.clear();
+                        }
+                    });
+                    attachments.set(Vec::new());
+                }
                 error.set(None);
             }
             Err(message) => error.set(Some(message)),
@@ -428,9 +467,7 @@ fn ComposerFooter(
         ctx.state
             .with(|s| s.open.as_ref().and_then(|id| s.details.get(id)).is_some_and(|d| d.capabilities.steer))
     };
-    let attachment_ids = move || {
-        ctx.state.with_untracked(|s| s.composer.attachments.iter().map(|a| a.id.clone()).collect::<Vec<_>>())
-    };
+    let attachment_ids = move || ctx.state.with(|s| s.drafts.attachment_ids(s.open.as_ref()));
     let paused = move || {
         ctx.state.with(|s| s.open.as_ref().and_then(|id| s.details.get(id)).is_some_and(|d| d.queue.paused))
     };

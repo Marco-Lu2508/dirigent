@@ -176,14 +176,16 @@ pub fn tray_rows(entries: &[Entry]) -> Vec<TrayRow> {
 }
 
 /// Adds picked files: refused ones show as failed rows, accepted ones upload and join the draft when done.
+/// The draft is the one of the session open at pick time (`origin`): an upload that finishes after a
+/// session switch still lands in its own session's draft, never in the session that is open by then.
 pub fn add_candidates(ctx: Ctx, entries: RwSignal<Vec<Entry>>, files: Vec<(File, Candidate)>) {
-    let (draft, caps, limits) = ctx.state.with_untracked(|s| {
+    let (draft, caps, limits, origin) = ctx.state.with_untracked(|s| {
         let caps = s
             .open
             .as_ref()
             .and_then(|id| s.details.get(id))
             .map_or_else(AgentCapabilities::default, |detail| detail.capabilities);
-        (s.composer.attachments.clone(), caps, s.settings.attachments.clone())
+        (s.drafts.attachments(s.open.as_ref()).to_vec(), caps, s.settings.attachments.clone(), s.open.clone())
     });
     let candidates: Vec<Candidate> = files.iter().map(|(_, candidate)| candidate.clone()).collect();
     let verdicts = plan_attachments(&candidates, &draft, &caps, &limits);
@@ -212,16 +214,26 @@ pub fn add_candidates(ctx: Ctx, entries: RwSignal<Vec<Entry>>, files: Vec<(File,
                     list.push(entry);
                 });
                 let csrf = ctx.csrf.get_untracked();
+                let origin = origin.clone();
                 leptos::task::spawn_local(async move {
                     let result = match read_file(&file).await {
                         Ok(bytes) => upload_bytes(&csrf, &candidate.name, kind, &bytes).await,
                         Err(message) => Err(message),
                     };
-                    let still_listed = entries.with_untracked(|list| list.iter().any(|e| e.key == key));
+                    // The row may have been removed (or the draft cleared) while uploading: only a still
+                    // listed row joins its origin session's draft.
+                    let still_listed =
+                        ctx.state.with_untracked(|s| s.drafts.draft(origin.as_ref()).tray_lists(key))
+                            || entries.with_untracked(|list| list.iter().any(|e| e.key == key));
                     if let (Ok(meta), true) = (&result, still_listed) {
-                        ctx.state.update(|s| s.composer.attachments.push(meta.clone()));
+                        ctx.state.update(|s| s.drafts.add_attachment(origin.as_ref(), meta.clone()));
                     }
-                    entries.update(|list| finish_entry(list, key, result));
+                    let outcome = result.clone();
+                    ctx.state.update(|s| s.drafts.draft_mut(origin.as_ref()).finish_tray(key, outcome));
+                    // The tray signal mirrors the origin draft while that session is the open one.
+                    if ctx.state.with_untracked(|s| s.open.clone()) == origin {
+                        entries.update(|list| finish_entry(list, key, result));
+                    }
                 });
             }
         }
@@ -329,9 +341,14 @@ pub fn AttachmentTray(ctx: Ctx, entries: RwSignal<Vec<Entry>>) -> impl IntoView 
                                     entries.update(|list| {
                                         remove_entry(list, key);
                                     });
-                                    if let Some(id) = removed {
-                                        ctx.state.update(|s| s.composer.attachments.retain(|m| m.id != id));
-                                    }
+                                    // The tray mirrors the open session's draft; keep the store in step.
+                                    let open = ctx.state.with_untracked(|s| s.open.clone());
+                                    ctx.state.update(|s| {
+                                        if let Some(id) = &removed {
+                                            s.drafts.remove_attachment(open.as_ref(), id);
+                                        }
+                                        s.drafts.draft_mut(open.as_ref()).remove_tray_entry(key);
+                                    });
                                 }
                             >
                                 "Remove"

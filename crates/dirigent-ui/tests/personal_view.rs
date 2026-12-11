@@ -12,7 +12,8 @@ use dirigent_protocol::api::{PersonalTimelineResponse, TimelineEntryBody};
 use logic::{
     AUTH_CHARS, HandOffError, PERSONA_MAX_CHARS, PermissionAnswer, PersonaDraft, PersonaError, PushAction,
     PushState, SubscriptionError, TimelineState, after_permission, after_subscribe, brain_choices,
-    decode_base64url, handoff_request, toggle_action, update_body, validate_persona, validate_subscription,
+    create_body, decode_base64url, handoff_request, toggle_action, update_body, validate_persona,
+    validate_subscription,
 };
 
 fn draft() -> PersonaDraft {
@@ -164,4 +165,22 @@ fn base64url_decodes_known_bytes() {
     assert_eq!(decode_base64url("TWFu"), Some(b"Man".to_vec()));
     assert_eq!(decode_base64url("TWE"), Some(b"Ma".to_vec()));
     assert_eq!(decode_base64url("TW+a"), None);
+}
+
+#[test]
+fn create_body_carries_name_persona_rules_and_brain() {
+    let mut draft = draft();
+    draft.name = "  helper  ".into();
+    draft.brain_profile = "  ".into();
+    let body = create_body(&draft);
+    assert_eq!(body.name, "helper", "the display name is trimmed");
+    assert_eq!(body.persona, draft.persona);
+    assert_eq!(body.rules, draft.rules);
+    assert_eq!(body.brain.agent_id, "agent-a");
+    assert_eq!(body.brain.profile, None, "an empty profile stays unset");
+    // The create form validates the name; the edit form does not.
+    assert!(validate_persona(&draft, true).is_ok());
+    let nameless = PersonaDraft { name: String::new(), ..draft.clone() };
+    assert_eq!(validate_persona(&nameless, true), Err(PersonaError::Name));
+    assert!(validate_persona(&nameless, false).is_ok());
 }

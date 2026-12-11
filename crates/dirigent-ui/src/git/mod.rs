@@ -18,6 +18,7 @@ mod log;
 mod merge;
 mod operation;
 mod stash;
+mod trust_logic;
 mod worktrees;
 
 use branches::BranchesTab;
@@ -111,8 +112,36 @@ pub fn GitPanel(ctx: Ctx) -> impl IntoView {
             <h2>"Git"</h2>
             <RepoPicker ctx=ctx />
             <OperationBanner ctx=ctx />
+            <TrustOffer ctx=ctx />
             {body}
         </section>
+    }
+}
+
+/// The repository-trust offer (audit 06 F02): shown while the server's trust refusal is remembered in
+/// the state. "Trust repository" confirms the repository (`git/trust`) and replays the refused operation.
+#[component]
+fn TrustOffer(ctx: Ctx) -> impl IntoView {
+    view! {
+        <Show when=move || ctx.state.with(|s| s.git.trust_needed.is_some())>
+            <div class="git-card" role="alert">
+                <p>{move || ctx.state.with(|s| s.git.trust_needed.clone().unwrap_or_default())}</p>
+                <button
+                    type="button"
+                    class="git-button"
+                    on:click=move |_| spawn_local(async move { api::trust_and_retry(ctx).await })
+                >
+                    "Trust repository"
+                </button>
+                <button
+                    type="button"
+                    class="git-button"
+                    on:click=move |_| ctx.state.update(|s| s.git.clear_trust())
+                >
+                    "Dismiss"
+                </button>
+            </div>
+        </Show>
     }
 }
 

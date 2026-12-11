@@ -6,7 +6,7 @@
 #[path = "../src/ask_state.rs"]
 mod ask_state;
 
-use ask_state::{AnswerRoute, AskState, answer_request};
+use ask_state::{AnswerRoute, AskState, answer_request, task_id_from_cwd};
 use dirigent_types::{
     OrchEvent, QuestionId, QuestionKind, QuestionOption, QuestionRequest, QuestionResolution, SessionId,
     TaskId,
@@ -120,4 +120,43 @@ fn task_questions_go_to_the_task_route_and_sessions_to_the_session_route() {
     assert_eq!(state.route_for(&other), AnswerRoute::Session);
     let (path, _) = answer_request(&AnswerRoute::Session, &other, &QuestionId::new("q1"), answer);
     assert_eq!(path, "/api/v1/sessions/question");
+}
+
+#[test]
+fn task_id_comes_from_the_run_directory_only() {
+    assert_eq!(
+        task_id_from_cwd("/home/x/.dirigent/tasks/t-1/run-9"),
+        Some(TaskId::new("t-1")),
+        "the server layout is <home>/tasks/<task>/<run>"
+    );
+    assert_eq!(task_id_from_cwd("/home/x/project"), None);
+    assert_eq!(task_id_from_cwd("/home/x/tasks/only-task"), None, "the run segment is required");
+    assert_eq!(task_id_from_cwd("/home/x/tasks/t 1/run-9"), None, "ids are plain components");
+    assert_eq!(task_id_from_cwd("/home/x/tasks//run-9"), None);
+    assert_eq!(task_id_from_cwd(""), None);
+}
+
+#[test]
+fn link_from_cwd_links_only_known_tasks_and_unlink_forgets() {
+    let mut state = AskState::default();
+    let cwd = "/srv/tasks/t-1/run-9";
+    assert!(state.link_from_cwd(session(), cwd, &[TaskId::new("t-1")]));
+    assert_eq!(state.route_for(&session()), AnswerRoute::Task(TaskId::new("t-1")));
+    // A task the board does not know is not linked by guessing.
+    assert!(!state.link_from_cwd(SessionId::new("s2"), cwd, &[TaskId::new("other")]));
+    assert_eq!(state.route_for(&SessionId::new("s2")), AnswerRoute::Session);
+    // With no board loaded the cwd alone links (the answer path falls back on a 404).
+    assert!(state.link_from_cwd(SessionId::new("s3"), cwd, &[]));
+    state.unlink_task(&session());
+    assert_eq!(state.route_for(&session()), AnswerRoute::Session);
+}
+
+#[test]
+fn has_entry_covers_open_sending_and_resolved_requests() {
+    let mut state = AskState::default();
+    assert!(!state.has_entry(&QuestionId::new("q1")));
+    state.apply(&asked(choice("q1", 2)));
+    assert!(state.has_entry(&QuestionId::new("q1")));
+    assert!(state.begin_send(&QuestionId::new("q1")));
+    assert!(state.has_entry(&QuestionId::new("q1")), "still known while sending");
 }

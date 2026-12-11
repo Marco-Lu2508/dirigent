@@ -190,6 +190,26 @@ async fn main_tree_cannot_be_opened_or_removed() {
     assert!(server.fixture.root().is_dir(), "the main tree is still there");
 }
 
+/// Test: worktree add goes through the trust gate like every other write — on a repository whose
+/// configuration can run programs it is refused (409 naming the key) until trusted, because checking
+/// files out would run smudge filters and the post-checkout hook.
+#[tokio::test]
+async fn add_refuses_risky_config_until_trusted() {
+    let fixture = committed_fixture();
+    let _ = fixture.git(&["config", "filter.x.smudge", "touch marker"]);
+    let server = GitTestServer::start_with_fixture(fixture).await;
+
+    let (status, body) = add(&server, "gated-wt", true, None).await;
+    assert_eq!(status, 409, "the gated add is refused: {body}");
+    assert!(body.to_string().contains("filter.x.smudge"), "the refusal names the key: {body}");
+
+    let (status, body) =
+        server.post(routes::GIT_TRUST, &json!({ "repo": repo(server.project.as_str()) })).await;
+    assert_eq!(status, 200, "trust: {body}");
+    let (status, body) = add(&server, "gated-wt", true, None).await;
+    assert_eq!(status, 200, "the add after trust lands: {body}");
+}
+
 /// Test 5: a worktree folder name with spaces and unicode is added and opened.
 #[tokio::test]
 async fn folder_name_with_spaces_and_unicode_works() {

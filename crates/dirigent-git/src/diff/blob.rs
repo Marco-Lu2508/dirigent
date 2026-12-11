@@ -6,7 +6,7 @@ use dirigent_types::git::{BlobContent, BlobRev};
 
 use crate::error::GitError;
 use crate::paths::{check_rel_path, check_rev};
-use crate::repo::{Repo, read_spec};
+use crate::repo::{Repo, confined_regular_file, read_spec};
 
 /// Largest blob shown as text, in bytes.
 const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
@@ -58,13 +58,12 @@ fn classify(path: &str, size: u64, data: &[u8], max: usize) -> BlobContent {
     out
 }
 
-/// Reads a work-tree file. A symlink, a directory or any other non-regular file is `InvalidInput`.
+/// Reads a work-tree file. A symlink, a directory or any other non-regular file is `InvalidInput`, and so is
+/// a path whose canonical target leaves the repository (an intermediate symlink pointing outside the root is
+/// refused by [`confined_regular_file`], not just read through).
 fn work_tree(repo: &Repo, path: &str, max: usize) -> Result<BlobContent, GitError> {
-    let full = repo.root().join(path);
-    let meta = std::fs::symlink_metadata(&full)?;
-    if !meta.file_type().is_file() {
-        return Err(GitError::InvalidInput("path is not a regular file".into()));
-    }
+    let full = confined_regular_file(repo.root(), path)?;
+    let meta = std::fs::metadata(&full)?;
     if meta.len() > max as u64 {
         return Ok(classify(path, meta.len(), &[], max));
     }

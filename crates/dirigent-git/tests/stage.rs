@@ -298,6 +298,34 @@ async fn ignore_paths_refuses_a_symlinked_gitignore() {
     assert_eq!(std::fs::read(&target_file).unwrap(), b"keep\n");
 }
 
+/// A symlink pre-planted at the old predictable temp name must not be followed: the temp file is created
+/// exclusively (`O_EXCL`) under a unique name, so the victim keeps its bytes and `.gitignore` still lands.
+#[tokio::test]
+async fn ignore_paths_never_follows_a_planted_temp_symlink() {
+    let fx = FixtureRepo::new();
+    fx.write_bytes("base.txt", b"base\n");
+    let _ = fx.git(&["add", "-A"]);
+    let _ = fx.git(&["commit", "-q", "-m", "base"]);
+    let victim = TempDir::new().unwrap();
+    let victim_file = victim.path().join("victim");
+    std::fs::write(&victim_file, b"keep me\n").unwrap();
+    std::os::unix::fs::symlink(&victim_file, fx.root().join(".gitignore.dirigent-tmp")).unwrap();
+    fx.write_bytes("q.txt", b"q\n");
+
+    let repo = open(&fx).await;
+    repo.ignore_paths(&strings(&["q.txt"])).unwrap();
+
+    assert_eq!(std::fs::read(&victim_file).unwrap(), b"keep me\n", "the planted link target is untouched");
+    assert_eq!(std::fs::read(fx.root().join(".gitignore")).unwrap(), b"/q.txt\n");
+    assert!(
+        std::fs::symlink_metadata(fx.root().join(".gitignore.dirigent-tmp"))
+            .unwrap()
+            .file_type()
+            .is_symlink(),
+        "the planted symlink itself is left alone"
+    );
+}
+
 /// `discard` re-lists untracked paths itself: a path git does not report as untracked (here an empty directory,
 /// which `git clean -d` would remove) is left alone even when the caller passes it with `include_untracked`.
 #[tokio::test]

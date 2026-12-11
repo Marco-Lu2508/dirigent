@@ -13,7 +13,7 @@ mod routes_read;
 mod routes_worktree;
 mod routes_write;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
@@ -56,7 +56,8 @@ pub struct GitService {
     watchers: StdMutex<HashMap<PathBuf, WatcherSlot>>,
     revisions: StdMutex<HashMap<PathBuf, u64>>,
     pending: StdMutex<HashMap<PathBuf, GitChange>>,
-    trusted: StdMutex<HashSet<PathBuf>>,
+    /// Per-root fingerprint of the risky configuration confirmed this run; revalidated before every write.
+    trusted: StdMutex<HashMap<PathBuf, String>>,
     /// Running commit-message generations by id; filled by the commit-message routes (GIT24).
     #[allow(dead_code)]
     msg_runs: StdMutex<HashMap<String, CancellationToken>>,
@@ -81,7 +82,7 @@ impl GitService {
             watchers: StdMutex::new(HashMap::new()),
             revisions: StdMutex::new(HashMap::new()),
             pending: StdMutex::new(HashMap::new()),
-            trusted: StdMutex::new(HashSet::new()),
+            trusted: StdMutex::new(HashMap::new()),
             msg_runs: StdMutex::new(HashMap::new()),
             locks: StdMutex::new(HashMap::new()),
         });
@@ -112,15 +113,24 @@ impl GitService {
         relock(&self.revisions).get(root).copied().unwrap_or(0)
     }
 
-    /// Whether the root's configuration was confirmed for this server run.
+    /// Whether the root's configuration was confirmed for this server run (at any fingerprint).
     #[must_use]
     pub fn is_trusted(&self, root: &Path) -> bool {
-        relock(&self.trusted).contains(root)
+        relock(&self.trusted).contains_key(root)
     }
 
-    /// Confirms the root's configuration for this server run. Not persisted: a restart asks again.
-    pub fn trust(&self, root: PathBuf) {
-        relock(&self.trusted).insert(root);
+    /// The fingerprint of the risky configuration confirmed for `root` this run, if any. The trust gate
+    /// compares it with the fingerprint of the configuration as it stands now before every write, so a
+    /// configuration changed after the confirmation is refused again.
+    #[must_use]
+    pub fn trusted_fingerprint(&self, root: &Path) -> Option<String> {
+        relock(&self.trusted).get(root).cloned()
+    }
+
+    /// Confirms the root's configuration with the given fingerprint for this server run. Not persisted:
+    /// a restart asks again.
+    pub fn trust(&self, root: PathBuf, fingerprint: String) {
+        relock(&self.trusted).insert(root, fingerprint);
     }
 
     /// Roots that have a live watcher.

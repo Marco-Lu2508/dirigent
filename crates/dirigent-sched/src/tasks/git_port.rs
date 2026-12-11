@@ -62,6 +62,15 @@ impl RealGit {
     async fn open(&self, root: &std::path::Path) -> Result<Repo, GitError> {
         Repo::open(&self.runner, root).await
     }
+
+    /// Opens `root` for a write: refused while its effective configuration can run programs. The
+    /// orchestration ports have no server trust store, so a worktree add/remove or a forced branch
+    /// delete on such a repository does not run at all instead of running its filters or hooks unseen.
+    async fn open_for_write(&self, root: &std::path::Path) -> Result<Repo, GitError> {
+        let repo = self.open(root).await?;
+        repo.ensure_no_risky_config().await?;
+        Ok(repo)
+    }
 }
 
 impl GitPort for RealGit {
@@ -77,7 +86,7 @@ impl GitPort for RealGit {
     }
 
     fn worktree_add(&self, repo: PathBuf, spec: WorktreeAddSpec) -> BoxFuture<'_, Result<(), GitError>> {
-        Box::pin(async move { self.open(&repo).await?.worktree_add(&spec).await.map(|_| ()) })
+        Box::pin(async move { self.open_for_write(&repo).await?.worktree_add(&spec).await.map(|_| ()) })
     }
 
     fn worktree_dirty_files(
@@ -94,11 +103,11 @@ impl GitPort for RealGit {
         path: PathBuf,
         force: bool,
     ) -> BoxFuture<'_, Result<(), GitError>> {
-        Box::pin(async move { self.open(&repo).await?.worktree_remove(&path, force).await })
+        Box::pin(async move { self.open_for_write(&repo).await?.worktree_remove(&path, force).await })
     }
 
     fn delete_branch(&self, repo: PathBuf, branch: String) -> BoxFuture<'_, Result<(), GitError>> {
-        Box::pin(async move { self.open(&repo).await?.delete_branch(&branch, true).await })
+        Box::pin(async move { self.open_for_write(&repo).await?.delete_branch(&branch, true).await })
     }
 
     fn diff(&self, worktree: PathBuf, base_commit: String) -> BoxFuture<'_, Result<DiffFiles, GitError>> {

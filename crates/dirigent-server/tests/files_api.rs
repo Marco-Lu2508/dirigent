@@ -91,6 +91,23 @@ async fn list_gives_sorted_entries_with_kinds() {
     assert_eq!(body["entries"][2]["kind"], "image");
 }
 
+/// Test 1b: an empty path lists the project root itself (the file browser mounts with `path: ""`).
+#[tokio::test]
+async fn list_with_empty_path_lists_the_root() {
+    let (_tmp, root) = fixture();
+    let (_server, client, id) = start(&root).await;
+
+    let (status, body) = client.post_json(routes::FILES_LIST, &json!({ "root": id, "path": "" })).await;
+    assert_eq!(status, 200, "{body}");
+    let entries = body["entries"].as_array().unwrap();
+    let names: Vec<&str> = entries.iter().map(|e| e["name"].as_str().unwrap()).collect();
+    assert!(names.contains(&"src"), "root listing has src: {names:?}");
+    assert!(names.contains(&"mix"), "root listing has mix: {names:?}");
+    let src = entries.iter().find(|e| e["name"] == "src").unwrap();
+    assert_eq!(src["is_dir"], true);
+    assert_eq!(src["path"], "src");
+}
+
 /// Test 2: open returns the line count and the bytes; an image gives 415.
 #[tokio::test]
 async fn open_returns_text_and_refuses_images() {

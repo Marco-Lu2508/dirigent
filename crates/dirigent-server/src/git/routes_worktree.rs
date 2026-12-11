@@ -20,6 +20,7 @@ use dirigent_store::projects::NewProject;
 use dirigent_types::{GlobalEvent, ProjectInfo, WorktreeInfo, WorktreeList};
 
 use super::error::audit;
+use super::guard::require_trusted;
 use super::resolve::resolve;
 use crate::app::AppState;
 use crate::error::HttpError;
@@ -130,6 +131,9 @@ async fn add(
 ) -> Result<Json<WorktreeInfo>, HttpError> {
     let resolved = resolve(&state, &req.repo).await?;
     let _guard = state.git.lock(&resolved.root).await;
+    // `git worktree add` checks files out: on a prepared repository that runs smudge filters and the
+    // post-checkout hook, so it goes through the same trust gate as every other write.
+    require_trusted(&state, &resolved.repo).await?;
     let path = match &req.path {
         Some(raw) => {
             let path = PathBuf::from(raw);
@@ -197,6 +201,7 @@ async fn remove(
     if !req.confirm {
         return Ok(Json(GitWorktreeRemoveResponse { performed: false, dirty_files, removed_project: None }));
     }
+    require_trusted(&state, &resolved.repo).await?;
     if !req.force && !dirty_files.is_empty() {
         return Err(HttpError::new(
             ErrorCode::Conflict,

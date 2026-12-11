@@ -90,7 +90,8 @@ async fn test1_clean_merge_matches_cli_and_flags() {
     assert!(result.completed);
     assert_eq!(sq.git(&["rev-parse", "HEAD"]), before);
     assert!(sq.git(&["diff", "--cached", "--name-only"]).contains("b.txt"));
-    assert_eq!(repo.operation_state().await.unwrap(), None);
+    // A staged squash waits for its commit: it is a merge in progress even without MERGE_HEAD.
+    assert_eq!(repo.operation_state().await.unwrap(), Some(OperationKind::Merge));
 }
 
 #[tokio::test]
@@ -150,6 +151,62 @@ async fn test4_abort_merge_restores_and_nothing_in_progress_is_invalid() {
 
     let err = repo.abort(OperationKind::Merge).await.unwrap_err();
     assert!(matches!(err, GitError::InvalidInput(_)), "{err:?}");
+}
+
+/// A squash merge that conflicts leaves `SQUASH_MSG` (and `AUTO_MERGE`) but no `MERGE_HEAD`. It must still
+/// be visible as a merge in progress, continuable with a commit, and abortable.
+#[tokio::test]
+async fn test12_squash_conflict_is_visible_continuable_and_abortable() {
+    // The fixture merges itself; abort that merge so the library performs the squash.
+    let fixture = FixtureRepo::conflicted_merge();
+    let _ = fixture.git(&["merge", "--abort"]);
+    ident(&fixture);
+    let repo = open(&fixture).await;
+    let head_before = fixture.git(&["rev-parse", "HEAD"]);
+    assert_eq!(repo.operation_state().await.unwrap(), None);
+
+    let result =
+        repo.merge(&MergeSpec { rev: "other".into(), no_ff: false, squash: true }, None).await.unwrap();
+    assert!(!result.completed);
+    assert_eq!(result.conflicts, vec!["f.txt".to_string(), "g.txt".to_string()]);
+    assert!(
+        fixture.root().join(".git/SQUASH_MSG").exists(),
+        "the squash marker is there (and MERGE_HEAD is not)"
+    );
+    assert!(!fixture.root().join(".git/MERGE_HEAD").exists());
+    assert_eq!(repo.operation_state().await.unwrap(), Some(OperationKind::Merge));
+    let conflicts = repo.conflicts().await.unwrap();
+    assert_eq!(conflicts.operation, Some(OperationKind::Merge));
+    assert_eq!(conflicts.files.len(), 2);
+
+    // Continue is refused while unmerged paths remain, then commits the squash once resolved.
+    let err = repo.continue_op(OperationKind::Merge, None).await.unwrap_err();
+    assert!(matches!(err, GitError::Conflict(_)), "{err:?}");
+    fixture.write_bytes("f.txt", b"resolved\n");
+    fixture.write_bytes("g.txt", b"g resolved\n");
+    let _ = fixture.git(&["add", "f.txt", "g.txt"]);
+    let done = repo.continue_op(OperationKind::Merge, None).await.unwrap();
+    assert!(done.completed);
+    assert_eq!(repo.operation_state().await.unwrap(), None);
+    assert_ne!(fixture.git(&["rev-parse", "HEAD"]), head_before);
+    let subject = fixture.git(&["log", "-1", "--format=%s"]);
+    assert!(subject.contains("Squashed"), "the squash commit landed: {subject}");
+    assert_eq!(fixture.git(&["show", "HEAD:f.txt"]), "resolved\n");
+
+    // A second squash conflict aborts cleanly even though `merge --abort` has no MERGE_HEAD to abort.
+    let fixture = FixtureRepo::conflicted_merge();
+    let _ = fixture.git(&["merge", "--abort"]);
+    ident(&fixture);
+    let repo = open(&fixture).await;
+    let head_before = fixture.git(&["rev-parse", "HEAD"]);
+    let result =
+        repo.merge(&MergeSpec { rev: "other".into(), no_ff: false, squash: true }, None).await.unwrap();
+    assert!(!result.completed);
+    repo.abort(OperationKind::Merge).await.unwrap();
+    assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head_before);
+    assert_eq!(fixture.git(&["status", "--porcelain"]), "");
+    assert_eq!(repo.operation_state().await.unwrap(), None);
+    assert!(!fixture.root().join(".git/SQUASH_MSG").exists());
 }
 
 /// `main` changes `f.txt` one way; `feature` (two commits) changes it from the base. Rebasing `feature` onto `main`

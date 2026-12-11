@@ -54,6 +54,10 @@ impl MergePort for GitMerge {
             check_ref_name(&target)?;
             check_ref_name(&source)?;
             let repo = Repo::open(&self.runner, &repo).await?;
+            // The approve-merge runs in the main worktree with no trust prompt: a repository whose
+            // effective configuration can run programs (filter, merge driver, signing program, …)
+            // is refused instead of running them unseen.
+            repo.ensure_no_risky_config().await?;
             let branches = repo.branches().await?;
             if branches.current.as_deref() != Some(target.as_str()) {
                 return Err(GitError::InvalidInput("the main worktree is not on the base branch".to_owned()));

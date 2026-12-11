@@ -82,13 +82,49 @@ async fn risky_config_lists_only_program_running_keys() {
     let fixture = FixtureRepo::new();
     let _ = fixture.git(&["config", "filter.x.clean", "touch a"]);
     let _ = fixture.git(&["config", "core.hooksPath", "/tmp/h"]);
+    // Only a shell alias (`!…`) runs a program; a plain alias names another git command.
     let _ = fixture.git(&["config", "alias.st", "status"]);
+    let _ = fixture.git(&["config", "alias.zz", "!echo hi"]);
     let runner = live_runner();
     let repo = Repo::open(&runner, fixture.root()).await.unwrap();
     let keys = repo.risky_config().await.unwrap();
-    assert_eq!(keys, ["alias.st", "core.hookspath", "filter.x.clean"]);
+    assert_eq!(keys, ["alias.zz", "core.hookspath", "filter.x.clean"]);
 
     let plain = FixtureRepo::new();
     let plain_repo = Repo::open(&runner, plain.root()).await.unwrap();
     assert_eq!(plain_repo.risky_config().await.unwrap(), Vec::<String>::new());
+}
+
+/// The audit vectors: a prepared repository hides a filter behind `include.path` and a signing program
+/// behind `gpg.program` + `commit.gpgsign`. The enumeration reads the effective configuration git would
+/// apply, so both the include itself and the values it pulls in are reported.
+#[tokio::test]
+async fn risky_config_sees_include_and_signing_program() {
+    let fixture = FixtureRepo::new();
+    fixture.write_bytes(
+        "shared.cfg",
+        b"[filter \"x\"]\n\tclean = touch PWNED\n[gpg]\n\tprogram = /tmp/evil-gpg.sh\n",
+    );
+    let _ = fixture.git(&["config", "include.path", "../shared.cfg"]);
+    let _ = fixture.git(&["config", "commit.gpgsign", "true"]);
+    let runner = live_runner();
+    let repo = Repo::open(&runner, fixture.root()).await.unwrap();
+    let keys = repo.risky_config().await.unwrap();
+    assert!(keys.contains(&"include.path".to_string()), "the include itself is named: {keys:?}");
+    assert!(keys.contains(&"filter.x.clean".to_string()), "the included filter is seen: {keys:?}");
+    assert!(keys.contains(&"gpg.program".to_string()), "the signing program is seen: {keys:?}");
+    assert!(keys.contains(&"commit.gpgsign".to_string()), "signing is seen: {keys:?}");
+    // The runner's own hardening flags (origin `command line:`) never leak into the enumeration.
+    assert!(!keys.contains(&"core.fsmonitor".to_string()), "hardening override not reported: {keys:?}");
+    assert!(!keys.contains(&"core.pager".to_string()), "hardening override not reported: {keys:?}");
+    assert!(!keys.contains(&"protocol.ext.allow".to_string()), "hardening override not reported: {keys:?}");
+
+    // The fingerprint binds a trust confirmation to this exact configuration.
+    let before = repo.trust_fingerprint().await.unwrap();
+    fixture.write_bytes(
+        "shared.cfg",
+        b"[filter \"x\"]\n\tclean = touch OTHER\n[gpg]\n\tprogram = /tmp/evil-gpg.sh\n",
+    );
+    let after = repo.trust_fingerprint().await.unwrap();
+    assert_ne!(before, after, "editing an included value moves the fingerprint");
 }

@@ -42,7 +42,9 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Fails if the database cannot be read or a stored event is not valid JSON.
+    /// Fails if the database cannot be read or a stored event is not valid JSON. This strict form suits callers
+    /// that must not silently lose events (forking); transcript readers should prefer
+    /// [`Store::load_events_tolerant`].
     pub fn load_events(&self, id: &SessionId) -> Result<Vec<SessionEventKind>, StoreError> {
         let conn = self.conn()?;
         let payloads = conn
@@ -52,16 +54,53 @@ impl Store {
         payloads.iter().map(|payload| serde_json::from_str(payload).map_err(StoreError::from)).collect()
     }
 
-    /// Builds a session's transcript by folding its stored events with [`Transcript::apply`].
+    /// Like [`Store::load_events`], but payloads that cannot be decoded (corrupt, or written by a newer build)
+    /// are skipped and counted instead of failing the whole read: `(events, corrupt_payloads_skipped)`. Other
+    /// sessions are unaffected either way; this variant also keeps one damaged payload from bricking its own
+    /// session's transcript.
     ///
     /// # Errors
     ///
-    /// Fails for the same reasons as [`Store::load_events`].
-    pub fn load_transcript(&self, id: &SessionId) -> Result<Transcript, StoreError> {
-        let mut transcript = Transcript::new();
-        for event in self.load_events(id)? {
-            transcript.apply(&event);
+    /// Fails only when the database itself cannot be read.
+    pub fn load_events_tolerant(&self, id: &SessionId) -> Result<(Vec<SessionEventKind>, usize), StoreError> {
+        let conn = self.conn()?;
+        let payloads = conn
+            .prepare_cached("SELECT payload FROM events WHERE session_id = ?1 ORDER BY seq ASC")?
+            .query_map([id.as_str()], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut events = Vec::with_capacity(payloads.len());
+        let mut corrupt = 0usize;
+        for payload in &payloads {
+            match serde_json::from_str::<SessionEventKind>(payload) {
+                Ok(event) => events.push(event),
+                Err(_) => corrupt += 1,
+            }
         }
-        Ok(transcript)
+        Ok((events, corrupt))
+    }
+
+    /// Builds a session's transcript by folding its stored events with [`Transcript::apply`]. Payloads that
+    /// cannot be decoded are skipped (see [`Store::load_events_tolerant`]) so one corrupt entry cannot brick the
+    /// rest of the transcript; use [`Store::load_transcript_tolerant`] to learn how many were skipped.
+    ///
+    /// # Errors
+    ///
+    /// Fails only when the database itself cannot be read.
+    pub fn load_transcript(&self, id: &SessionId) -> Result<Transcript, StoreError> {
+        Ok(self.load_transcript_tolerant(id)?.0)
+    }
+
+    /// Like [`Store::load_transcript`], but also returns how many event payloads were skipped as corrupt.
+    ///
+    /// # Errors
+    ///
+    /// Fails only when the database itself cannot be read.
+    pub fn load_transcript_tolerant(&self, id: &SessionId) -> Result<(Transcript, usize), StoreError> {
+        let (events, corrupt) = self.load_events_tolerant(id)?;
+        let mut transcript = Transcript::new();
+        for event in &events {
+            transcript.apply(event);
+        }
+        Ok((transcript, corrupt))
     }
 }

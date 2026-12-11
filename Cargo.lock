@@ -1590,6 +1590,7 @@ name = "dirigent-backup"
 version = "1.0.12"
 dependencies = [
  "age",
+ "dirigent-store",
  "dirigent-types",
  "serde",
  "serde_json",
@@ -2116,6 +2117,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "uuid",
@@ -2172,6 +2174,7 @@ dependencies = [
 name = "dirigent-update"
 version = "1.0.12"
 dependencies = [
+ "dirigent-store",
  "ed25519-compact",
  "serde",
  "serde_json",

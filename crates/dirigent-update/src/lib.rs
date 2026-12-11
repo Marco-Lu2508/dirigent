@@ -11,7 +11,7 @@ pub mod rollback;
 pub mod verify;
 
 pub use manifest::Manifest;
-pub use rollback::{ApplyStatus, apply_binary, restore_previous};
+pub use rollback::{ApplyStatus, apply_binary, health_check, restore_previous};
 pub use verify::{check_version, sha256_hex, verify_artifact, verify_manifest};
 
 /// Errors of the update service. No variant carries key material.

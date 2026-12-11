@@ -1,14 +1,19 @@
 //! Backup archives of Dirigent data (plan `docs/plans/P5-platform.md`, decision D7 and D8, task PFP3).
 //!
 //! A backup is a fixed container prefix (magic and version) followed by an `age` passphrase-encrypted stream of a
-//! tar archive. Writing streams through the encryptor; restore authenticates the whole stream before it parses a
-//! single entry and writes nothing until the caller confirms the plan.
+//! tar archive holding exactly two entries: a consistent SQLite snapshot of the real database
+//! (`dirigent.sqlite3`, taken with `VACUUM INTO`) and `manifest.json` (schema version, creation timestamp, and
+//! size plus SHA-256 of every entry). Writing streams through the encryptor; restore authenticates the whole
+//! stream, verifies the manifest against the entries, snapshots the current database, verifies the staged
+//! snapshot for real, and only then swaps it in — an empty or inconsistent backup is an error, never a success.
 
 pub mod archive;
 pub mod crypto;
+pub mod manifest;
 pub mod restore;
 
 pub use archive::{seal, write_backup};
+pub use manifest::{Manifest, ManifestFile};
 pub use restore::{Limits, Plan, PlannedFile, RestoreOutcome, Staged, restore, stage};
 
 /// Errors of the backup and restore services. No variant carries the passphrase or key material.
@@ -35,6 +40,14 @@ pub enum BackupError {
     /// The decrypted archive is not a valid tar stream or a settings document is not valid JSON.
     #[error("backup content is malformed: {0}")]
     Format(String),
+    /// A database snapshot could not be taken (backup, pre-restore). The operation aborted before writing
+    /// anything it would have replaced.
+    #[error("backup snapshot failed: {0}")]
+    Snapshot(String),
+    /// The manifest is missing, malformed, or disagrees with the archive entries (size, SHA-256, schema
+    /// version). The restore aborted with nothing written.
+    #[error("backup manifest verification failed: {0}")]
+    Manifest(String),
     /// Reading or writing a file failed.
     #[error("backup I/O failed: {0}")]
     Io(#[from] std::io::Error),

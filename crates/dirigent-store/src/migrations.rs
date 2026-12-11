@@ -39,6 +39,12 @@ pub(crate) fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
     if found > latest_version() {
         return Err(StoreError::SchemaTooNew { found, supported: latest_version() });
     }
+    // Safety net for every real upgrade: snapshot the database (with a manifest sidecar) before the first pending
+    // migration touches it. A missing safety net aborts the open instead of migrating unrecoverably. Fresh
+    // databases (version 0) have nothing to lose and stay snapshot-free.
+    if found > 0 && found < latest_version() && conn.path().is_some() {
+        crate::snapshot::pre_migration_snapshot(conn, found, latest_version())?;
+    }
     for &(version, sql) in MIGRATIONS {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if current_version(&tx)? >= version {
